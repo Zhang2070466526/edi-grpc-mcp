@@ -202,6 +202,7 @@ def add_performance_component(
 @mcp.tool()
 def design_schematic_topology(
         requirement: str,
+        project_name: str = "",
         timeout_seconds: int = 600,
 ) -> dict[str, Any]:
     """用户输入指标来设计电路拓扑（收发组件、滤波器、天线等），自动创建并打开新工程。
@@ -212,6 +213,7 @@ def design_schematic_topology(
 
     Args:
         requirement: 自然语言需求描述（非空字符串）。
+        project_name: 可选的工程名（不传则由服务端按需求自动命名）。
         timeout_seconds: 最长等待秒数，默认 600（含拓扑生成 + 下载 + 模型库扫描）。
 
     Returns:
@@ -221,9 +223,12 @@ def design_schematic_topology(
     requirement, err = require_nonempty(requirement, label="requirement")
     if err:
         return err
+    payload = {"requirement": requirement}
+    if project_name:
+        payload["project_name"] = project_name
     return call_grpc(
         ecserver_pb2.DESIGN_SCHEMATIC_TOPOLOGY,
-        {"requirement": requirement},
+        payload,
         timeout_seconds,
         max_timeout_seconds=600,
     )
