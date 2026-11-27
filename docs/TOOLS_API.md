@@ -20,6 +20,7 @@ from servers.eda.project_manage import list_epp_projects
 - **[仿真（5 个）](#仿真5个)**：同步 / 异步仿真、网表仿真、任务查询
 - **[导出与分析（4 个）](#导出与分析4个)**：导出网表、截图原理图、器件 CSV、信号链路追踪
 - **[模型库 / 原理图库（6 个）](#模型库--原理图库6个)**：模型替换、模型分类/查询/搜索、性能器件放置、拓扑设计
+- **[建模（7 个）](#建模7个)**：能力发现、属性查询、数据规范、拟合提交（异步）、进度/结果、任务列表、取消
 - **[软 IP（1 个）](#软ip1个)**：按设计描述下载芯片模型
 - **[微波计算（8 个）](#微波计算8个)**：传输线特性阻抗 / 线宽计算、多级威尔金森功分器设计、L 型匹配网络合成、滤波器阶数评估（高通/低通/带通/带阻）、功分器/巴伦节数（本地纯计算，无任务信封）
 - **[射频链路计算（4 个）](#射频链路计算4个)**：多级级联增益/噪声/线性度、混频杂散枚举、噪声底 / 灵敏度 / 压缩受限动态范围、多 Touchstone 对比（本地纯计算，无任务信封）
@@ -728,6 +729,142 @@ design_schematic_topology(requirement: str, timeout_seconds: int = 180) -> dict
 ```
 
 ⚠️ 已知口径：① `details.project_name` 回**基名**——同名工程第二次调用时真实目录会变成 `..._2`（只有 `project_path` 是准的）；② 每次调用都**新建工程目录**，无「复用已有工程」选项。
+
+---
+
+## 建模（7 个）
+
+全部走 `EventType.MODELING = 70`，payload 里 `action` 区分动作（capabilities / get / input_spec / run / status / cancel）。
+`run` 是长任务（默认 3600s、上限 86400s），在服务端后台线程里跑，不占调用方的请求。
+
+> 四条真机实测约定（2026-11-27，EDI 2020）：
+> 1. 事件 status 是 `ResultStatus.Name()` 的全名（`RESULT_STATUS_RUNNING` / `..._SUCCESS` / `..._FAILED`），不是裸 `RUNNING`；
+> 2. EDI 的 job 按 `client_uuid` 隔离 —— `status` / `cancel` 都必须用**发起 run 的那个 client_uuid**。实测：换新 uuid 查 status，运行中/已完成都回 `modeling job not found`；换新 uuid 发 cancel 会静默失效（任务照跑完）。所以提交时把 `task_id → client_uuid` 落盘到 `%LOCALAPPDATA%\edi-mcp\modeling_jobs.json`（最多 200 条），服务重启后仍能接回 job；
+> 3. 成功判据 = 终态事件 SUCCESS **且** payload `state == "success"`；终态 payload 还带 `progress` / `log`（`#progress`、`#fitness` 行）/ `error`（拟合误差）/ `model_json`；
+> 4. 同一个 `client_uuid` 只允许**一个** FetchEvent 消费流 —— run 的流开着时再为 cancel 建第二个流会收不到任何事件（实测卡满 30s 报 `DEADLINE_EXCEEDED`，而取消其实已生效）。所以 cancel 只发 `PerformAction`，结果由 run 的终态事件带回。
+
+### `modeling_capabilities`
+
+```python
+from servers.eda.modeling import modeling_capabilities
+
+modeling_capabilities(include_parameter_schema: bool = False, general_type: int | None = None) -> dict
+```
+
+发现建模能力：器件总类/子类、模型类型（fitting / parametric）、参数 schema。默认**不返回** `parameter_schema`——原始返回 171KB，其中 schema 占 67KB。
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `include_parameter_schema` | bool | 否 | False | 是否返回 `parameter_schema`（按总类名的属性/单位表） |
+| `general_type` | int | 否 | — | 只看某一总类（同时把 schema 裁到该类） |
+
+返回（实测 29/62）：
+
+```python
+{"success": True, "details": {
+  "actions": ["capabilities", "get", "input_spec", "run", "status", "cancel"],
+  "model_types": ["fitting", "parametric"],
+  "general_type_map": {"29": "放大器(低噪声放大器)", "3": "数控衰减器", ...},
+  "sub_type_map": {"62": {"name": "低噪声放大器", "general_type": 29}, ...},
+  "sub_types_by_general": {"29": ["62", "124"]},
+  "category_count": 30, "parameter_schema_omitted": True,
+  "parameter_schema_hint": "要参数结构请再调一次 ..."}}
+```
+
+⚠️ `capabilities` 里登记的子类（如 124 理想放大器）不代表当前 EDI 构建真的能建：实测对 124 调 `get`/`input_spec`/`run` 一律 `invalid model category/subtype`。
+
+### `modeling_get`
+
+```python
+modeling_get(general_type: int, sub_type: int, model_type: str = "fitting") -> dict
+```
+
+查器件型号的建模属性：`default_symbol_uuid`、`parameters`（每项 `Name` / `Unit` / `OptionalUnits` / `Value`）、`is_ideal_model`。
+实测参数形如 `{"min_freq": {"Name": "最小工作频率", "Unit": "GHz", "Value": ""}, ...}`。
+
+### `modeling_get_input_spec`
+
+```python
+modeling_get_input_spec(general_type: int, sub_type: int) -> dict
+```
+
+查"要准备哪些数据文件"：`available_data`（数据键 / 格式 / 是否必填 / 模板 / `json_path`）、`constraints`（11 条）、`modeling_config_templates`（linear / nonlinear 两份）、`run_fields`。
+实测 29/62 → `S-Param`(.sNp)、`P1dB`(.csv)、`NF`(.csv) 三项全必填；总类 44 的 `S-Param` / `IMT` 必须用 `Files` 对象。
+
+### `modeling_run`
+
+```python
+modeling_run(model_type: str, library_path: str, name: str, version: str,
+             general_type: int, sub_type: int,
+             modeling_config: dict | None = None, symbol_uuid: str = "",
+             parameters: dict | None = None, snp_networks: list | None = None,
+             timeout_seconds: int = 3600) -> dict
+```
+
+提交建模任务（异步），立即返回 `task_id`。`fitting` 必须给非空 `modeling_config`（实测缺它 EDI 直接回 `fitting requires modeling_config`）；参数化/理想件可省略。
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `model_type` | str | 是 | — | `fitting` / `parametric` |
+| `library_path` | str | 是 | — | 已存在的**完整**模型库绝对目录（如 `.../libraries/local/Example.V.1.0.lib`）。⚠️ 手工新建的"只放 library.ep + 空 cmp"目录会被 EDI 判 `Directory is not a library element of type library`；要建新库就整库复制一份再改名字 |
+| `name` | str | 是 | — | 字母开头，只含字母/数字/下划线；不能与库中同名同版本重复 |
+| `version` | str | 是 | — | 如 `1.0.0` |
+| `general_type` / `sub_type` | int | 是 | — | 总类 / 子类 ID（子类必须属于该总类） |
+| `modeling_config` | dict | fitting 必填 | — | `{Type, Algorithm, Datas[]}`；Datas 每项带 `S-Param` / `P1dB` / `NF` 等绝对路径 |
+| `symbol_uuid` | str | 否 | `""` | 省略时用 `modeling_get` 的 `default_symbol_uuid` |
+| `parameters` | dict | 否 | — | `{"min_freq": {"Value": "1", "Unit": "GHz"}}` |
+| `snp_networks` | list | 否 | — | 仅参数化的可选 SNP 子网络 |
+| `timeout_seconds` | int | 否 | 3600 | 1–86400 |
+
+返回：`{"success": True, "task_id": "...", "status": "QUEUED", "hint": "poll", "deduplicated": False}`
+
+**防抖（30s 窗口）**：同一请求（`model_type` / `library_path` / `name` / `version` / `general_type` / `sub_type` / `modeling_config` / `symbol_uuid` / `parameters` / `snp_networks` 全一致，JSON 键排序后比对）在「排队中 / 运行中」时**一律复用**原 `task_id`；「已成功」的只在**提交后 30s 内**复用。命中时回 `deduplicated: true` + 原 `task_id` + `dedupe_window_seconds`，不会再往 EDI 提第二次（客户端超时重发、agent 连点都只得到一个任务和一个模型）。已 `FAILED` / `CANCELLED` 的允许重新提交——那是重试，不是重复创建。
+
+### `modeling_status`
+
+```python
+modeling_status(task_id: str, wait_seconds: int = 0) -> dict
+```
+
+查进度 / 结果。进度来自 EDI 中间事件（`progress` 百分比 + `#progress`/`#fitness` 日志尾部）。
+
+返回（成功）：
+
+```python
+{"success": True, "completed": True, "status": "SUCCEEDED", "state": "success",
+ "progress": 100, "component_uuid": "8400b39a-...",
+ "component_path": "C:/.../Example.V.1.0.lib/cmp/8400b39a-...",
+ "model_json": "C:/.../cmp/8400b39a-.../dep/LNA_Fit_1.json",
+ "fitness_error": 0.119376, "log_tail": "#progress 100.0",
+ "links": {"model_json": {"path": "...", "markdown_link": "[...](...)"}}}
+```
+
+运行中返回 `completed: false` + `status` / `progress` / `log_tail`；失败返回 `success: false` + `message` + `log_tail`；取消后 `status: "CANCELLED"`。
+本地任务表在内存里，服务重启即丢；丢了会拿落盘索引里的 `client_uuid` 去 EDI 接回（`source: "edi+disk"`、`recovered_from: "job_index"`，运行中给 `state="running"` + 日志，已完成给完整终态含 `component_uuid` / `model_json` / `fitness_error`）；索引里也没有的 `task_id` 直接 `TASK_NOT_FOUND`，不拿新 uuid 白问一趟。
+
+### `modeling_list_tasks`
+
+```python
+modeling_list_tasks(status: str = "") -> dict
+```
+
+列出本进程的建模任务（`task_id` / `status` / `progress` / `name` / `general_type` / `sub_type` / 时间戳），可按状态过滤；服务重启即清空。
+
+### `modeling_cancel`
+
+```python
+modeling_cancel(task_id: str) -> dict
+```
+
+取消建模任务：用任务记录里 **run 的 client_uuid** 发 `action=cancel`（走独立 channel，绕过全局 `_EDA_LOCK`，否则 run 持锁期间 cancel 排不进去）。
+
+- 已取消：`{"success": True, "completed": True, "deduplicated": False, "status": "CANCELLED", "message": "已取消（EDI 侧 modeling cancelled）"}`（run 的终态事件通常 0.1–0.5s 内到，本工具最多等 5s）；
+- **返回契约**：`modeling_cancel` 的每条成功返回都带 `deduplicated`（`true` = 命中防抖/重复取消、本次没下发；`false` = 本次真下发），agent 可直接据此区分；
+- **重复取消（幂等）**：任务已是 `CANCELLED` → 直接回同一终态 + `deduplicated: true`，不再下发；取消请求**30s 窗口内**已下发、终态未回 → 回 `CANCEL_REQUESTED` + `deduplicated: true`，不重复下发；超过 30s 仍在跑（上次取消可能丢了）才允许再发一次；
+- 5s 内没等到终态：`{"status": "CANCEL_REQUESTED", "hint": "poll"}`，继续用 `modeling_status` 跟；
+- 任务已结束：`TASK_ALREADY_FINISHED`；取消晚了一步（提交时任务已收尾）：`MODELING_CANCEL_TOO_LATE`；本地无此任务：`TASK_NOT_FOUND`（取消需要本地记录的 client_uuid）；EDI 拒绝：`MODELING_CANCEL_FAILED`。
+
+⚠️ 历史坑：早先版本用新 uuid 发 cancel，EDI 回 `modeling job not found` 却返回 `success: true`，任务照常跑完并生成了模型 —— 已是"假成功"，别再用那种写法。
 
 ---
 
@@ -2481,7 +2618,7 @@ load_schematic_from_file(project_path: str, schematic_path: str, timeout_seconds
 
 ## Resources & Prompts
 
-除了 Tool（启动时动态统计，当前 101 个），服务还注册了只读 Resource 和可复用 Prompt 工作流模板。
+除了 Tool（启动时动态统计，当前 112 个），服务还注册了只读 Resource 和可复用 Prompt 工作流模板。
 
 ### Resources（13 个）
 

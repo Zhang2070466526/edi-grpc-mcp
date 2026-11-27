@@ -6,7 +6,7 @@
 
 > 所有已注册工具；exe 打包版（frozen）会在此基础上无条件去掉 analyze_image。
 
-共 105 个工具：
+共 112 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件，只放置器件，不修改器件属性。
 - `add_performance_component` — 按指定坐标新增性能模型器件，只放置器件，不修改器件属性。
@@ -91,6 +91,13 @@
 - `list_result_curves` — 调用引擎原生 `--curve-info` 列出 RAW 中可用的「依赖 → 曲线名 + 可用单位」。
 - `list_schematic_components` — 列出当前原理图上存在的所有器件及器件对应参数，参数包括器件属性和位置几何信息
 - `load_schematic_from_file` — 使用指定的 schematic.ep 文件替换当前原理图内容（整图覆盖，原内容丢失）。
+- `modeling_cancel` — 取消建模任务，用发起 run 时的 client_uuid 发请求。
+- `modeling_capabilities` — 发现建模能建什么：器件总类/子类、模型类型（fitting/parametric）、各器件参数 schema。
+- `modeling_get` — 查器件型号的建模属性信息：默认符号 UUID、参数结构（每项带名称/单位/可选单位/当前值）。
+- `modeling_get_input_spec` — 查建模需要哪些数据文件及约束：available_data 列出每个数据项（键/格式/是否必填/模板）。
+- `modeling_list_tasks` — 列出本进程的建模任务（状态/进度/模型名），可选按状态过滤；列表在内存里，服务重启即清空。
+- `modeling_run` — 提交建模任务（异步），立即返回 task_id，用 modeling_status 查进度、modeling_cancel 取消。
+- `modeling_status` — 查建模进度和结果。运行中返回 progress/log_tail，完成后返回 component_path / component_uuid / model_json / fitness_error。
 - `open_document` — 打开本地文档：link 模式生成 HTTP 链接，local 模式用系统默认程序打开。
 - `open_edi_project` — 打开 .epp 工程（会切换 EDI 当前工程；同目录需有 schematics/main/schematic.ep）。关闭用 close_edi_project。
 - `open_hfss_project` — 启动 AEDT 并打开 .aedt 项目（COM 附着优先，subprocess 单次启动兜底）。
@@ -118,7 +125,7 @@
 
 > 对外可见面 = 全量 − 内部工具（依赖 EDI gRPC / 独立 exe / 诊断）。
 
-共 56 个工具：
+共 63 个工具：
 
 - `analyze_image` — 调用视觉模型分析本地图片内容，返回结构化文字结果 —— ⚠️ 结果可能编造（实测把电路原理图认成加法器），只作粗看、不得作为工程结论。(仅开发使用)
 - `analyze_mixer_spur` — 混频杂散分析：枚举 m×源频 ± n×LO 的杂散组合，判断是否落入目标输出频带。
@@ -168,6 +175,13 @@
 - `launch_aedt` — 启动 AEDT（不打开项目）。已运行时跳过启动、返回状态（含 COM 就绪）。
 - `launch_laspcem` — 启动 LASPCEM 电磁仿真软件。已运行时返回状态，不重复启动。
 - `list_epp_projects` — 扫描指定文件夹中的 .epp 工程文件，该接口用于扫描工作区外的工程文件，工作区内工程可通过GET_CURRENT_WORKSPACE_SUMMARY获取。
+- `modeling_cancel` — 取消建模任务，用发起 run 时的 client_uuid 发请求。
+- `modeling_capabilities` — 发现建模能建什么：器件总类/子类、模型类型（fitting/parametric）、各器件参数 schema。
+- `modeling_get` — 查器件型号的建模属性信息：默认符号 UUID、参数结构（每项带名称/单位/可选单位/当前值）。
+- `modeling_get_input_spec` — 查建模需要哪些数据文件及约束：available_data 列出每个数据项（键/格式/是否必填/模板）。
+- `modeling_list_tasks` — 列出本进程的建模任务（状态/进度/模型名），可选按状态过滤；列表在内存里，服务重启即清空。
+- `modeling_run` — 提交建模任务（异步），立即返回 task_id，用 modeling_status 查进度、modeling_cancel 取消。
+- `modeling_status` — 查建模进度和结果。运行中返回 progress/log_tail，完成后返回 component_path / component_uuid / model_json / fitness_error。
 - `open_document` — 打开本地文档：link 模式生成 HTTP 链接，local 模式用系统默认程序打开。
 - `open_hfss_project` — 启动 AEDT 并打开 .aedt 项目（COM 附着优先，subprocess 单次启动兜底）。
 - `open_laspcem_project` — 在 LASPCEM 中打开 .sem 工程文件（GUI 打开与后台求解互斥，先求解后打开）。
@@ -247,7 +261,7 @@
 
 > 全量 − design_chip − LASPCEM 电磁仿真工具。
 
-共 93 个工具：
+共 100 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件，只放置器件，不修改器件属性。
 - `add_performance_component` — 按指定坐标新增性能模型器件，只放置器件，不修改器件属性。
@@ -322,6 +336,13 @@
 - `list_result_curves` — 调用引擎原生 `--curve-info` 列出 RAW 中可用的「依赖 → 曲线名 + 可用单位」。
 - `list_schematic_components` — 列出当前原理图上存在的所有器件及器件对应参数，参数包括器件属性和位置几何信息
 - `load_schematic_from_file` — 使用指定的 schematic.ep 文件替换当前原理图内容（整图覆盖，原内容丢失）。
+- `modeling_cancel` — 取消建模任务，用发起 run 时的 client_uuid 发请求。
+- `modeling_capabilities` — 发现建模能建什么：器件总类/子类、模型类型（fitting/parametric）、各器件参数 schema。
+- `modeling_get` — 查器件型号的建模属性信息：默认符号 UUID、参数结构（每项带名称/单位/可选单位/当前值）。
+- `modeling_get_input_spec` — 查建模需要哪些数据文件及约束：available_data 列出每个数据项（键/格式/是否必填/模板）。
+- `modeling_list_tasks` — 列出本进程的建模任务（状态/进度/模型名），可选按状态过滤；列表在内存里，服务重启即清空。
+- `modeling_run` — 提交建模任务（异步），立即返回 task_id，用 modeling_status 查进度、modeling_cancel 取消。
+- `modeling_status` — 查建模进度和结果。运行中返回 progress/log_tail，完成后返回 component_path / component_uuid / model_json / fitness_error。
 - `open_document` — 打开本地文档：link 模式生成 HTTP 链接，local 模式用系统默认程序打开。
 - `open_edi_project` — 打开 .epp 工程（会切换 EDI 当前工程；同目录需有 schematics/main/schematic.ep）。关闭用 close_edi_project。
 - `open_hfss_project` — 启动 AEDT 并打开 .aedt 项目（COM 附着优先，subprocess 单次启动兜底）。
@@ -347,7 +368,7 @@
 
 > 全量 − analyze_image（不暴露第三方图片上传），与 mode 无关。
 
-共 104 个工具：
+共 111 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件，只放置器件，不修改器件属性。
 - `add_performance_component` — 按指定坐标新增性能模型器件，只放置器件，不修改器件属性。
@@ -431,6 +452,13 @@
 - `list_result_curves` — 调用引擎原生 `--curve-info` 列出 RAW 中可用的「依赖 → 曲线名 + 可用单位」。
 - `list_schematic_components` — 列出当前原理图上存在的所有器件及器件对应参数，参数包括器件属性和位置几何信息
 - `load_schematic_from_file` — 使用指定的 schematic.ep 文件替换当前原理图内容（整图覆盖，原内容丢失）。
+- `modeling_cancel` — 取消建模任务，用发起 run 时的 client_uuid 发请求。
+- `modeling_capabilities` — 发现建模能建什么：器件总类/子类、模型类型（fitting/parametric）、各器件参数 schema。
+- `modeling_get` — 查器件型号的建模属性信息：默认符号 UUID、参数结构（每项带名称/单位/可选单位/当前值）。
+- `modeling_get_input_spec` — 查建模需要哪些数据文件及约束：available_data 列出每个数据项（键/格式/是否必填/模板）。
+- `modeling_list_tasks` — 列出本进程的建模任务（状态/进度/模型名），可选按状态过滤；列表在内存里，服务重启即清空。
+- `modeling_run` — 提交建模任务（异步），立即返回 task_id，用 modeling_status 查进度、modeling_cancel 取消。
+- `modeling_status` — 查建模进度和结果。运行中返回 progress/log_tail，完成后返回 component_path / component_uuid / model_json / fitness_error。
 - `open_document` — 打开本地文档：link 模式生成 HTTP 链接，local 模式用系统默认程序打开。
 - `open_edi_project` — 打开 .epp 工程（会切换 EDI 当前工程；同目录需有 schematics/main/schematic.ep）。关闭用 close_edi_project。
 - `open_hfss_project` — 启动 AEDT 并打开 .aedt 项目（COM 附着优先，subprocess 单次启动兜底）。
