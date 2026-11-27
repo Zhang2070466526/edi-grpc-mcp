@@ -231,6 +231,8 @@ _READONLY_TOOLS: frozenset[str] = frozenset({
     "get_simulation_component_schema", "laspcem_solve_query", "laspcem_task_list",
     "list_eda_tasks", "list_epp_projects", "list_ideal_components",
     "list_result_curves", "list_schematic_components",
+    "modeling_capabilities", "modeling_get", "modeling_get_input_spec",
+    "modeling_list_tasks", "modeling_status",
     "open_document", "search_personal_models",
     "search_public_models", "show_image", "wilkinson_marchand_order",
 })
@@ -242,7 +244,8 @@ _DESTRUCTIVE_TOOLS: frozenset[str] = frozenset({
     "clear_schematic", "close_edi_project", "close_hfss_project",
     "quit_aedt",
     "close_laspcem_project", "cst_task_cancel", "delete_component_from_schematic",
-    "laspcem_task_cancel", "replace_schematic_components_from_csv", "replace_port_component",
+    "laspcem_task_cancel", "modeling_cancel",
+    "replace_schematic_components_from_csv", "replace_port_component",
     "load_schematic_from_file", "switch_workspace",
 })
 
@@ -256,6 +259,7 @@ _TOOL_TITLES: dict[str, str] = {
     "cst_task_cancel": "取消 CST 任务",
     "delete_component_from_schematic": "删除器件",
     "laspcem_task_cancel": "取消 LASPCEM 任务",
+    "modeling_cancel": "取消建模任务",
     "replace_schematic_components_from_csv": "批量替换模型",
     "replace_port_component": "替换端口器件",
     "load_schematic_from_file": "整图替换原理图",

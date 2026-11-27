@@ -36,6 +36,8 @@ def test_all_tools_registered():
         "design_schematic_topology",
         "export_schematic_components_to_csv",
         "design_chip",
+        "modeling_capabilities", "modeling_get", "modeling_get_input_spec",
+        "modeling_run", "modeling_status", "modeling_list_tasks", "modeling_cancel",
         "open_hfss_project", "close_hfss_project", "launch_aedt", "quit_aedt",
         "get_hfss_project_info", "export_hfss_snp",
         "launch_laspcem", "open_laspcem_project", "import_aedt_as_sem",

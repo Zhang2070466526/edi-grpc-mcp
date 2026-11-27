@@ -213,6 +213,13 @@ _DEFAULT_HINTS: dict[str, str] = {
     # ── 任务/进程（此前退化成 do_not_retry，补 actionable 指引）──
     "TASK_NOT_FOUND": "任务不存在、已过期或服务已重启（任务状态在内存里，重启即丢）；重新提交，别当失败重试",
     "TASK_ALREADY_FINISHED": "任务已结束（成功/失败/取消），不能重复操作；用对应的 query/status 查最终结果",
+    # 建模（MODELING）：job 按 client_uuid 隔离、同一 uuid 只有一个事件消费流
+    "MODELING_CANCEL_FAILED": "取消没被 EDI 接受：确认 task_id 是 modeling_status 返回的那个；"
+                              "本地任务记录丢失（服务重启）就只能等它自己跑完",
+    "MODELING_CANCEL_TOO_LATE": "取消晚了一步：任务已自行结束，用 modeling_status 取最终结果；"
+                                "想打断长拟合要在开始后尽早取消",
+    "MODELING_QUEUE_FULL": "已有多个建模任务在跑/排队（单 worker 串行）：等一个结束或用 modeling_list_tasks 看进度",
+    "MODELING_BUSY": "EDA 执行槽被别的任务占着：等当前任务结束再查（状态不会丢，本地任务表仍然有效）",
     "TASK_CANCELLED": "任务已被取消，不是失败；如需结果重新提交",
     "LAUNCH_FAILED": "看 details 里的原始报错；确认目标软件已安装且路径正确（可用对应 launch_* 工具自动探测）",
     "EDI_NOT_FOUND": "显式传 edi_path，或先用 launch_edi 自动探测 EDI 安装目录",
@@ -231,7 +238,7 @@ _DEFAULT_HINTS: dict[str, str] = {
     # ── 链路/仿真 ──
     "LINK_JSON_INVALID": "links 结构不合法，看 details 的 location/message 定位具体字段；字段名与单位照 describe_tool 的 schema",
     "NETLIST_EMPTY": "网表为空或没解析出器件；先 export_project_netlist 导出再核对",
-    "INVALID_STATUS": "status 过滤值不合法；用 list_eda_tasks 不带参看全部，合法值见工具说明",
+    "INVALID_STATUS": "status 过滤值不合法；不传 status 可看全部，合法值见工具说明",
     # ── CST ──
     "NON_ASCII_PATH": "把 .cst 拷到纯英文目录（如 C:/cst_work/model.cst）再调用；CST 自带库按 ANSI 路径"
                       "查文件，路径含中文/全角字符时一律读不到（open/solve/export/info 全受此限）",

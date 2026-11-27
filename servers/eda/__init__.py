@@ -72,6 +72,15 @@ schematic_ops.py — 原理图扩展操作（4 工具）
     add_ideal_component       按指定坐标新增内置器件
     clear_schematic           清空原理图（破坏性，需 confirm_clear）
     add_wire                  连接两个器件的指定引脚
+
+modeling.py — 建模 / 性能模型拟合（7 工具）
+    modeling_capabilities      发现可建器件类型/模型类型（可只取某一总类的参数 schema）
+    modeling_get               查器件型号建模属性信息（默认符号/参数结构）
+    modeling_get_input_spec    查建模所需数据结构（要哪些数据文件）
+    modeling_run               建模（异步，返回 task_id）
+    modeling_status            查建模进度/结果（本地查不到时回落问 EDI）
+    modeling_list_tasks        列出本进程的建模任务
+    modeling_cancel            取消建模任务（复用 run 的 client_uuid）
 """
 
 # -- 工程管理 --
@@ -155,4 +164,15 @@ from servers.eda.schematic_ops import (  # noqa: F401
     add_ideal_component,
     clear_schematic,
     add_wire,
+)
+
+# -- 建模（性能模型拟合）--
+from servers.eda.modeling import (  # noqa: F401
+    modeling_capabilities,
+    modeling_get,
+    modeling_get_input_spec,
+    modeling_run,
+    modeling_status,
+    modeling_list_tasks,
+    modeling_cancel,
 )
