@@ -39,7 +39,7 @@
 - `cst_task_cancel` — ⚠️ 取消一个 CST 异步任务：会终止运行中的求解，未导出的结果作废，CST 引擎进程未必立即释放。
 - `cst_task_list` — 列出当前所有 CST 异步任务（求解 / 导出）及状态，无需参数直接调。查单个任务进度用 cst_solve_query / cst_export_snp_query。
 - `delete_component_from_schematic` — 按实例名删除原理图器件及其连接线（不可撤销，断开的连接需用 add_wire 重连）。
-- `describe_tool` — 查工具参数/示例，或按能力关键词找工具（留空 name=列全部）；先查它，别猜也别读源码。
+- `describe_tool` — 查工具或 prompt 的参数/示例，或按能力关键词找工具（留空 name=列全部）；先查它，别猜也别读源码。
 - `design_chip` — 用户输入指标来设计cst天线模型（中心频率），hfss带通滤波器（中心频率，相对带宽）、低通滤波器（截止频率）负载（中心频率）等电路指标，获取相应的模型文件。
 - `design_matching_network` — L 型匹配网络合成：已知源/负载实阻抗与频率，给出两元件匹配网络（低通/高通两解）。
 - `design_schematic_topology` — 用户输入指标来设计电路拓扑（收发组件、滤波器、天线等），自动创建并打开新工程。

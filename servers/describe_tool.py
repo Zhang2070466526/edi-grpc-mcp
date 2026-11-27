@@ -482,11 +482,13 @@ def _prompt_detail(prompt: Any, key: str) -> dict[str, Any]:
 
 @mcp.tool()
 def describe_tool(name: str = "") -> dict:
-    """查工具参数/示例，或按能力关键词找工具（留空 name=列全部）；先查它，别猜也别读源码。
+    """查工具或 prompt 的参数/示例，或按能力关键词找工具（留空 name=列全部）；先查它，别猜也别读源码。
 
     用法：
     - `describe_tool("calculate_transline")` → 完整 docstring、参数表（含数组元素结构提示）、
       可直接照抄的 example。
+    - `describe_tool("run_and_review_simulation")` → **prompt 同样支持**：返回 `kind: "prompt"`、
+      该 prompt 的 Args 契约与说明（prompts/list 不暴露参数类型/描述，参数一律以这里为准）。
     - `describe_tool("微带线宽")` / `describe_tool("滤波器阶数")` → **按能力检索**：返回候选工具
       （带分数）与最匹配那个的完整说明。不知道工具名时用这条，别自己写脚本算。
     - `name` 留空 → 全部工具名 + 一句话说明。
@@ -495,11 +497,13 @@ def describe_tool(name: str = "") -> dict:
     （如 links / stopband_specs）⇒ 不看这个工具就只能猜参数、猜不中就去翻仓库。
 
     Args:
-        name: 工具名（与 tools/list 一致）或能力关键词（如 "微带线宽"）。留空返回全部工具清单。
+        name: 工具名（与 tools/list 一致）、prompt 名（与 prompts/list 一致）或能力关键词
+            （如 "微带线宽"）。留空返回全部工具清单。
 
     Returns:
         精确命中 → {"success": True, "name", "summary", "doc", "parameters", "example",
                     "example_source", "notes"}
+        命中 prompt → {"success": True, "kind": "prompt", "name", "summary", "doc", "notes"}
         关键词命中 → {"success": True, "matched_by": "keyword", "candidates", "detail", "hint"}
         都不命中 → TOOL_NOT_FOUND（附 similar 相似名建议）。
     """

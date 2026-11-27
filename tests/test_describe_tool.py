@@ -192,3 +192,19 @@ def test_mixer_example_matches_current_signature():
     assert set(_EXAMPLES["run_mixer_simulation"]) <= params, (
         f"示例含签名外字段: {set(_EXAMPLES['run_mixer_simulation']) - params}"
     )
+
+
+def test_describe_prompt_returns_prompt_kind():
+    """prompts/list 不暴露参数契约 → describe_tool 必须能按 prompt 名兜底。"""
+    r = describe_tool("run_and_review_simulation")
+    assert r["success"] is True
+    assert r["kind"] == "prompt"
+    assert "analyze_log" in r["doc"]
+    assert "prompts/list" in r["notes"]
+
+
+def test_description_advertises_prompt_lookup():
+    """「也能查 prompt」必须写在首段：tools/list 只把第一段发给模型，写在后面等于没写。"""
+    tool = {t.name: t for t in registered_tools(mcp)}["describe_tool"]
+    first = (tool.description or "").strip().splitlines()[0]
+    assert "prompt" in first.lower(), first
