@@ -30,9 +30,9 @@ from servers.utils import (
 )
 
 
-# 远场导出的超时看门狗：导出本身 438ms 级，自动求解也就几分钟（实测小模型 197 s）。
+# 远场导出的超时看门狗：导出本身 438ms 级，自动求解也就几分钟（实测小模型 164–197 s）。
 # 若沿用全局 2h，真卡死会把单会话堵到 2h。这里给 15 分钟上限，作为
-# 「已求解但没配 farfield 监视器」前置拦截之外的兜底（2026-11-27 实测）。
+# 「已求解但结果树里没有远场结果」前置拦截之外的兜底（2026-11-27 实测）。
 _FARFIELD_JOB_TIMEOUT_SECONDS = 900
 
 
@@ -139,7 +139,8 @@ def cst_export_farfield(model_path: str, output_dir: str = "") -> dict[str, Any]
     cst_export_farfield_query 查询进度和结果。
 
     注意：查询返回 farfield_txts=[] 表示模型里没有远场结果（多为未配 farfield
-    监视器），不是导出失败；归档模型需先用 cst_open_project 解包。
+    监视器），不是导出失败；任务会带着 `solved_now` 一起回报，能区分「本次求解后仍导不出来」
+    与「本次没求解、模型本来就没有」。归档模型需先用 cst_open_project 解包。
 
     Args:
         model_path: .cst 模型文件绝对路径（模型需配置 farfield 监视器）。
@@ -149,9 +150,14 @@ def cst_export_farfield(model_path: str, output_dir: str = "") -> dict[str, Any]
         {"success": True, "task_id": "cst-a1b2...", "status": "QUEUED"}
 
     两条前置拦截：路径含中文 → NON_ASCII_PATH；模型**已求解但结果树里没有远场结果**
-    （monitors 为空，即没配 farfield 监视器）→ NO_FARFIELD_MONITOR，不提交任务 ——
+    （monitors 为空，通常意味着没配 farfield 监视器）→ NO_FARFIELD_MONITOR，不提交任务 ——
     否则会白跑一次 run_solver（实测 197 s 级）并在这段时间占满 CST 单会话。
     未求解的模型不受第二条限制（求解后可能产生远场结果）。
+
+    未求解的模型仍会先求解再导出（这是本工具的设计语义）；如果求解完发现根本没有远场结果，
+    `cst_export_farfield_query` 会回 `solved_now=True` + `need_farfield_monitor=True`，
+    message 明确写「已先求解（N s）后发现不能导出远场方向图」（原因按「通常意味着…也可能是…」
+    陈述，不做绝对判断），不再只给一个空列表。
     """
     resolved, err = require_file(model_path, (".cst",))
     if err:
@@ -163,9 +169,9 @@ def cst_export_farfield(model_path: str, output_dir: str = "") -> dict[str, Any]
     if state and state.get("solved") and not state.get("monitors"):
         return error_response(
             "NO_FARFIELD_MONITOR",
-            "模型已求解，但结果树里没有任何远场结果（monitors 为空）——多为没配 farfield "
-            "监视器，再跑一次 solver 也导不出来，故未提交任务",
-            hint="在 CST 里给该模型加 farfield 监视器并求解后再导出；"
+            "模型已求解，但结果树里没有任何远场结果（monitors 为空）——通常意味着没配 farfield "
+            "监视器（也可能是监视器未生效或结果未被收录），再跑一次 solver 也导不出来，故未提交任务",
+            hint="先在 CST 里确认/补上 farfield 监视器并求解后再导出；"
                  "只想确认有无远场结果可用 cst_get_model_info / cst_list_results",
             model_path=resolved,
             result_items=(state.get("result_items") or [])[:8],
@@ -187,6 +193,9 @@ def cst_export_farfield_query(task_id: str) -> dict[str, Any]:
 
     一次调用同时拿到进度和结果，无需先查 status 再取 result。
 
+    完成时会一并回 `solved_now` / `solve_seconds` / `note`：任务自己会「没有远场结果就先求解
+    再导出」，所以空结果必须说清是「本次求解后仍导不出来」还是「本次没求解、模型本来就没有」。
+
     Args:
         task_id: cst_export_farfield 返回的 task_id。
     """
@@ -199,10 +208,26 @@ def cst_export_farfield_query(task_id: str) -> dict[str, Any]:
         fail_code="CST_EXPORT_FARFIELD_FAILED",
         fail_msg="导出失败",
     )
-    # 空列表不是「已导出」：模型里没有 farfield 结果（未配监视器）。如实措辞，
-    # 否则 success=true + farfield_txts=[] 会被读成「导出成功了但没文件」。
-    if result.get("completed") and result.get("farfield_txts") == []:
-        result["message"] = "模型里没有远场结果（需在 CST 里配置 farfield 监视器并求解），未导出任何文件"
+    # 空列表不是「已导出」。solved_now 区分两种空：本次求解后仍没远场（归因没配监视器）
+    # vs 本来就有远场、跳过求解但导出没产出新文件（归因导出本身，不是监视器）。
+    txts = result.get("farfield_txts")
+    if result.get("completed") and txts == []:
+        if result.get("solved_now"):
+            result["need_farfield_monitor"] = True
+            result["message"] = (
+                "已先求解（%s s）后发现不能导出远场方向图：求解结束后的结果树里仍没有远场结果。"
+                "通常意味着模型没配 farfield 监视器，也可能是监视器未生效或结果未被结果树收录；"
+                "建议先在 CST 里确认监视器配置并求解后再导出"
+                % result.get("solve_seconds")
+            )
+        else:
+            result["message"] = (
+                "模型已有远场结果（本次未触发求解），但导出未产生新文件"
+                "（可能导出静默失败或输出目录里已有同名文件），未导出任何文件"
+            )
+    elif result.get("completed") and txts and result.get("solved_now"):
+        result["message"] = "已先求解（%s s）后导出远场方向图：%d 个文件" % (
+            result.get("solve_seconds"), len(txts))
     return result
 
 

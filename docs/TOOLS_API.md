@@ -1216,6 +1216,11 @@ hfss_task_cancel(task_id: str) -> dict
 > 现在统一回 `error_code: NON_ASCII_PATH`，hint 指向"拷到纯英文目录再调"；
 > ② `cst_export_farfield` 对**已求解但结果树里没有远场结果**（`monitors` 为空）的模型
 > 直接回 `NO_FARFIELD_MONITOR`，不提交任务，避免白跑一次 solver 占满 CST 单会话。
+> 未求解的模型仍按设计「先求解再导出」；若求解后发现结果树里没有远场结果，
+> `cst_export_farfield_query` 会回 `solved_now: true` + `solve_seconds` +
+> `need_farfield_monitor: true`，message 写明「已先求解（N s）后发现不能导出远场方向图」，
+> 原因照「通常意味着没配监视器、也可能是未生效/未被结果树收录」陈述，不做绝对判断；
+> 不再只给一个空列表。
 
 ### `cst_solve_async`
 
@@ -1298,7 +1303,7 @@ cst_export_farfield_query(task_id: str) -> dict
 |---|---|---|---|
 | `task_id` | str | 是 | `cst_export_farfield` 返回的 task_id |
 
-返回（完成）：`{"success": true, "completed": true, "status": "SUCCEEDED", "farfield_txts": ["C:/.../farfield (...).txt"]}`；运行中 `{"success": true, "completed": false, "status": "RUNNING"}`；失败 `{"success": false, "error_code": "CST_EXPORT_FARFIELD_FAILED"}`。
+返回（完成）：`{"success": true, "completed": true, "status": "SUCCEEDED", "farfield_txts": ["C:/.../farfield (...).txt"], "solved_now": false, "solve_seconds": 0.0}`；运行中 `{"success": true, "completed": false, "status": "RUNNING"}`；失败 `{"success": false, "error_code": "CST_EXPORT_FARFIELD_FAILED"}`。`farfield_txts` 为空时 `solved_now` 说明本次有没有先跑求解（`true` = 已求解但导不出，`need_farfield_monitor` 同时为 `true`）。
 
 ---
 

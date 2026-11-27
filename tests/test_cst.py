@@ -86,16 +86,6 @@ class TestExportFarfieldQuery:
         assert r["error_code"] == "TASK_NOT_FOUND"
         assert r["status"] == "UNKNOWN"
 
-    def test_empty_result_message_is_honest(self):
-        """success=true + 空列表 不该说成「已导出」（模型没配 farfield 监视器）。"""
-        from servers.cst import result_export
-        snap = _snap(status="SUCCEEDED", finished_at=2.0, result=[])
-        with patch.object(result_export.cst_runner, "snapshot", return_value=snap):
-            r = result_export.cst_export_farfield_query("t1")
-        assert r["success"] is True
-        assert r["farfield_txts"] == []
-        assert "没有远场结果" in r["message"]
-
     def test_nonempty_result_keeps_original_message(self):
         from servers.cst import result_export
         snap = _snap(status="SUCCEEDED", finished_at=2.0, result=["C:/f.txt"])
@@ -108,6 +98,43 @@ class TestExportFarfieldQuery:
         with patch.object(result_export.cst_runner, "snapshot", return_value=_snap()):
             r = result_export.cst_export_farfield_query("t1")
         assert r["message"] == "导出进行中"
+
+    def test_empty_after_solve_says_solved_but_cannot_export(self):
+        """本次先求解、解完仍没有远场 ⇒ 必须如实说「求解后不能导出」，不能只给空列表。"""
+        from servers.cst import result_export
+        snap = _snap(status="SUCCEEDED", finished_at=2.0,
+                     result={"farfield_txts": [], "solved_now": True,
+                             "solve_seconds": 197.5, "note": ""})
+        with patch.object(result_export.cst_runner, "snapshot", return_value=snap):
+            r = result_export.cst_export_farfield_query("t1")
+        assert r["farfield_txts"] == []
+        assert r["solved_now"] is True
+        assert r["solve_seconds"] == 197.5
+        assert r["need_farfield_monitor"] is True
+        assert "已先求解" in r["message"] and "不能导出远场方向图" in r["message"]
+
+    def test_empty_without_solve_says_export_produced_nothing(self):
+        """solved_now=False = 结果树已有远场、才跳过求解；空导出不该归因于「没配监视器」。"""
+        from servers.cst import result_export
+        snap = _snap(status="SUCCEEDED", finished_at=2.0,
+                     result={"farfield_txts": [], "solved_now": False,
+                             "solve_seconds": 0.0, "note": ""})
+        with patch.object(result_export.cst_runner, "snapshot", return_value=snap):
+            r = result_export.cst_export_farfield_query("t1")
+        assert "need_farfield_monitor" not in r   # 不是没配监视器：是已有远场但没导出文件
+        assert "本次未触发求解" in r["message"]
+        assert "未产生新文件" in r["message"]
+
+    def test_files_after_solve_report_solve_time(self):
+        from servers.cst import result_export
+        snap = _snap(status="SUCCEEDED", finished_at=2.0,
+                     result={"farfield_txts": ["C:/f1.txt"], "solved_now": True,
+                             "solve_seconds": 12.3, "note": ""})
+        with patch.object(result_export.cst_runner, "snapshot", return_value=snap):
+            r = result_export.cst_export_farfield_query("t1")
+        assert r["farfield_txts"] == ["C:/f1.txt"]
+        assert r["solved_now"] is True
+        assert "已先求解" in r["message"] and "1 个文件" in r["message"]
 
 
 class TestExportSnpAsyncQuery:

@@ -377,10 +377,14 @@ def changed_txts(output_dir, before):
 
 
 def do_export_farfield(job):
-    """导出远场方向图，自动判断是否已求解，返回 txt 路径列表。
+    """导出远场方向图，自动判断是否已求解，返回结构化结果。
 
     流程：无会话检测结果树（读不了就按「未解」处理）→ 无远场结果则先
-    run_solver + save → execute_vba 导出。返回空列表 = 模型里没有 farfield 结果。
+    run_solver + save → execute_vba 导出。
+
+    返回 {"farfield_txts": [...], "solved_now": bool, "solve_seconds": float, "note": str}：
+    farfield_txts 为空表示模型里没有 farfield 结果；solved_now 如实说明本次有没有先跑求解，
+    便于上层回「求解过了但仍导不出来」而不是只给一个空列表（2026-11-27 用户要求）。
     """
     model_path = to_writable_copy(os.path.abspath(str(job["model_path"])))
     output_dir = job.get("output_dir") or os.path.dirname(model_path)
@@ -395,17 +399,27 @@ def do_export_farfield(job):
     before = snapshot_txts(output_dir)
 
     de, prj = open_session(model_path)
+    solved_now = False
+    solve_seconds = 0.0
     try:
         if needs_solve:
+            solve_started = time.time()
             if prj.modeler.run_solver() is False:
                 raise RuntimeError("run_solver returned False")
             prj.save()
+            solved_now = True
+            solve_seconds = round(time.time() - solve_started, 1)
         if '"' in output_dir:
             raise RuntimeError("output_dir 不能包含引号（会破坏 VBA 字符串）")
         vba = _FARFIELD_VBA.replace("OUTDIR", output_dir)
         if prj.schematic.execute_vba_code(vba) is False:
             raise RuntimeError("export_farfield: execute_vba_code returned False")
-        return changed_txts(output_dir, before)
+        return {
+            "farfield_txts": changed_txts(output_dir, before),
+            "solved_now": solved_now,
+            "solve_seconds": solve_seconds,
+            "note": note,
+        }
     finally:
         close_session(de, prj)
 

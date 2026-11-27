@@ -298,7 +298,15 @@ def query_task(
         payload["message"] = running_msg
         return payload
     if snap["status"] == "SUCCEEDED":
-        payload[success_key] = snap["result"]
+        result = snap["result"]
+        # 结果有两种形态，用「自身是否已带 success_key」区分：
+        # ① 裸值（solve 的 model_path、snp 的 snp_path）→ 塞进 payload[success_key]；
+        # ② 已含 success_key 的结构化 dict（远场导出的 {farfield_txts, solved_now,
+        #    solve_seconds, note}）→ 整体展开，让诊断字段一起透出，别压成一个裸值。
+        if isinstance(result, dict) and success_key in result:
+            payload.update(result)
+        else:
+            payload[success_key] = result
         payload["message"] = success_msg
         return payload
     # FAILED：error_response 没有顶层 status，这里补上（如 "No S-Parameter results found" 时

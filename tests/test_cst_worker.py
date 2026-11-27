@@ -184,7 +184,9 @@ class TestFarfieldFallback:
         out = cst_worker.do_export_farfield(
             {"model_path": "C:/x.cst", "output_dir": str(tmp_path)})
 
-        assert [Path(p).name for p in out] == ["f.txt"]
+        assert [Path(p).name for p in out["farfield_txts"]] == ["f.txt"]
+        assert out["solved_now"] is True, "本次跑过求解，必须如实标出来"
+        assert out["note"] == "结果树不可读（归档未解包）"
         prj.modeler.run_solver.assert_called_once()
         prj.save.assert_called_once()
         prj.schematic.execute_vba_code.assert_called_once()
@@ -209,7 +211,8 @@ class TestFarfieldFallback:
         out = cst_worker.do_export_farfield(
             {"model_path": "C:/x.cst", "output_dir": str(tmp_path)})
 
-        assert [Path(p).name for p in out] == ["fresh.txt"]
+        assert [Path(p).name for p in out["farfield_txts"]] == ["fresh.txt"]
+        assert out["solved_now"] is False
         prj.modeler.run_solver.assert_not_called()  # 已有远场 → 不再求解
 
     def test_export_reports_nothing_when_directory_untouched(self, tmp_path, monkeypatch):
@@ -222,8 +225,10 @@ class TestFarfieldFallback:
         prj.schematic.execute_vba_code.return_value = True
         monkeypatch.setattr(cst_worker, "open_session", lambda p: (de, prj))
 
-        assert cst_worker.do_export_farfield(
-            {"model_path": "C:/x.cst", "output_dir": str(tmp_path)}) == []
+        out = cst_worker.do_export_farfield(
+            {"model_path": "C:/x.cst", "output_dir": str(tmp_path)})
+        assert out["farfield_txts"] == []
+        assert out["solved_now"] is False
 
     def test_changed_txts_treats_touched_file_as_fresh(self, tmp_path):
         from servers.cst import cst_worker
