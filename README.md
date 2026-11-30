@@ -393,9 +393,10 @@ edi-grpc-mcp/
 | `test_tool_index.py` | 工具清单与注册表一致性 | 1 |
 
 ```powershell
-uv run pytest -q                 # 全量 964 项
+uv run pytest -q                 # 全量 1090 项
 uv run pytest tests/ -v          # 详细输出
 uv run pytest tests/test_simulation_components.py -v  # 单文件
+uv run python scripts/precommit_check.py  # 提交前体检：索引漂移 + 工具数口径 + ruff F821（≈5 s）
 ```
 
 ---

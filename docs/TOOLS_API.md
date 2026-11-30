@@ -62,7 +62,7 @@ list_epp_projects(folder_path: str) -> dict
 {
     "success": True,
     "folder": "C:/Users/JGL/EDI-Workspace",
-    "count": 3,
+    "total": 3,
     "projects": [
         {"name": "demo1", "path": "C:/Users/JGL/EDI-Workspace/demo1.epp", "size": 0},
     ]
@@ -1321,7 +1321,7 @@ hfss_task_list() -> dict
 
 列出当前所有 HFSS 异步任务及状态，无需参数直接调。查单个任务进度用 `get_hfss_analysis_status`。
 
-返回：`{"success": true, "task_list": [{"task_id", "status", "op", "project_path", "design_name", "setup_name", "started_at", "elapsed_seconds"}]}`
+返回：`{"success": true, "tasks": [{"task_id", "status", "op", "project_path", "design_name", "setup_name", "started_at", "elapsed_seconds"}], "total": N}`
 
 ---
 
@@ -2903,6 +2903,21 @@ response = await svc.chat(session_id="abc123", message="打开第一个工程")
 ---
 
 ## gRPC 工具统一返回格式
+
+> **列表类工具的取法（2026-11-30，ENV-1）**：凡是「列出 N 个东西」的工具，**列表一律读顶层 `<复数键>`、总数一律读顶层 `total`**。
+> **不做旧键兼容**：`details.*`、`task_list`、`count` 已删除 —— 读到 `None` 说明调用方按旧文档写了（不是工具没数据）。
+>
+> | 工具 | 列表键 | 总数 |
+> |---|---|---|
+> | `list_epp_projects` | `projects` | `total` |
+> | `list_schematic_components` | `components`（+ `offset`/`limit`/`returned`/`truncated`） | `total` |
+> | `list_ideal_components` | `components` | `total` |
+> | `list_eda_tasks` | `tasks` | `total` |
+> | `cst_task_list` | `tasks` | `total` |
+> | `hfss_task_list` | `tasks` | `total` |
+> | `laspcem_task_list` | `tasks` | `total` |
+>
+> 新工具必须照这个口径走（顶层复数 + `total`），别再新增第二套。
 
 所有 gRPC 工具（19 个）的返回结构统一如下（完整字段）：
 
