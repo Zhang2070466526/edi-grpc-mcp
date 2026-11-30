@@ -1407,7 +1407,7 @@ cst_export_snp(model_path: str, output_dir: str = "", port_count: int | None = N
 | `output_dir` | str | 否 | 默认产物目录 | 导出目录；留空落到 `<result_dir>/cst_export_snp_<时间戳>/` |
 | `port_count` | int | 否 | None | 端口数（None 自动推断） |
 
-返回：`{"success": true, "snp_path": "C:/.../xxx.s2p"}`；失败 `{"success": false, "error_code": "CST_EXPORT_FAILED"}`。
+返回：`{"success": true, "snp_path": "C:/.../xxx.s2p", "artifacts": [{"type": "snp", "path": "C:/.../xxx.s2p", "name": "xxx.s2p", "generated_by": "cst_export_snp"}], "file_uri": "file:///...", "download_url": "...", "markdown_link": "..."}`；失败 `{"success": false, "error_code": "CST_EXPORT_FAILED"}`。与其余产物类工具同口径：`artifacts` + `build_file_link` 的可点链接（远程可直接下载）。
 
 ### `cst_export_farfield`
 
@@ -1434,13 +1434,13 @@ from servers.cst import cst_export_farfield_query
 cst_export_farfield_query(task_id: str) -> dict
 ```
 
-查询远场导出任务：返回进度，完成时附带 farfield_txts。一次调用同时拿到进度和结果。
+查询远场导出任务：返回进度，完成时附带 farfield_txts + artifacts 与可点链接。一次调用同时拿到进度和结果。
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `task_id` | str | 是 | `cst_export_farfield` 返回的 task_id |
 
-返回（完成）：`{"success": true, "completed": true, "status": "SUCCEEDED", "farfield_txts": ["C:/.../farfield (...).txt"], "solved_now": false, "solve_seconds": 0.0}`；运行中 `{"success": true, "completed": false, "status": "RUNNING"}`；失败 `{"success": false, "error_code": "CST_EXPORT_FARFIELD_FAILED"}`。`farfield_txts` 为空时 `solved_now` 说明本次有没有先跑求解（`true` = 已求解但导不出，`need_farfield_monitor` 同时为 `true`）。
+返回（完成）：`{"success": true, "completed": true, "status": "SUCCEEDED", "farfield_txts": ["C:/.../farfield (...).txt"], "artifacts": [{"type": "farfield_txt", "path": "...", "generated_by": "cst_export_farfield"}], "file_uri": "file:///...", "download_url": "...", "markdown_link": "...", "solved_now": false, "solve_seconds": 0.0}`；运行中 `{"success": true, "completed": false, "status": "RUNNING"}`；失败 `{"success": false, "error_code": "CST_EXPORT_FARFIELD_FAILED"}`。`artifacts` 逐文件一条，链接指向第一个 txt。`farfield_txts` 为空时 `solved_now` 说明本次有没有先跑求解（`true` = 已求解但导不出，`need_farfield_monitor` 同时为 `true`）。
 
 ---
 
