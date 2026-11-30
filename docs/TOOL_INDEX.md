@@ -4,8 +4,8 @@
 
 共 112 个工具：
 
-- `add_ideal_component` — 按指定坐标新增内置器件，只放置器件，不修改器件属性。
-- `add_performance_component` — 按指定坐标新增性能模型器件，只放置器件，不修改器件属性。
+- `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
+- `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
 - `add_wire` — 连接指定工程对应原理图中的两个器件的指定引脚，按需创建或合并网段并保存。
 - `analyze_image` — 调用视觉模型分析本地图片（⚠️ 结果可能编造——实测把电路原理图认成加法器；只作粗看，不得作工程结论）。
 - `analyze_mixer_spur` — 混频杂散分析：枚举 m×源频 ± n×LO 的杂散组合，判断是否落入目标输出频带。
@@ -14,7 +14,7 @@
 - `batch_query_component_rf_params` — 按器件型号字符串列表批量查询模型的频率、增益、回波损耗、抑制、P-1、Psat、隔离、插损、衰减等信息，返回对齐到输入顺序的结果。
 - `build_laspcem_report` — 给已求解的 .sem 工程建 S 参数网络报告（没求解就返回 SOLVE_REQUIRED）。
 - `calculate_cascade` — 多级射频链路的级联增益 / 噪声系数（Friis）/ 输出 P1dB / 输出 IP3。
-- `calculate_rf_dynamic_range` — 计算射频链路的灵敏度(S)与压缩受限动态范围(DR)。
+- `calculate_rf_dynamic_range` — 计算射频链路的灵敏度(S)与压缩受限动态范围(DR)。给定噪声系数与输入 P1dB，可传目标动态范围验达标。
 - `calculate_transline` — 计算传输线的特性阻抗或线宽（微带 / 带状 / 接地共面波导 / 同轴）。
 - `capture_schematic` — 截取工程原理图为图片，返回 PNG 路径（需 EDI gRPC 在线）。用于视觉核对布局；字段级校验改动用 get_schematic_component_info。
 - `clear_schematic` — 清空工程原理图全部器件和网段并保存（破坏性，需 confirm_clear=True 才执行）。
@@ -57,7 +57,7 @@
 - `filter_order_lowpass` — 低通阶数估算：通带到 f_p、阻带在 f_p 之上，返回阶数与传输零点。高通用 filter_order_highpass、带阻用 filter_order_bandstop。
 - `find_netlist_paths` — 寻路（仅限 TR 收发链路，不支持混频链路）：给定网表 + 原理图 + 有向端口对，枚举每个端口对的全部信号路径，并给出每条路径上每个开关的目标 Bits。
 - `get_components_static_params` — 查询器件的重量、尺寸、封装、所属厂商、成本等，传入参数 component_uuids 从 list_schematic_components 或者 get_schematic_component_info 接口返回的 component_uuid 获得。
-- `get_current_workspace_path` — 查询程序当前实际加载的工作区目录。
+- `get_current_workspace_path` — 查询 EDI 当前实际加载的工作区目录。需要知道工程落在哪个工作区、或切换前确认当前位置时用。
 - `get_current_workspace_summary` — 获取当前工作区概要：工程列表与本地性能模型（uuid / 子类型 / 型号）。
 - `get_hfss_analysis_status` — 查询 HFSS 异步仿真状态（默认只读本地，不访问 AEDT）。
 - `get_hfss_project_info` — 查询当前 AEDT 打开的项目和活动设计（纯查询，不启动 AEDT）。
@@ -99,8 +99,8 @@
 - `open_hfss_project` — 启动 AEDT 并打开 .aedt 项目（COM 附着优先，subprocess 单次启动兜底）。
 - `open_laspcem_project` — 在 LASPCEM 中打开 .sem 工程文件（GUI 打开与后台求解互斥，先求解后打开）。
 - `quit_aedt` — 退出 AEDT **程序**（关掉整个 AEDT 窗口、收掉进程）：不是关工程。
-- `replace_port_component` — 将原理图中的端口器件替换为另一种类型（会改变端口）。
-- `replace_schematic_components_from_csv` — 按 CSV 批量替换工程原理图下的器件。
+- `replace_port_component` — 将原理图中的端口器件替换为另一种类型（TermG↔P_nToneG，会改变端口定义与连线）。
+- `replace_schematic_components_from_csv` — 按 CSV 批量替换工程原理图下的器件。先用 export_schematic_components_to_csv 导出、改好后传回。
 - `run_laspcem_solve_async` — 提交 LASPCEM 求解任务（异步，立即返回 task_id）。
 - `run_mixer_simulation` — 执行混频链路仿真（含混频器、LO 本振、上下变频，15 个指标）。不含变频的纯链路请用 run_tr_simulation。
 - `run_tr_simulation` — 跑 TR 收发链路仿真（纯链路：增益/噪声/P−1dB，不含混频器与变频）。有混频/本振/镜像指标请用 run_mixer_simulation。

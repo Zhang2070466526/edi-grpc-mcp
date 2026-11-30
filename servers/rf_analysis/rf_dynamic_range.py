@@ -92,7 +92,7 @@ def calculate_rf_dynamic_range(
         required_snr_db: float = 0.0,
         target_dynamic_range_db: float | None = None,
 ) -> dict[str, Any]:
-    """计算射频链路的灵敏度(S)与压缩受限动态范围(DR)。
+    """计算射频链路的灵敏度(S)与压缩受限动态范围(DR)。给定噪声系数与输入 P1dB，可传目标动态范围验达标。
 
     输入：中频带宽(BW，Hz/MHz 带单位)、链路噪声系数(NF)、所需最低信噪比(SNRmin，默认 0)、输入 1dB 压缩点(P1dB_in)。
 

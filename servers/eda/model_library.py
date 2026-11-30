@@ -165,7 +165,7 @@ def add_performance_component(
         position: dict,
         timeout_seconds: int = 120,
 ) -> dict[str, Any]:
-    """按指定坐标新增性能模型器件，只放置器件，不修改器件属性。
+    """按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
 
     用法："把性能器件 <uuid> 放到 (100,200)"
 

@@ -19,7 +19,7 @@ def replace_schematic_components_from_csv(
     input_csv_path: str,
     timeout_seconds: int = 60,
 ) -> dict[str, Any]:
-    """按 CSV 批量替换工程原理图下的器件。
+    """按 CSV 批量替换工程原理图下的器件。先用 export_schematic_components_to_csv 导出、改好后传回。
 
     用法："用这个 CSV 替换工程里的模型"、"批量更新器件型号"
 

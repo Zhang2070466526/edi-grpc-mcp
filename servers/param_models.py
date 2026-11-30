@@ -169,6 +169,15 @@ class ReportChart(_Loose):
     image_path: str | None = Field(default=None, description="图片**绝对**路径（相对路径会解析错）")
 
 
+class CascadeStage(_Loose):
+    """级联链路的一级器件（calculate_cascade 的 stages 元素）。"""
+
+    gain_db: float | None = Field(default=None, description="增益 dB（可为负）")
+    nf_db: float | None = Field(default=None, description="噪声系数 dB（≥0）")
+    op1db_dbm: float | None = Field(default=None, description="输出 1dB 压缩点 dBm（可选）")
+    iip3_dbm: float | None = Field(default=None, description="输入 IP3 dBm（可选）")
+
+
 class SimulationReport(_Loose):
     """`export_simulation_report(report=...)` 的报告数据（透传 Report_Exporter 原生 JSON）。"""
 
@@ -194,6 +203,7 @@ OBJECT_PARAMS: dict[str, dict[str, type[BaseModel]]] = {
 #: 参数是 `list[Model]`（元素的字段才是调用方要看的东西）
 ARRAY_PARAMS: dict[str, dict[str, type[BaseModel]]] = {
     "update_schematic_components_transform": {"components": ComponentTransform},
+    "calculate_cascade": {"stages": CascadeStage},
     "analyze_mixer_spur": {"mixers": MixerSpurSpec},
     "find_netlist_paths": {"pairs": PortPair},
     "draw_chart": {"series": ChartSeries, "marks": ChartMark},
@@ -215,6 +225,18 @@ RAW_SCHEMAS: dict[tuple[str, str], dict] = {
         "additionalProperties": {"type": "array", "items": {}},
     },
     # float | list 的 union：scalar 是「整个阻带抑制 ≥A」，列表是 [[f, A]] / [[f_lo, f_hi, A]]
+    ("filter_order_bandstop", "passband_specs"): {
+        "type": "array",
+        "description": "两侧通带要求：4 数值 [f_p1, A_p1, f_p2, A_p2]（下通带边 GHz/衰减 dB/上通带边 GHz/衰减 dB），"
+                       "或 2 对 [[f_p1, A_p1], [f_p2, A_p2]]",
+        "items": {
+            "anyOf": [
+                {"type": "number", "description": "频率 GHz 或衰减 dB（4 数值平铺形式）"},
+                {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2,
+                 "description": "[频率 GHz, 衰减 dB] 通带边"},
+            ],
+        },
+    },
     ("filter_order_bandstop", "stopband_specs"): {
         "anyOf": [
             {"type": "number", "description": "整个阻带抑制 ≥A dB 时直接给浮点数 A"},

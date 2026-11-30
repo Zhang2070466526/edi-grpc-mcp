@@ -68,7 +68,7 @@ def switch_workspace(path: str, timeout_seconds: int = 60) -> dict[str, Any]:
 
 @mcp.tool()
 def get_current_workspace_path(timeout_seconds: int = 60) -> dict[str, Any]:
-    """查询程序当前实际加载的工作区目录。
+    """查询 EDI 当前实际加载的工作区目录。需要知道工程落在哪个工作区、或切换前确认当前位置时用。
 
     用法："当前 EDI 工作区是哪个目录"、"获取当前工作区路径"
 

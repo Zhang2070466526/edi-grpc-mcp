@@ -56,7 +56,7 @@ def add_ideal_component(
         position: dict,
         timeout_seconds: int = 120,
 ) -> dict[str, Any]:
-    """按指定坐标新增内置器件，只放置器件，不修改器件属性。
+    """按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
 
     用法："在 (100,200) 处放一个电阻 R"
 
