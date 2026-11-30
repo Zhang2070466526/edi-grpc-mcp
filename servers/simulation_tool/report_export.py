@@ -64,7 +64,7 @@ def export_simulation_report(
     overwrite: bool = False,
     report_path: str = "",
 ) -> dict[str, Any]:
-    """将提取的各链路参数数据（JSON）导出成正式报告(PDF/DOCX/report.json)
+    """将提取的各链路参数数据（JSON）导出成正式报告(PDF/DOCX/report.json)。
 
     用法："把这组电参数导出成仿真报告"、"生成 PDF 到 D:/reports/run001"
 

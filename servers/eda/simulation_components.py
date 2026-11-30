@@ -413,7 +413,7 @@ def get_simulation_component_schema(
         component_type: str,
         parameter_name: str = "",
 ) -> dict[str, Any]:
-    """查询SParameter/HarmonicBalance/XDB/ParameterSweep/var控件的参数说明,用于指导在使用update_components_from_schematic时的传参设置。
+    """查询SParameter/HarmonicBalance/XDB/ParameterSweep/var控件的参数说明，用于指导在使用update_components_from_schematic时的传参设置。
 
     仅支持SParameter/HarmonicBalance/XDB/ParameterSweep/var的参数目录。
     其他类型参数可通过 list_schematic_components获取。
@@ -628,7 +628,7 @@ def set_component_active_state(
         state: str,
         timeout_seconds: int = 120,
 ) -> dict[str, Any]:
-    """确定性设置器件状态为 NORMAL(激活状态)、DISABLED(禁用状态) 或 SHORTED(短路状态)。
+    """确定性设置器件状态为 NORMAL（激活状态）、DISABLED（禁用状态）或 SHORTED（短路状态）。
 
     这不是状态切换，而是直接设置目标状态，因此重复调用具有幂等性：
     DISABLED → 再设置 DISABLED → 仍然是 DISABLED。

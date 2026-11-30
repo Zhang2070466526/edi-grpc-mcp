@@ -7,7 +7,7 @@
 - `add_ideal_component` — 按指定坐标新增内置器件，只放置器件，不修改器件属性。
 - `add_performance_component` — 按指定坐标新增性能模型器件，只放置器件，不修改器件属性。
 - `add_wire` — 连接指定工程对应原理图中的两个器件的指定引脚，按需创建或合并网段并保存。
-- `analyze_image` — 调用视觉模型分析本地图片内容，返回结构化文字结果 —— ⚠️ 结果可能编造（实测把电路原理图认成加法器），只作粗看、不得作为工程结论。(仅开发使用)
+- `analyze_image` — 调用视觉模型分析本地图片（⚠️ 结果可能编造——实测把电路原理图认成加法器；只作粗看，不得作工程结论）。
 - `analyze_mixer_spur` — 混频杂散分析：枚举 m×源频 ± n×LO 的杂散组合，判断是否落入目标输出频带。
 - `analyze_variables` — 分析工程中的变量定义、引用与 Sweep 扫描配置。改完变量想确认谁在引用、扫参配了啥时用。
 - `attach_out_component` — 为目标器件引脚挂载一个 Out 器件，并自动连线，这个器件的作用相当于 ADS 中的 Wire/Pin label。
@@ -40,7 +40,7 @@
 - `cst_task_list` — 列出当前所有 CST 异步任务（求解 / 导出）及状态，无需参数直接调。查单个任务进度用 cst_solve_query / cst_export_snp_query。
 - `delete_component_from_schematic` — 按实例名删除原理图器件及其连接线（不可撤销，断开的连接需用 add_wire 重连）。
 - `describe_tool` — 查工具或 prompt 的参数/示例，或按能力关键词找工具（留空 name=列全部）；先查它，别猜也别读源码。
-- `design_chip` — 用户输入指标来设计cst天线模型（中心频率），hfss带通滤波器（中心频率，相对带宽）、低通滤波器（截止频率）负载（中心频率）等电路指标，获取相应的模型文件。
+- `design_chip` — 用户输入指标来设计 CST 天线模型（中心频率）、HFSS 带通滤波器（中心频率，相对带宽）、低通滤波器（截止频率）、负载（中心频率）等电路指标，获取相应的模型文件。
 - `design_matching_network` — L 型匹配网络合成：已知源/负载实阻抗与频率，给出两元件匹配网络（低通/高通两解）。
 - `design_schematic_topology` — 用户输入指标来设计电路拓扑（收发组件、滤波器、天线等），自动创建并打开新工程。
 - `design_wilkinson` — 设计多级威尔金森功分器（只算尺寸、不建原理图）。给定基板 h/er、中心频率 f0、级数，返回各级线宽/线长与隔离电阻。
@@ -49,28 +49,28 @@
 - `export_laspcem_snp` — 导出 .sem 工程的 S 参数为 Touchstone 文件（.sNp 会按端口数落成 .s<N>p）。
 - `export_project_netlist` — 查看 .epp 工程的网表；成功时网表文件路径在 details.netlist_path（统一信封顶层 result_path 为空，属正常）。
 - `export_schematic_components_to_csv` — 将工程原理图中的有效器件信息导出为 CSV，用于器件替换和 replace_schematic_components_from_csv 接口配对使用，不单独使用。
-- `export_simulation_report` — 将提取的各链路参数数据（JSON）导出成正式报告(PDF/DOCX/report.json)
+- `export_simulation_report` — 将提取的各链路参数数据（JSON）导出成正式报告(PDF/DOCX/report.json)。
 - `fetch_artifact` — 把本机产物文件注册成可下载 URL（仿真结果 / SNP / RAW / 图 / 报告 / 任意文件）。
 - `filter_order_bandpass` — 带通阶数估算：通带 f_p1~f_p2、阻带在两侧，返回阶数与传输零点。低通/高通/带阻分别用 filter_order_lowpass/highpass/bandstop。
 - `filter_order_bandstop` — 带阻阶数估算：阻带是 f_s1~f_s2 这一段，返回阶数与陷波零点。低通用 filter_order_lowpass、高通用 filter_order_highpass。
 - `filter_order_highpass` — 高通阶数估算：通带自 f_p 向上、阻带在 f_p 之下，返回阶数与传输零点。低通用 filter_order_lowpass、带阻用 filter_order_bandstop。
 - `filter_order_lowpass` — 低通阶数估算：通带到 f_p、阻带在 f_p 之上，返回阶数与传输零点。高通用 filter_order_highpass、带阻用 filter_order_bandstop。
 - `find_netlist_paths` — 寻路（仅限 TR 收发链路，不支持混频链路）：给定网表 + 原理图 + 有向端口对，枚举每个端口对的全部信号路径，并给出每条路径上每个开关的目标 Bits。
-- `get_components_static_params` — 查询器件的重量、尺寸、封装、所属厂商、成本等，传入参数 component_uuids 从 list_schematic_components或者get_schematic_component_info 接口返回的 component_uuid 获得。
+- `get_components_static_params` — 查询器件的重量、尺寸、封装、所属厂商、成本等，传入参数 component_uuids 从 list_schematic_components 或者 get_schematic_component_info 接口返回的 component_uuid 获得。
 - `get_current_workspace_path` — 查询程序当前实际加载的工作区目录。
 - `get_current_workspace_summary` — 获取当前工作区概要：工程列表与本地性能模型（uuid / 子类型 / 型号）。
 - `get_hfss_analysis_status` — 查询 HFSS 异步仿真状态（默认只读本地，不访问 AEDT）。
 - `get_hfss_project_info` — 查询当前 AEDT 打开的项目和活动设计（纯查询，不启动 AEDT）。
 - `get_laspcem_setup` — 读取 .sem 工程当前配置的求解设置参数（cem.EditSolution 那套键，约 64 个）。
 - `get_model_category_params` — 获取模型库全部子类及参数列表（search_public_models/search_personal_models 的前置：拿 sub_type 与参数 id）。
-- `get_project_summary` — 获取 .epp 工程概览：元数据、原理图文件路径、最近结果文件路径。注意：该接口只判断有无仿真结果，禁止解析raw文件。
+- `get_project_summary` — 获取 .epp 工程概览：元数据、原理图文件路径、最近结果文件路径。注意：该接口只判断有无仿真结果，禁止解析 raw 文件。
 - `get_schematic_component_info` — 按实例名查询器件参数与几何：支持单个名称或名称列表（批量）。
 - `get_service_logs` — 读取 EDI 服务端日志，检查运行异常（含 ERROR/WARN/异常堆栈分析）。
 - `get_service_status` — 返回 EDI gRPC 通道状态和队列占用信息（只读，不占执行槽位），用于诊断：通道是否健康、是否有任务在排队。
 - `get_signal_chain` — 追踪工程原理图的信号链路（从源到负载）。不确定链路走向时先用，再决定测哪两个端口。
 - `get_simulation_async_result` — 获取异步仿真最终结果，完整仿真日志在 ads_output 字段。运行中返回部分日志，完成后返回完整结果。
 - `get_simulation_async_status` — 查询异步仿真进度和实时日志（仿真日志在 ads_output 字段）。运行中即可调用，不阻塞。
-- `get_simulation_component_schema` — 查询SParameter/HarmonicBalance/XDB/ParameterSweep/var控件的参数说明,用于指导在使用update_components_from_schematic时的传参设置。
+- `get_simulation_component_schema` — 查询SParameter/HarmonicBalance/XDB/ParameterSweep/var控件的参数说明，用于指导在使用update_components_from_schematic时的传参设置。
 - `hfss_task_cancel` — ⚠️ 取消一个 HFSS 异步任务（尽力终止运行中的仿真）。
 - `hfss_task_list` — 列出当前所有 HFSS 异步任务及状态，无需参数直接调。查单个任务进度用 get_hfss_analysis_status。
 - `import_aedt_as_sem` — 把 ANSYS HFSS `.aedt` 导入 LASPCEM 并生成 `.sem` 工程（等价于 GUI 的 Import）。
@@ -81,17 +81,17 @@
 - `launch_aedt` — 启动 AEDT（不打开项目）。已运行时跳过启动、返回状态（含 COM 就绪）。
 - `launch_edi` — 启动 EDI 客户端并等待 gRPC 就绪。已运行时跳过启动。
 - `launch_laspcem` — 启动 LASPCEM 电磁仿真软件。已运行时返回状态，不重复启动。
-- `list_eda_tasks` — 列出当前所有 EDI/ADS 异步仿真任务，可选按状态过滤，无需参数直接调。只管 EDI 侧任务——CST / HFSS / LASPCEM 各有自己的 task_list（cst_task_list / hfss_task_list / laspcem_task_list），本工具看不到它们；查单个用 get_simulation_async_status。
-- `list_epp_projects` — 扫描指定文件夹中的 .epp 工程文件，该接口用于扫描工作区外的工程文件，工作区内工程可通过GET_CURRENT_WORKSPACE_SUMMARY获取。
+- `list_eda_tasks` — 列出当前所有 EDI/ADS 异步仿真任务，可选按状态过滤，无需参数直接调。只管 EDI 侧任务——CST / HFSS / LASPCEM 各有自己的 task_list（cst_task_list / hfss_task_list / laspcem_task_list）；查单个用 get_simulation_async_status。
+- `list_epp_projects` — 扫描指定文件夹中的 .epp 工程文件，该接口用于扫描工作区外的工程文件，工作区内工程可通过 GET_CURRENT_WORKSPACE_SUMMARY 获取。
 - `list_ideal_components` — 列出EDI软件内置器件类型及其简要说明，是add_ideal_component接口调用的前置步骤。
 - `list_result_curves` — 调用引擎原生 `--curve-info` 列出 RAW 中可用的「依赖 → 曲线名 + 可用单位」。
-- `list_schematic_components` — 列出当前原理图上存在的所有器件及器件对应参数，参数包括器件属性和位置几何信息
+- `list_schematic_components` — 列出当前原理图上存在的所有器件及器件对应参数，参数包括器件属性和位置几何信息。
 - `load_schematic_from_file` — 使用指定的 schematic.ep 文件替换当前原理图内容（整图覆盖，原内容丢失）。
-- `modeling_cancel` — 取消建模任务，用发起 run 时的 client_uuid 发请求。
-- `modeling_capabilities` — 发现建模能建什么：器件总类/子类、模型类型（fitting/parametric）、各器件参数 schema。
+- `modeling_cancel` — 取消一个建模任务。需使用发起 modeling_run 时的 client_uuid 发起请求。
+- `modeling_capabilities` — 查询建模能力范围。返回：器件总类与子类、支持的模型类型（fitting / parametric）、各器件类型的参数 schema。
 - `modeling_get` — 查器件型号的建模属性信息：默认符号 UUID、参数结构（每项带名称/单位/可选单位/当前值）。
 - `modeling_get_input_spec` — 查建模需要哪些数据文件及约束：available_data 列出每个数据项（键/格式/是否必填/模板）。
-- `modeling_list_tasks` — 列出本进程的建模任务（状态/进度/模型名），可选按状态过滤；列表在内存里，服务重启即清空。
+- `modeling_list_tasks` — 列出当前进程内的建模任务。可按状态过滤；返回状态、进度、模型名。注意：任务列表仅存于内存，服务重启即清空。
 - `modeling_run` — 提交建模任务（异步），立即返回 task_id，用 modeling_status 查进度、modeling_cancel 取消。
 - `modeling_status` — 查建模进度和结果。运行中返回 progress/log_tail，完成后返回 component_path / component_uuid / model_json / fitness_error。
 - `open_document` — 打开本地文档：link 模式生成 HTTP 链接，local 模式用系统默认程序打开。
@@ -101,12 +101,12 @@
 - `quit_aedt` — 退出 AEDT **程序**（关掉整个 AEDT 窗口、收掉进程）：不是关工程。
 - `replace_port_component` — 将原理图中的端口器件替换为另一种类型（会改变端口）。
 - `replace_schematic_components_from_csv` — 按 CSV 批量替换工程原理图下的器件。
-- `run_laspcem_solve_async` — 提交 LASPCEM 求解任务（异步，立即返回 task_id）
+- `run_laspcem_solve_async` — 提交 LASPCEM 求解任务（异步，立即返回 task_id）。
 - `run_mixer_simulation` — 执行混频链路仿真（含混频器、LO 本振、上下变频，15 个指标）。不含变频的纯链路请用 run_tr_simulation。
 - `run_tr_simulation` — 跑 TR 收发链路仿真（纯链路：增益/噪声/P−1dB，不含混频器与变频）。有混频/本振/镜像指标请用 run_mixer_simulation。
 - `search_personal_models` — 个人模型库检索（自己导入的件）：按子类列出型号与参数。官方件在公共库，用 search_public_models。
 - `search_public_models` — 公共模型库检索（官方件）：按子类列出型号与参数。自己导入的件在个人库，用 search_personal_models。
-- `set_component_active_state` — 确定性设置器件状态为 NORMAL(激活状态)、DISABLED(禁用状态) 或 SHORTED(短路状态)。
+- `set_component_active_state` — 确定性设置器件状态为 NORMAL（激活状态）、DISABLED（禁用状态）或 SHORTED（短路状态）。
 - `show_image` — 读取本地图片，返回标准 MCP ImageContent 和本地路径。
 - `simulate_netlist` — 仿真指定 netlist.log 文件，不需打开 .epp 工程。返回 RAW 结果+日志。
 - `start_hfss_analysis_async` — 异步启动 HFSS Setup 仿真，立即返回 task_id。

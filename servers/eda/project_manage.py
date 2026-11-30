@@ -97,7 +97,7 @@ def _find_latest_result(workspace: Path) -> dict[str, Any]:
 
 @mcp.tool()
 def list_epp_projects(folder_path: str) -> dict[str, Any]:
-    """扫描指定文件夹中的 .epp 工程文件，该接口用于扫描工作区外的工程文件，工作区内工程可通过GET_CURRENT_WORKSPACE_SUMMARY获取。
+    """扫描指定文件夹中的 .epp 工程文件，该接口用于扫描工作区外的工程文件，工作区内工程可通过 GET_CURRENT_WORKSPACE_SUMMARY 获取。
 
     用法："帮我看看 C:/Projects 下有哪些工程"、"扫描 EDI-Workspace 目录"
 
@@ -232,7 +232,7 @@ def get_project_summary(
         project_path: str,
         include_latest_result: bool = True,
 ) -> dict[str, Any]:
-    """获取 .epp 工程概览：元数据、原理图文件路径、最近结果文件路径。注意：该接口只判断有无仿真结果，禁止解析raw文件。
+    """获取 .epp 工程概览：元数据、原理图文件路径、最近结果文件路径。注意：该接口只判断有无仿真结果，禁止解析 raw 文件。
 
     用法："帮我看看这个工程的概览"、"查看工程信息"
 
@@ -443,7 +443,7 @@ def list_schematic_components(
         limit: int = 50,
         offset: int = 0,
 ) -> dict[str, Any]:
-    """列出当前原理图上存在的所有器件及器件对应参数，参数包括器件属性和位置几何信息
+    """列出当前原理图上存在的所有器件及器件对应参数，参数包括器件属性和位置几何信息。
 
     列出原理图全部器件：器件属性 + 位置/旋转/镜像/引脚几何（gRPC 实时）。
     例如，电阻R的电阻值和位置坐标、引脚索引和引脚相对坐标、旋转角度、水平还是垂直镜像。
@@ -568,7 +568,7 @@ def get_components_static_params(
         component_uuids: list[str],
         timeout_seconds: int = 60,
 ) -> dict[str, Any]:
-    """查询器件的重量、尺寸、封装、所属厂商、成本等，传入参数 component_uuids 从 list_schematic_components或者get_schematic_component_info 接口返回的 component_uuid 获得。
+    """查询器件的重量、尺寸、封装、所属厂商、成本等，传入参数 component_uuids 从 list_schematic_components 或者 get_schematic_component_info 接口返回的 component_uuid 获得。
 
     用法：查一下这几个器件的重量和尺寸 这几个器件的封装和厂商是什么，该任务在获取选型列表后，通过选型列表的model_uuid去对所选器件的固有属性进行合理性检查
 
