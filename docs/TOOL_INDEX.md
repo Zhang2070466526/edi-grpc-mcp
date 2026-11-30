@@ -2,7 +2,7 @@
 
 > 自动生成，勿手改。权威数量见 /ready 的 tool_count。
 
-共 112 个工具：
+共 113 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
 - `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
@@ -34,6 +34,7 @@
 - `cst_list_results` — 列出 CST 模型结果树里的全部条目（S 参数 / 远场等）与监视器。
 - `cst_open_project` — 打开并保存 CST 模型（= 解包归档文件），不求解。归档 .cst 求解/导出前必先解包。
 - `cst_plot_farfield` — 把 CST 远场 ASCII .txt 画成方向图（极坐标切面 + 直角曲线各一张 PNG）。
+- `cst_scan_folder` — 批量体检目录下的 .cst 模型（只读、不解算、不开会话），一次返回每个模型的求解/端口/监视器状态。
 - `cst_solve_async` — 异步求解 CST 模型（.cst），立即返回 task_id。
 - `cst_solve_query` — 查询 CST 求解任务进度（配合 cst_solve_async 拿到的 task_id）。S 参数导出任务用 cst_export_snp_query。
 - `cst_task_cancel` — ⚠️ 取消一个 CST 异步任务：会终止运行中的求解，未导出的结果作废，CST 引擎进程未必立即释放。

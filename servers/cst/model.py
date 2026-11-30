@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Any
 
 from servers import mcp
@@ -79,6 +80,70 @@ def cst_get_model_info(model_path: str) -> dict[str, Any]:
     except Exception as exc:
         return error_response("CST_INFO_FAILED", str(exc))
     return {"success": True, **info}
+
+
+@mcp.tool()
+def cst_scan_folder(folder_path: str, timeout_seconds: int = 120) -> dict[str, Any]:
+    """批量体检目录下的 .cst 模型（只读、不解算、不开会话），一次返回每个模型的求解/端口/监视器状态。
+
+    用法："这个目录里哪些模型有远场结果"、"扫描这些 CST 模型都什么状态"
+
+    逐个模型串行跑 info 体检（CST 单会话，秒级/个），只扫目录**顶层** .cst、不递归。
+    归档（未解包）模型也能扫（返回 unpacked=false）；含中文等非 ASCII 路径的模型会标
+    NON_ASCII_PATH 并跳过（CST 按 ANSI 查文件读不到）。CST 正忙时整体返回 CST_BUSY。
+
+    Args:
+        folder_path: 要扫描的目录绝对路径。
+        timeout_seconds: 单模型体检超时（秒），默认 120。
+
+    Returns:
+        {"success": True, "total": N, "solved_count": n, "farfield_count": n,
+         "unpacked_count": n, "models": [{"path", "name", "solved", "unpacked", "ports",
+         "monitors", "notes"} | {"path", "name", "error"}]}
+    """
+    folder = Path(folder_path).expanduser()
+    if not folder.is_dir():
+        return error_response("INVALID_PATH", f"目录不存在: {folder_path}")
+
+    cst_files = sorted(folder.glob("*.cst"))
+    if not cst_files:
+        return {"success": True, "total": 0, "solved_count": 0, "farfield_count": 0,
+                "unpacked_count": 0, "models": [], "message": "目录下没有 .cst 文件"}
+
+    models: list[dict[str, Any]] = []
+    solved_count = farfield_count = unpacked_count = 0
+    for p in cst_files:
+        path = str(p)
+        if non_ascii_model_path_response(path, "模型体检"):
+            models.append({"path": path, "name": p.name, "error": "NON_ASCII_PATH"})
+            continue
+        try:
+            info = cst_runner.run_sync(
+                _model_ops.info, path,
+                metadata={"op": "info", "model_path": path},
+                timeout=timeout_seconds, require_idle=True, kill=cst_cancel_active,
+            )
+        except QueueBusyError:
+            return cst_busy_response("目录扫描")
+        except Exception as exc:
+            models.append({"path": path, "name": p.name, "error": str(exc)})
+            continue
+        models.append({"path": path, "name": p.name, **info})
+        if info.get("solved"):
+            solved_count += 1
+        if info.get("monitors"):
+            farfield_count += 1
+        if not info.get("unpacked", True):
+            unpacked_count += 1
+
+    return {
+        "success": True,
+        "total": len(cst_files),
+        "solved_count": solved_count,
+        "farfield_count": farfield_count,
+        "unpacked_count": unpacked_count,
+        "models": models,
+    }
 
 
 @mcp.tool()

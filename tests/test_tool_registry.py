@@ -51,7 +51,7 @@ def test_all_tools_registered():
         "cst_solve_async", "cst_solve_query", "cst_export_snp",
         "cst_export_snp_async", "cst_export_snp_query",
         "cst_export_farfield", "cst_export_farfield_query",
-        "cst_get_model_info", "cst_list_results", "cst_open_project", "cst_plot_farfield",
+        "cst_get_model_info", "cst_scan_folder", "cst_list_results", "cst_open_project", "cst_plot_farfield",
         "cst_task_list", "cst_task_cancel",
         "fetch_artifact",
         "calculate_transline", "design_wilkinson", "design_matching_network",
