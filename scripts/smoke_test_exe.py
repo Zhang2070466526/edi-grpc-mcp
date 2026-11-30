@@ -114,11 +114,24 @@ def main() -> int:
         print("PASS: exe 可用（启动 / 健康检查 / 工具注册 均正常）")
         return 0
     finally:
-        proc.terminate()
+        # 窗口态 exe（console=False）对 proc.terminate() 不响应，会留下孤儿进程占着 50026，
+        # 下一次 build 的 smoke test 就命中旧实例 / 绑不上端口（实测残留 PID 仍 LISTENING）。
+        # 用 taskkill /F /T 按进程树强杀（PyInstaller 可能 spawn 子进程），失败再退回 terminate/kill。
+        try:
+            subprocess.run(
+                ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                timeout=30, check=False,
+            )
+        except Exception:
+            pass
         try:
             proc.wait(timeout=5)
         except Exception:
-            proc.kill()
+            try:
+                proc.kill()
+            except Exception:
+                pass
 
 
 if __name__ == "__main__":
