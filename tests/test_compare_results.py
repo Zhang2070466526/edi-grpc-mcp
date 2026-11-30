@@ -300,3 +300,52 @@ def test_compare_rejects_missing_variable_before_running_engine(tmp_path, monkey
     assert (r.get("details") or {}).get("available_curves") == ["db_S[1,1]", "db_S[2,1]"], r
     assert "S[1,1]" in r["message"], r      # 报错里带该 RAW 实测变量
     assert calls == [], "变量不存在时不应启动引擎"
+
+
+def test_compare_csv_header_dedupes_same_labels(tmp_path, monkeypatch):
+    """两个 RAW 同名（默认 labels 相同）时 CSV 表头必须去重（TC-2，2026-11-30）。
+
+    图例 / series.label / metrics.label 仍保持调用方给的原值，只改 CSV 表头，
+    并回一条 warning 提示显式传 labels。
+    """
+    cr, raw_a, raw_b = _setup(tmp_path, monkeypatch)
+    img = tmp_path / "cmp.png"
+    csv = tmp_path / "cmp.csv"
+
+    result = cr.compare_simulation_results(
+        raw_paths=[str(raw_a), str(raw_b)],
+        curve="DB_S[2,1]",
+        output_path=str(img),
+        csv_path=str(csv),
+        labels=["result", "result"],
+    )
+
+    assert result["success"] is True
+    # CSV 已改用 csv.writer 转义：曲线名带逗号也能被正确解析回 3 列（本轮修复点）
+    import csv as _csv
+    with open(csv, encoding="utf-8", newline="") as f:
+        header = next(_csv.reader(f))
+    assert header == ["freq", "result_1_DB_S[2,1]", "result_2_DB_S[2,1]"]
+    assert [s["label"] for s in result["series"]] == ["result", "result"]
+    assert result["metrics"][0]["label"] == "result"
+    assert "重名" in result["warning"]
+
+
+def test_compare_csv_header_untouched_when_labels_unique(tmp_path, monkeypatch):
+    """labels 不重名时不加后缀、不加 warning（避免悄悄改掉既有 CSV 契约）。"""
+    cr, raw_a, raw_b = _setup(tmp_path, monkeypatch)
+    csv = tmp_path / "cmp.csv"
+
+    result = cr.compare_simulation_results(
+        raw_paths=[str(raw_a), str(raw_b)],
+        curve="DB_S[2,1]",
+        output_path=str(tmp_path / "cmp.png"),
+        csv_path=str(csv),
+        labels=["before", "after"],
+    )
+
+    import csv as _csv
+    with open(csv, encoding="utf-8", newline="") as f:
+        header = next(_csv.reader(f))
+    assert header == ["freq", "before_DB_S[2,1]", "after_DB_S[2,1]"]
+    assert "重名" not in (result.get("warning") or "")

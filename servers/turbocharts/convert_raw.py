@@ -41,7 +41,8 @@ from servers.eda.config import TURBOCHARTS_PATH
 from servers.utils import (build_artifact, build_file_link, default_result_path,
                            error_response, per_tool_mutex, validate_file)
 from servers.turbocharts.config import (append_engine_log, engine_failures, engine_log_path,
-                                        engine_report, record_run, run_turbocharts)
+                                        engine_report, engine_success_line, record_run,
+                                        run_turbocharts)
 from servers import mcp
 
 _logger = logging.getLogger("turbocharts.convert")
@@ -829,7 +830,9 @@ def turbocharts_convert(
         reason = failures[0] if failures else "引擎未报出具体原因（详见 command_runs）"
         message = f"引擎自报未成功：{reason}"
     else:
-        tail = report[-1] if report else ""
+        # engine_report 里含「绘制线名/绘制依赖」对照行，取成功信号那一行做 message，
+        # 别直接取 [-1]（引擎输出顺序不保证「导出成功」在最后）
+        tail = engine_success_line(command_runs)
         message = f"曲线图已生成（引擎：{tail}）" if tail else "曲线图已生成。"
 
     # 引擎原文落盘（2026-09-30 起）：返回里的 stderr/command_runs 只到模型为止，模型可能省略转述

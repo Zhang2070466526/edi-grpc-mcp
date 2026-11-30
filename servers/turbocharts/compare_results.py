@@ -276,12 +276,25 @@ def compare_simulation_results(
     # Step 5: write comparison CSV
     csv_ok = False
     if csv_path:
-        with open(csv_path, "w", encoding="utf-8") as f:
-            headers = [dependency] + [f"{labels[i]}_{curve}" for i in range(file_count)]
-            f.write(",".join(headers) + "\n")
+        # 两个 RAW 同名（都叫 result.raw）时默认 labels 就是同一个 ⇒ 表头出现重复列名，
+        # 下游按列名取数会静默取到错的一列。只在 CSV 表头里加 _1/_2 区分；
+        # labels 本身（图例 / series.label / metrics.label）保持调用方给的原值。
+        header_labels = _dedupe_labels(labels)
+        if header_labels != labels:
+            dupes = sorted({lb for lb in labels if labels.count(lb) > 1})
+            notes.append(
+                "labels 有重名（" + "、".join(dupes) +
+                "），CSV 表头已加 _1/_2 区分，图例与指标仍用原名；建议显式传 labels 参数"
+            )
+        # 用 csv.writer 而非 ",".join：曲线名自带逗号（DB_S[2,1]），手拼不转义会被
+        # 下游按列解析错位（表头 5 列 ≠ 3 列）。newline="" 避免 Windows 上多写 \r。
+        with open(csv_path, "w", encoding="utf-8", newline="") as f:
+            writer = csv.writer(f)
+            headers = [dependency] + [f"{header_labels[i]}_{curve}" for i in range(file_count)]
+            writer.writerow(headers)
             for j, x in enumerate(common_x):
                 row = [str(x)] + [str(aligned[i][j]) for i in range(file_count)]
-                f.write(",".join(row) + "\n")
+                writer.writerow(row)
         csv_ok = True
 
     artifacts: list[dict] = []
@@ -311,6 +324,20 @@ def compare_simulation_results(
     if img_ok:
         result.update(build_file_link(output_path, "打开对比图"))
     return result
+
+
+def _dedupe_labels(labels: list[str]) -> list[str]:
+    """给重名标签加 _1/_2… 后缀（只用于 CSV 表头，不改调用方的标签语义）。"""
+    counts = {lb: labels.count(lb) for lb in labels}
+    seen: dict[str, int] = {}
+    out: list[str] = []
+    for lb in labels:
+        if counts[lb] > 1:
+            seen[lb] = seen.get(lb, 0) + 1
+            out.append(f"{lb}_{seen[lb]}")
+        else:
+            out.append(lb)
+    return out
 
 
 def _notes_detail(notes: list[str]) -> dict[str, Any]:

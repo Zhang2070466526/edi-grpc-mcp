@@ -63,6 +63,15 @@ _ENGINE_FAIL_PATTERNS: tuple[re.Pattern[str], ...] = (
 )
 _ENGINE_OK_PATTERN = re.compile(r"导出成功")
 
+# 引擎还会把「请求画什么 / 实际画了什么」写在这几行上（实测原措辞）。它们不是成败信号，
+# 但排障必需：请求 A 却画了 B、或多条曲线只画了一条，只看成败信号看不出来。
+# 2026-11-30 起并入 engine_report（此前只留判据行，这几行被筛掉）。
+_ENGINE_INFO_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"绘制线名"),
+    re.compile(r"绘制线段"),
+    re.compile(r"绘制依赖"),
+)
+
 
 def judge_engine_output(*texts: str) -> bool | None:
     """按引擎自己的措辞判定这一次调用成功与否。
@@ -86,7 +95,11 @@ def engine_report(runs: Sequence[dict]) -> list[str]:
     for run in runs:
         text = "\n".join(str(run.get(k) or "") for k in ("stderr", "stdout"))
         for raw_line in text.splitlines():
-            line = raw_line.strip().strip('"').strip()
+            line = raw_line.strip()
+            # 只剥「整行被引号包住」的引擎原句（如 "C:/x.png 导出成功"）；
+            # 不能无条件 strip('"')，否则「绘制线名： "dBm_Out1"」会被啃掉收尾引号
+            if len(line) >= 2 and line.startswith('"') and line.endswith('"'):
+                line = line[1:-1].strip()
             if line and _is_engine_key_line(line) and line not in out:
                 out.append(line)
     return out
@@ -98,10 +111,24 @@ def engine_failures(runs: Sequence[dict]) -> list[str]:
             if any(p.search(l) for p in _ENGINE_FAIL_PATTERNS)]
 
 
+def engine_success_line(runs: Sequence[dict]) -> str:
+    """挑出「导出成功」那一行（做 message 用）。
+
+    engine_report 里现在也有「绘制线名 / 绘制依赖」这类对照行，直接取 [-1] 可能取到它们；
+    这里优先回最后一条成功信号，没有可判信号才退回最后一行。
+    """
+    lines = engine_report(runs)
+    for line in reversed(lines):
+        if _ENGINE_OK_PATTERN.search(line):
+            return line
+    return lines[-1] if lines else ""
+
+
 def _is_engine_key_line(line: str) -> bool:
-    """判断一行是否命中成功/失败信号。"""
+    """判断一行是否命中成功/失败信号，或「请求 vs 实际」对照行。"""
     return (any(p.search(line) for p in _ENGINE_FAIL_PATTERNS)
-            or _ENGINE_OK_PATTERN.search(line) is not None)
+            or _ENGINE_OK_PATTERN.search(line) is not None
+            or any(p.search(line) for p in _ENGINE_INFO_PATTERNS))
 
 
 def run_turbocharts(

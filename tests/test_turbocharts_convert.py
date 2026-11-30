@@ -737,3 +737,30 @@ def testusable_linenames_hb_only_dbm_and_real():
     names, total = usable_linenames({"LO2": [{"Out1": ["dBm", "real", "db"]}]}, "HB")
     assert names == ["dBm_Out1", "real_Out1"]
     assert total == 2
+
+
+def test_engine_report_keeps_request_vs_actual_lines():
+    """engine_report 要保留「绘制线名 / 绘制依赖」对照行（OPT-3，2026-11-30）。
+
+    此前只留成功/失败判据行，看不出来「请求画 A、实际画了什么」。
+    """
+    from servers.turbocharts.config import engine_report, engine_success_line
+
+    runs = [{"stderr": '绘制线名： "dBm_Out1"\n绘制线段: ("dB(Out1)")\n'
+                       '绘制依赖: "LO2"\n"C:/t/n.png 导出成功"',
+             "stdout": "", "ok": True}]
+
+    report = engine_report(runs)
+    joined = "\n".join(report)
+    assert "绘制线名" in joined and "dBm_Out1" in joined
+    assert "绘制依赖" in joined and "LO2" in joined
+    # message 取「导出成功」那一行，不受对照行顺序影响
+    assert engine_success_line(runs) == "C:/t/n.png 导出成功"
+
+
+def test_engine_success_line_falls_back_when_no_success_signal():
+    """没有成功信号时退回最后一行关键行（老引擎只打 failure 措辞的场景）。"""
+    from servers.turbocharts.config import engine_success_line
+
+    runs = [{"stderr": "linename为空", "stdout": "", "ok": False}]
+    assert engine_success_line(runs) == "linename为空"
