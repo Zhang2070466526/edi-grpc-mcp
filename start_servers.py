@@ -156,7 +156,7 @@ def _install_shutdown_handlers() -> None:
         _lifecycle_log("MCP_STOPPING")
         # 退出前收掉 RUNNING 的 LASPCEM 任务：TaskRunner 的 worker 是非 daemon 线程，
         # 不收就会一直等求解跑完（最长 timeout_seconds）；强杀则留孤儿 mpiexec/phofem，
-        # 而重启后内存任务表已丢、cancel 拿不到 task_id（2026-11-13 审查）。
+        # 而重启后内存任务表已丢、cancel 拿不到 task_id。
         try:
             from servers.laspcem.async_solve import kill_running_tasks
             handled = kill_running_tasks("服务停止")
@@ -400,7 +400,7 @@ def _run_http_server(port: int, host: str = "127.0.0.1") -> None:
     # 构建 Starlette app（访问控制仅由进程白名单 MCP_ALLOWED_PROCESSES 负责）
     starlette_app = mcp.streamable_http_app()
 
-    # 协议兼容补丁（2026-11-17）：GET /mcp → 快速 405、未知 JSON-RPC 方法 → -32601。
+    # 协议兼容补丁：GET /mcp → 快速 405、未知 JSON-RPC 方法 → -32601。
     # 必须最先 add（= 最内层），让进程白名单/探针仍在它外面先拦一道。
     starlette_app.add_middleware(ProtocolCompatMiddleware)
 

@@ -114,8 +114,7 @@ def trim_tool_descriptions(mcp) -> int:
         doc = getattr(fn, "__doc__", "") or ""
         if not doc.strip():
             continue
-        # 逐行 strip 再拼：docstring 首行（紧跟 `"""` 那行）没有缩进，`textwrap.dedent`
-        # 的公共前缀会算成空、对后续行无效，于是 description 里带着参差缩进（2026-11-18 实测）。
+        # 逐行 strip 再拼：docstring 首行（紧跟 `"""` 那行）没有缩进，`textwrap.dedent`的公共前缀会算成空、对后续行无效，于是 description 里带着参差缩进。
         first = "\n".join(line.strip()
                           for line in doc.replace("\r\n", "\n").split("\n\n", 1)[0].split("\n")
                           if line.strip())
@@ -132,7 +131,7 @@ def trim_tool_descriptions(mcp) -> int:
 # 模型不会去跟 $ref：只看到 links 是「数组」，不知道元素里能写什么 ⇒ 又开始猜参数。
 # 这里把本地 $defs 就地展开，让每个工具的 inputSchema 自包含。
 
-_MAX_REF_DEPTH = 40      # 嵌套模型 + Optional 包装会让层数变深（8 层不够，2026-11-26 实测）
+_MAX_REF_DEPTH = 40      # 嵌套模型 + Optional 包装会让层数变深
 
 
 def _collect_defs(node, out: dict, depth: int = 0) -> None:
