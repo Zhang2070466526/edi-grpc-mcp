@@ -642,6 +642,10 @@ class TestCstBusyGuard:
 
         def fake_run_sync(func, *args, **kwargs):
             seen.append(kwargs)
+            # export_snp 真实返回 .sNp 路径字符串（2026-11-30 起还要拿它建产物链接），
+            # 其它三个工具返回无会话探测结果
+            if getattr(func, "__name__", "") == "export_snp":
+                return str(tmp_path / "fake.s2p")
             return {"result_items": [], "monitors": [], "notes": "",
                     "unpacked": True, "solved": False, "ports": 0, "freq_range": None}
 
@@ -757,6 +761,42 @@ class TestFarfieldMonitorPrecheck:
         r = result_export.cst_export_farfield(self._model(tmp_path))
         assert r["success"] is True
         assert r["task_id"] == "cst-z"
+
+
+class TestCstExportArtifactLinks:
+    """P2-8：CST 导出要回 artifacts + 可点链接（与其余产物类工具同口径，2026-11-30）。"""
+
+    def test_export_snp_returns_artifacts_and_link(self, tmp_path, monkeypatch):
+        from servers.cst import result_export
+        model = tmp_path / "m.cst"
+        model.write_text("x", encoding="utf-8")
+        snp = tmp_path / "out.s2p"
+        snp.write_text("! touchstone", encoding="utf-8")
+        monkeypatch.setattr(result_export.cst_runner, "run_sync", lambda *a, **k: str(snp))
+
+        r = result_export.cst_export_snp(str(model), output_dir=str(tmp_path))
+
+        assert r["success"] is True and r["snp_path"] == str(snp)
+        assert r["artifacts"] == [{"type": "snp", "path": str(snp), "name": "out.s2p",
+                                   "generated_by": "cst_export_snp"}]
+        assert r["file_uri"].startswith("file://")
+        assert "markdown_link" in r and "download_url" in r
+
+    def test_export_farfield_query_returns_artifacts_and_link(self, tmp_path, monkeypatch):
+        from servers.cst import result_export
+        txt = tmp_path / "ff.txt"
+        txt.write_text("theta gain", encoding="utf-8")
+        snap = {"task_id": "cst-f", "status": "SUCCEEDED", "error": None,
+                "started_at": "2026-11-30 10:00:00", "finished_at": "2026-11-30 10:00:05",
+                "result": {"farfield_txts": [str(txt)], "solved_now": False, "solve_seconds": 0}}
+        monkeypatch.setattr(result_export.cst_runner, "snapshot", lambda tid: snap)
+
+        r = result_export.cst_export_farfield_query("cst-f")
+
+        assert r["completed"] is True and r["farfield_txts"] == [str(txt)]
+        assert r["artifacts"][0]["path"] == str(txt)
+        assert r["artifacts"][0]["generated_by"] == "cst_export_farfield"
+        assert r["file_uri"].startswith("file://")
 
 
 if __name__ == "__main__":

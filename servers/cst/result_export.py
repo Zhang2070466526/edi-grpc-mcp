@@ -21,6 +21,8 @@ from servers.cst.cst_api import (
 )
 from servers.task_runner import QueueBusyError
 from servers.utils import (
+    build_artifact,
+    build_file_link,
     error_response,
     prune_empty_default_dirs,
     queue_full_response,
@@ -100,7 +102,11 @@ def cst_export_snp(
         port_count: 端口数（None 则自动从结果推断）。
 
     Returns:
-        {"success": True, "snp_path": "C:/.../xxx.s2p", "message": "S 参数已导出"}
+        {"success": True, "snp_path": "C:/.../xxx.s2p", "artifacts": [...],
+         "download_url": "...", "markdown_link": "...", "message": "S 参数已导出"}
+
+    产物与其余产物类工具口径一致：artifacts 里带一条 snp 条目，同时附
+    build_file_link 的 file_uri / download_url / markdown_link（远程可直接下载）。
 
     路径含中文等非 ASCII 字符时直接返回 NON_ASCII_PATH（CST 库按 ANSI 路径查文件）。
     """
@@ -124,7 +130,13 @@ def cst_export_snp(
         return cst_busy_response("S 参数导出（要排队请改用 cst_export_snp_async）")
     except Exception as exc:
         return error_response("CST_EXPORT_FAILED", str(exc))
-    return {"success": True, "snp_path": snp_path, "message": "S 参数已导出"}
+    return {
+        "success": True,
+        "snp_path": snp_path,
+        "artifacts": [build_artifact("snp", snp_path, "cst_export_snp")],
+        "message": "S 参数已导出",
+        **build_file_link(snp_path, "打开 S 参数文件"),
+    }
 
 
 @mcp.tool()
@@ -189,9 +201,12 @@ def cst_export_farfield(model_path: str, output_dir: str = "") -> dict[str, Any]
 
 @mcp.tool()
 def cst_export_farfield_query(task_id: str) -> dict[str, Any]:
-    """查询远场导出任务：返回进度，完成时附带 farfield_txts。
+    """查询远场导出任务：返回进度，完成时附带 farfield_txts + artifacts 与可点链接。
 
     一次调用同时拿到进度和结果，无需先查 status 再取 result。
+
+    完成且导出了文件时，返回里还有 artifacts（逐文件一条）与 build_file_link 的
+    file_uri / download_url / markdown_link（远程可直接下载第一个 txt）。
 
     完成时会一并回 `solved_now` / `solve_seconds` / `note`：任务自己会「没有远场结果就先求解
     再导出」，所以空结果必须说清是「本次求解后仍导不出来」还是「本次没求解、模型本来就没有」。
@@ -228,6 +243,13 @@ def cst_export_farfield_query(task_id: str) -> dict[str, Any]:
     elif result.get("completed") and txts and result.get("solved_now"):
         result["message"] = "已先求解（%s s）后导出远场方向图：%d 个文件" % (
             result.get("solve_seconds"), len(txts))
+    if result.get("completed") and txts:
+        # 产物与其余产物类工具口径一致：artifacts 逐文件列一条，再给第一个文件的可点链接
+        # （build_file_link 附带 file_uri / download_url / markdown_link，远程可直接取）。
+        result["artifacts"] = [
+            build_artifact("farfield_txt", path, "cst_export_farfield") for path in txts
+        ]
+        result.update(build_file_link(txts[0], "打开远场方向图"))
     return result
 
 
