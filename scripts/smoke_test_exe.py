@@ -79,6 +79,7 @@ def _check_com_child(exe: Path) -> bool:
 
 
 def main() -> int:
+    """启动打包 exe，验证 --com-child 入口、健康检查与工具注册数一致。"""
     if not EXE.exists():
         print(f"FAIL: exe 不存在 {EXE}")
         print("请先运行: powershell -File scripts/build.ps1")

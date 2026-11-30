@@ -131,6 +131,7 @@ def _entry_with_context(func, event: threading.Event, handle: dict,
     （`_project_in_use` 看不到 /session 实例，见模块 docstring）。
     """
     def entry(*args, **kwargs):
+        """任务真正入口：进线程先设上下文并登记工程占用，出线程清掉。"""
         set_task_context(event, handle)
         project_registry.bind_thread(owner)
         if owner and sem_path:
@@ -249,6 +250,7 @@ def _submit_laspcem_task(func, resolved: str, metadata: dict[str, Any],
 
 
 def _mark(steps: list[dict], name: str, status: str) -> None:
+    """把 steps 里指定名字那一步的状态改成 status。"""
     for step in steps:
         if step["name"] == name:
             step["status"] = status
@@ -533,6 +535,7 @@ def laspcem_task_cancel(task_id: str) -> dict[str, Any]:
     event = _cancel_events.get(task_id)
 
     def _do_kill() -> None:
+        """取消回调：置取消信号并杀该任务相关的 GUI/求解器进程。"""
         if event is not None:
             event.set()
         if sem:

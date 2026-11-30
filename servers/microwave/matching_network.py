@@ -34,6 +34,7 @@ def _shunt_to_lc(b_siemens: float, f_hz: float) -> dict:
 
 
 def _l_network(source_ohm: float, load_ohm: float, f_hz: float) -> dict:
+    """由源/负载实阻抗与频率合成 L 型匹配网络，返回含低通/高通两解的元件字典。"""
     if not math.isfinite(source_ohm) or not math.isfinite(load_ohm):
         raise ValueError("源/负载阻抗必须是有限正实数")
     if source_ohm <= 0.0 or load_ohm <= 0.0:
@@ -58,6 +59,7 @@ def _l_network(source_ohm: float, load_ohm: float, f_hz: float) -> dict:
     high_pass_shunt = _shunt_to_lc(-b_mag, f_hz)
 
     def _sol(series: dict, shunt: dict, label: str) -> dict:
+        """把一串一并两元件与解类型组装成单个解（并补上串联/并联元件所在侧）。"""
         return {
             "type": label,
             "series": {**series, "side": series_side},

@@ -40,6 +40,7 @@ def render_tool_index(tools: list[tuple[str, str]],
 
 
 def _mode_tools(tools, predicate) -> list[tuple[str, str]]:
+    """按谓词过滤工具，返回 (name, description) 列表。"""
     return [(n, d) for n, d in tools if predicate(n)]
 
 
@@ -81,6 +82,7 @@ def render_mode_index(tools: list[tuple[str, str]]) -> str:
 
 
 def main() -> None:
+    """从注册表生成全量工具清单与按模式分组的过滤清单。"""
     tools = sorted((t.name, t.description or "") for t in registered_tools(mcp))
     full_out = Path(__file__).parent.parent / "docs" / "TOOL_INDEX.md"
     full_out.write_text(render_tool_index(tools), encoding="utf-8")

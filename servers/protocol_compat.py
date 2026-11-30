@@ -36,11 +36,13 @@ _KNOWN_PREFIXES: tuple[str, ...] = (
 
 
 def _is_known_method(method: str) -> bool:
+    """判断 JSON-RPC 方法名是否为已知 MCP 方法（精确名或命名空间前缀）。"""
     return method in _KNOWN_EXACT or method.startswith(_KNOWN_PREFIXES)
 
 
 async def _send_json(send: Send, status: int, payload: dict,
                      extra_headers: list[tuple[bytes, bytes]] | None = None) -> None:
+    """以 JSON 响应体回复指定 HTTP 状态码（可选附加响应头）。"""
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     headers = [
         (b"content-type", b"application/json; charset=utf-8"),
@@ -60,6 +62,7 @@ class ProtocolCompatMiddleware:
         self.mcp_path = mcp_path.rstrip("/") or "/"
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """ASGI 中间件入口：只在 /mcp 路径拦截 GET 悬空与未知 JSON-RPC 方法，其余透传。"""
         if scope.get("type") != "http" or (scope.get("path", "").rstrip("/") or "/") != self.mcp_path:
             await self.app(scope, receive, send)
             return

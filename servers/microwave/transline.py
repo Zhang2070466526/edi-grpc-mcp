@@ -247,6 +247,7 @@ class P:
 
 
 class STATUS:
+    """结果状态枚举：OK / WARNING / ERROR，用于标记各分析/综合结果参数的合法性。"""
     OK = "OK"
     WARNING = "WARNING"
     ERROR = "ERROR"

@@ -188,6 +188,7 @@ def extract_design_variables(sem_path: str) -> list[str]:
     data = Path(sem_path).read_bytes()
 
     def _scan(key: str, len_off: int) -> list[str]:
+        """按 key 在 data 里扫出变量名列表（去重、只收合法标识符）。"""
         found: list[str] = []
         for pos in _find_key_positions(data, key):
             q = pos + len(key)

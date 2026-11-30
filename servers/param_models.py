@@ -256,6 +256,7 @@ def _strip_titles(node):
 
 
 def _model_schema(model: type[BaseModel]) -> dict:
+    """生成模型的 JSON Schema（去掉 pydantic 自动生成的 title）。"""
     return _strip_titles(model.model_json_schema())
 
 

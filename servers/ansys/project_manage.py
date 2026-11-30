@@ -191,14 +191,17 @@ def _com_reason(err: str | None) -> str:
 
 
 def _com_error_code(err: str | None, default: str = "AEDT_NOT_RESPONDING") -> str:
+    """把子进程错误分类映射成 MCP 错误码（未知分类回退 default）。"""
     return _COM_REASON_CODES.get(_com_reason(err), default)
 
 
 def _com_error_hint(err: str | None) -> str:
+    """把子进程错误分类映射成给用户的处理提示（未知分类回退 attach_failed 提示）。"""
     return _COM_REASON_HINTS.get(_com_reason(err), _COM_REASON_HINTS["attach_failed"])
 
 
 def _strip_reason(err: str | None) -> str:
+    """剥掉错误信息里的 `[reason]` 前缀，只留正文（无前缀原样返回）。"""
     if err and err.startswith("[") and "]" in err:
         return err[err.index("]") + 1:].strip()
     return err or ""
@@ -337,6 +340,7 @@ def _call_with_timeout(fn, timeout_s: float) -> tuple[bool, Any, str | None]:
     box: dict[str, Any] = {}
 
     def _run() -> None:
+        """线程体：跑 fn，把结果或异常写进 box 供主线程取。"""
         try:
             box["value"] = fn()
         except Exception as exc:                    # noqa: BLE001 —— 原样带回给调用方
@@ -368,6 +372,7 @@ def _aedt_instance_groups() -> list[list[int]]:
         return []
 
     def _is_helper(info: dict[str, Any]) -> bool:
+        """进程命令行是否带 -Embedding（= 辅助进程，非实例本体）。"""
         return "-embedding" in " ".join(info.get("cmdline") or []).lower()
 
     launchers = sorted((i for i in infos if not _is_helper(i)),

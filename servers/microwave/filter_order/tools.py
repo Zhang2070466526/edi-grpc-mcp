@@ -435,6 +435,7 @@ def filter_order_bandpass(
     # 判定容差是提示用的启发式规则（规范外扩 10% 带宽；单点规范外扩 5%），并在文案里写明，
     # 便于自己复核；它不是算法结论。
     def _spec_windows() -> list[tuple[float, float]]:
+        """各阻带规范外扩容差后的频率窗口（频段外扩 10% 带宽、单点外扩 5%）。"""
         wins = []
         for spec in specs_hz:
             lo = spec[0]
@@ -444,6 +445,7 @@ def filter_order_bandpass(
         return wins
 
     def _near_spec(f_hz: float) -> bool:
+        """判断零点频率是否落在任一阻带规范（外扩容差后）的窗口内。"""
         return any(lo <= f_hz <= hi for lo, hi in _spec_windows())
 
     warnings: list[str] = []

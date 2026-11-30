@@ -369,6 +369,7 @@ def evaluate_attenuation_with_Q(Omega_array: np.ndarray, P: np.ndarray, F: np.nd
 
     # 对 P, F, E 的根都左移 d_loss (等效损耗)
     def shift_poly(poly, d):
+        """把多项式的根整体左移 d（等效有限 Q 损耗），按原首项系数重构系数数组。"""
         if len(poly) <= 1:
             return poly.copy()
         roots = np.roots(poly)
@@ -409,6 +410,7 @@ def optimize_zeros(N: int, Omega_s_list: np.ndarray, A_s_list: np.ndarray,
     max_passband_dB = ripple_dB * 3.0  # 通带内最大允许衰减(3倍纹波, 容忍SLSQP不完美)
 
     def objective(z):
+        """零点位置 z 的目标函数：阻带违约量 + 通带波纹超标的惩罚，越小越好。"""
         try:
             P, F, E = synthesize_polys(N, z, epsilon_sq)
             if Q_unloaded > 0:
@@ -666,6 +668,7 @@ def estimate_filter_order(f_p1: float, f_p2: float,
     P, F, E = synthesize_polys(best['N'], best['zeros_lowpass'], epsilon_sq)
 
     def atten_at(freqs):
+        """在带通域频率 freqs 上算衰减(dB)，按外部 Q_unloaded 有无决定含不含 Q 损耗。"""
         Om_v, _, _ = bandpass_to_lowpass(f_p1, f_p2, np.asarray(freqs, dtype=float))
         if Q_unloaded:
             return evaluate_attenuation_with_Q(Om_v, P, F, E, epsilon_sq, Q_unloaded, FBW)

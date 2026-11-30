@@ -136,6 +136,7 @@ async def tool_browser_api(request: Request):
         })
 
     def _order(group: str) -> int:
+        """返回一级分组的展示顺序（未知分组排最后）。"""
         return _GROUP_ORDER.index(group) if group in _GROUP_ORDER else len(_GROUP_ORDER)
 
     result = [

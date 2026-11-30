@@ -360,10 +360,12 @@ def clear_task_context() -> None:
 
 
 def _ctx_event() -> threading.Event | None:
+    """取当前线程任务上下文的取消信号（无则 None）。"""
     return getattr(_TASK_CTX, "cancel_event", None)
 
 
 def _ctx_handle() -> dict[str, Any] | None:
+    """取当前线程任务上下文的进程句柄（无则 None）。"""
     return getattr(_TASK_CTX, "handle", None)
 
 
@@ -394,6 +396,7 @@ def solve_progress(sem_path: str, since: float = 0.0) -> dict[str, Any]:
     last_line = ""
 
     def _fresh(path: Path) -> bool:
+        """文件 mtime 是否不早于 since（since 为 0 时全部通过）。"""
         if not since:
             return True
         try:
@@ -745,6 +748,7 @@ def _results_present(sem_path: str) -> bool:
     base = Path(sem_path).with_suffix("")
 
     def _hit(d: Path) -> bool:
+        """目录里是否含求解结果日志（Design_* / _Solver*）。"""
         try:
             for f in d.iterdir():
                 if f.is_file() and (f.name.startswith("Design_") or f.name.startswith("_Solver")):
@@ -868,6 +872,7 @@ def _project_in_use(sem_path: str) -> list[dict[str, Any]]:
 
 
 def _busy_response(held: list[dict[str, Any]], action: str) -> dict[str, Any]:
+    """工程正被 LASPCEM 实例占用时回 PROJECT_IN_USE 错误。"""
     pids = ", ".join(str(p.get("pid")) for p in held)
     return error_response(
         "PROJECT_IN_USE",
@@ -1657,11 +1662,13 @@ def _wait_for_new_sem(output_dir: str, before: dict[str, tuple[int, float]],
     t0 = time.time()
 
     def _pick() -> str | None:
+        """从目录快照里挑出新产生/被改写的 .sem（取 mtime 最新），没有则 None。"""
         now = _sem_snapshot(directory)
         changed = [p for p, sig in now.items() if before.get(p) != sig and sig[0] > 0]
         return max(changed, key=lambda p: now[p][1]) if changed else None
 
     def _script_failed() -> bool:
+        """脚本日志是否已有失败痕迹（Traceback / Import failed）。"""
         if not script_log:
             return False
         text = _read_script_log(script_log) or ""

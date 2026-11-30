@@ -554,6 +554,7 @@ def _created_result_dirs() -> list[str]:
 
 
 def _remember_created_dir(path: str) -> None:
+    """把本次调用建过的默认产物目录登记到线程栈，供失败时回收。"""
     _created_result_dirs().append(path)
 
 
@@ -583,6 +584,7 @@ def prune_empty_default_dirs(fn):
     """
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
+        """执行工具，失败或返回不成功时回收本次调用建的空默认产物目录。"""
         buf = _created_result_dirs()
         depth = len(buf)
         try:

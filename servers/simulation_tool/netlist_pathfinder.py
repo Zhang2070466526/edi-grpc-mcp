@@ -148,6 +148,7 @@ def _find_netlist_paths_exec(
     encoding: str,
     output_path: str,
 ) -> dict[str, Any]:
+    """调用 Netlist_Pathfinder.exe 执行寻路，落盘结果 JSON 并整理成含 summary 与逐对状态的返回体。"""
     args = [
         "--netlist", netlist,
         "--ep", ep,

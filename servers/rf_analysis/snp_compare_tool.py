@@ -23,6 +23,7 @@ from servers.utils import build_file_link, error_response, result_dir
 
 
 def _default_out() -> Path:
+    """在默认产物目录下生成并创建带时间戳的 compare_snp 输出目录，返回其 Path。"""
     d = Path(result_dir()) / f"compare_snp_{time.strftime('%Y%m%d_%H%M%S')}"
     d.mkdir(parents=True, exist_ok=True)
     return d

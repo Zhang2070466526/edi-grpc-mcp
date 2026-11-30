@@ -39,6 +39,7 @@ def prompt_create_simulation_report(
     n = 1
 
     def add(text: str) -> None:
+        """向步骤列表追加一条带递增序号的步骤。"""
         nonlocal n
         n += 1
         steps.append(f"{n}. {text}")

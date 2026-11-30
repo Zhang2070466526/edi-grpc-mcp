@@ -53,6 +53,7 @@ def _parse_stages(stages: list) -> list[dict]:
 
 
 def _cascade(stages: list) -> dict:
+    """对各级器件做增益/噪声(Friis)/OP1dB/OIP3 的级联合成，返回总指标与逐级累计值。"""
     parsed = _parse_stages(stages)
 
     # 增益 + 噪声系数（Friis）

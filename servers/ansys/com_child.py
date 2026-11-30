@@ -203,6 +203,7 @@ def cmd_state() -> dict:
 
 
 def cmd_open(project_path: str) -> dict:
+    """在已附着的 AEDT 里打开工程（已打开则激活并回 already_open）。"""
     from pathlib import Path
 
     infos = _infos()                                # 一次枚举，附着与诊断共用
@@ -334,6 +335,7 @@ def cmd_export_snp(project_path: str, design_name: str, setup: str,
 
 
 def cmd_quit() -> dict:
+    """通过 COM 优雅退出 AEDT（QuitApplication）。"""
     desktop, _progid = _attach()
     desktop.QuitApplication()
     return {"status": "quit_sent"}
@@ -367,6 +369,7 @@ def _emit(payload: dict, code: int) -> int:
 
 
 def main() -> int:
+    """入口：按命令行 task 派发到对应 cmd_*，结果以单行 JSON 输出。"""
     if len(sys.argv) < 2 or sys.argv[1] not in TASKS:
         return _emit({"ok": False,
                       "error": f"usage: com_child.py {'|'.join(TASKS)} [args]"},
