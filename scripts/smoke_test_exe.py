@@ -52,7 +52,7 @@ def _source_expected_tool_count() -> int:
 def _check_com_child(exe: Path) -> bool:
     """验证冻结产物的 `--com-child` 隐藏入口（AEDT 隔离子进程那条路）。
 
-    这是 2026-11-26 真机故障的回归点：包内没有解释器，父进程只能靠
+    这是真机故障的回归点：包内没有解释器，父进程只能靠
     `exe --com-child <task>` 重新进入。这里用「不带任务」的用法分支验证
     （不碰 AEDT、不起服务），只要求：
       1. exe 能进 com_child 分支（不是主服务、也不是 argparse exit=2）

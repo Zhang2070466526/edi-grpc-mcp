@@ -29,7 +29,7 @@ SIM_COMPONENT_TYPES = {"SParameter", "HarmonicBalance", "XDB"}
 # ── EDI / TurboCharts 路径：优先 .env，否则自动检测 ──
 # 探测基目录 = EDI 安装根（simulation_tool 的上一级）。旧实现用「应用根目录的上一级」：
 # frozen 下 = dist、源码态 = 仓库上一级，都不含 EDI.exe / turbocharts_app.exe ⇒
-# 自动探测恒失效、一直靠 .env 兜（2026-10-21 实测 DEP-1：exe 形态 .env 一空就暴露）。
+# 自动探测恒失效、一直靠 .env 兜（exe 形态 .env 一空就暴露）。
 from servers.simulation_tool.config import EDI_INSTALL_DIR as _EDI_INSTALL_DIR
 
 _PARENT = Path(_EDI_INSTALL_DIR)

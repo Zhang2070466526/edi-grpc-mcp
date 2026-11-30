@@ -3,7 +3,7 @@
 脚本通过 `laspcem /session <脚本>` 执行（GUI 内嵌 Python 宿主，提供 app / cem / report /
 viewer 全局对象），等价于 GUI 的 File → Script → Run Script。
 
-三条实测硬约束（2026-11-12，LASPCEM 2026 R1 / BuildNo 28167）：
+三条实测硬约束（LASPCEM 2026 R1 / BuildNo 28167）：
 
 1. **首行必须是 `#Version Information:`** + `app.SetScriptVersion(...)`，否则宿主直接拒脚本
    （rc=1、1.7s 退出、脚本一行都不执行）。
@@ -44,7 +44,7 @@ _WRAPPER_EXCEPT = [
     "    _log.flush()",
 ]
 
-#: ⚠️ **不再生成 `app.Exit()`**（2026-11-13 三次实测）：LASPCEM 在有未保存改动时会弹
+#: ⚠️ **不再生成 `app.Exit()`**（三次实测）：LASPCEM 在有未保存改动时会弹
 #: 「Do you want to exit the program?」模态确认框，脚本就卡在那儿 —— GUI 不退出、脚本不返回，
 #: 只能等工具侧超时后强杀。作者原注释也记了「GUI 常常 app.Exit() 后仍不退出」
 #: （launcher.py:516/1380）。GUI 由 `_terminate(proc)` 在 finally 里收掉，比让脚本自己退可靠。
@@ -113,7 +113,7 @@ def _solution_name(solution_name: str, setup_name: str) -> str:
 def build_solve_script(sem_path: str, setup_name: str = "Setup1", log_path: str = "") -> str:
     """生成求解脚本 —— **逐字照抄 GUI 录制**，不做任何包装。
 
-    实测（2026-11-12）：给这份脚本套日志包装（import traceback + def _w + try/except）后，
+    实测：给这份脚本套日志包装（import traceback + def _w + try/except）后，
     同一个工程 2–4 分钟都拉不起求解器；拆回录制原样后 40 秒就起来 mpiexec + 2×phofem。
     所以求解脚本必须保持这个最小形态；完成判定与日志由工具在**进程外面**做
     （`launcher._wait_for_solve` 轮询求解器进程 + `.sem` 静默）。
@@ -140,7 +140,7 @@ def build_solve_script(sem_path: str, setup_name: str = "Setup1", log_path: str 
         f'app.Open("{p}")',
         "viewer.SetSelectionMode(3)",
     ]
-    # ⚠️ 并行设置（NumberOfProcesses / NumberOfThreadsPerProcess）**脚本 API 改不了**（2026-11-26 真机实测）：
+    # ⚠️ 并行设置（NumberOfProcesses / NumberOfThreadsPerProcess）**脚本 API 改不了**（真机实测）：
     #   cem.EditSolution('Cluster'|'Parallel'|'General'|...)  → 抛 "An error occurred while editing solution"
     #   cem.EditSolution('Setup1', {'NumberOfProcesses': '4'}) → 接受但 .sem 值不变（扁平键被忽略）
     #   cem.EditSolution('Setup1', {'General'/'Mesh'/'Advance': {...}}) → Advance 是空骨架，无这些键
@@ -212,7 +212,7 @@ def build_import_aedt_script(
 def build_save_script(sem_path: str) -> str:
     """生成「打开工程 → SaveAs 回原路径」脚本 —— 用来把求解结果写回顶层 `.sem`。
 
-    实测（2026-11-12）：`cem.FEMAnalyze` 跑完后结果先落在 `<stem>/1_Result/` 的工作副本里，
+    实测：`cem.FEMAnalyze` 跑完后结果先落在 `<stem>/1_Result/` 的工作副本里，
     **顶层 `.sem` 仍是求解前状态**（`is_solved=False`）。补一次 Open + SaveAs 才会把结果合并回去。
     脚本里不跟 Analyze、不跟 Exit（Exit 常常不退出，由调用方 terminate）。
     """

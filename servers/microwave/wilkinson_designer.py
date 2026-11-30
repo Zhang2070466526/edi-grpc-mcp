@@ -21,7 +21,7 @@ import sys
 from servers.microwave.transline import Microstrip, P, MM, MICRON
 
 # 相对带宽上限保护。两种钳位（T_n_M<=1 时带宽趋于无限 / 求出的 fbw 超过上限）共用这一个
-# 常数：2026-11-18 之前两处分别写 1.8 与 1.95，导致请求 9.20 dB 与 9.21 dB 之间带宽跳
+# 常数：之前两处分别写 1.8 与 1.95，导致请求 9.20 dB 与 9.21 dB 之间带宽跳
 # 15 个百分点、且更严的请求拿到更窄带宽（非单调）。
 _MAX_FBW = 1.95
 

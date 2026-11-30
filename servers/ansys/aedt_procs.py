@@ -7,7 +7,7 @@
 ⚠️ com_child 是**独立子进程**（`exe --com-child` / `python com_child.py`），不能 import
 config（会拖进 win32com、settings 等重依赖），所以本模块只允许 stdlib + psutil。
 
-版本相关背景（2026-11-26 真机）：机器同时装了 AEDT 2020 R2 与 2024.2 时，裸 ProgID
+版本相关背景：机器同时装了 AEDT 2020 R2 与 2024.2 时，裸 ProgID
 `Ansoft.ElectronicsDesktop` 走注册表 `CurVer`，可能指向**另一个版本**；而用户看着的 GUI
 是第三个版本 → `Dispatch` 连到的不是那个 GUI，于是所有查询都像"未响应"。
 AEDT 另外注册了带版本的 ProgID（`Ansoft.ElectronicsDesktop.2020.2`，有自己的 CLSID），
@@ -73,11 +73,11 @@ def instances() -> dict[int, dict]:
     ⚠️ **两阶段枚举**：`process_iter(["cmdline"])` 会给每个进程都读一次 PEB ——
     本机 390 进程实测 **1030 ms**；先只按 `name` 过滤（≈0 ms），再对 ansysedt 取
     命令行/exe（≈3 ms）。这个函数在每次工具调用的诊断字段里都会跑，慢 1 s 会
-    直接把 `AEDT_NOT_RESPONDING` 的"快速失败"预算吃光（2026-11-26 实测：
+    直接把 `AEDT_NOT_RESPONDING` 的"快速失败"预算吃光（实测：
     超时 0.3 s 的用例因此涨到 1.4 s+，全量跑时偶发失败）。
 
     枚举失败直接抛（调用方决定是否兜底）：把"枚举失败"伪装成"AEDT 未运行"会误导排查
-    （2026-11-25 实测：uv base python 缺 psutil 时就这么被误导过）。
+    （实测：uv base python 缺 psutil 时就这么被误导过）。
     """
     import psutil
 

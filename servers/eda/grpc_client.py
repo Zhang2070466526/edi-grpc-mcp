@@ -71,7 +71,7 @@ def _get_channel(target: str) -> grpc.Channel:
     """获取缓存的 gRPC channel。
 
     由 _channel_lock 串行化；复用模块级 _channel_cache，避免每次调用重新 TCP 握手。
-    不做 per-call 健康探测（2026-11-18 移除）：channel_ready_future 探测在 EDI 离线时
+    不做 per-call 健康探测：channel_ready_future 探测在 EDI 离线时
     每次白等 2s，而重建 channel 是冗余的 —— 实测（桩 gRPC 服务模拟 EDI 上下线）：
 
     * EDI 离线：缓存的 channel 首次调用约 2s 走到 TRANSIENT_FAILURE 后返回

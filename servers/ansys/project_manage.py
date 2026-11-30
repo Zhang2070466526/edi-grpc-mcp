@@ -59,7 +59,7 @@ def _com_child_python() -> str:
 
     ⚠️ 服务用 `uv run python start_servers.py` 启动时，`sys.executable` 是 uv 托管的
     base python，它的 site-packages 里没有 pywin32/psutil —— 直接拿它 spawn 子进程会
-    ModuleNotFoundError（2026-11-25 真机：3s 全部超时，实际是子进程起不来）。
+    ModuleNotFoundError（真机：3s 全部超时，实际是子进程起不来）。
     项目 venv 是唯一保证有依赖的解释器。
     """
     if _VENV_PYTHON.is_file():
@@ -72,7 +72,7 @@ def _com_child_cmd(task: str, args: tuple[str, ...]) -> list[str]:
 
     冻结后包内**没有解释器**：`sys.executable` 就是 edi_mcp_server.exe 本身，
     再在后面拼脚本路径会被它的 argparse 当成非法位置参数 → exit=2，
-    `export_snp` / `open` / `state` 全部失败（2026-11-26 真机：HFSS 工具只有
+    `export_snp` / `open` / `state` 全部失败（真机：HFSS 工具只有
     走子进程的那几个挂，进程内 COM 的求解/状态查询正常）。
     所以冻结态改用同一个 exe 的隐藏入口 `--com-child`（见 edi_entry.py），
     子进程逻辑与主服务共用一个二进制。
@@ -126,7 +126,7 @@ def _read_json_payload(path: str) -> dict[str, Any] | None:
 def _find_aedt_modal_dialogs() -> list[str]:
     """列出 ansysedt 进程上挂着的模态对话框标题（Win32 类 `#32770`）。
 
-    AEDT 卡死最常见的原因就是弹了个看不见的模态框：2026-11-25 实测
+    AEDT 卡死最常见的原因就是弹了个看不见的模态框：实测
     `Show Queued Simulations`（Visible=False）把消息循环堵死，COM 调用永远不返回。
     用 EnumWindows 直接看窗口，比干等 COM 超时快得多，也能直接告诉用户该处理哪个框。
     """
@@ -161,7 +161,7 @@ def _find_aedt_modal_dialogs() -> list[str]:
     return titles
 
 
-#: com_child 的失败分类 → MCP 错误码（2026-11-26：不再一律报 AEDT_NOT_RESPONDING）。
+#: com_child 的失败分类 → MCP 错误码（不再一律报 AEDT_NOT_RESPONDING）。
 _COM_REASON_CODES = {
     "not_running": "AEDT_NOT_RUNNING",
     "version_mismatch": "AEDT_VERSION_MISMATCH",
@@ -254,7 +254,7 @@ def _aedt_window_titles() -> list[str]:
 def _confirm_project_opened(project_name: str) -> str:
     """失败路径的二次核对：工程其实已打开时返回判断依据（`com` / `window-title`），否则空串。
 
-    2026-11-26 真机：`open_hfss_project` 等了 213 s 后回 `project_opened=false`，但 AEDT
+    真机：`open_hfss_project` 等了 213 s 后回 `project_opened=false`，但 AEDT
     窗口标题已经是 `<project> - HFSSDesign1`，工程确实开着 —— 因为验证走的 COM 通道
     正好连错了版本。窗口标题是**独立于 COM 的第二判据**。
     """
@@ -274,7 +274,7 @@ def _call_com_child(task: str, args: tuple[str, ...],
 
     「state」这类高频只读查询、且无卡死迹象（模态框）时走线程版（零进程开销，快）；
     有卡死迹象或写操作（open/quit/export）走子进程版——卡死能 terminate，服务侧零残留。
-    2026-11-25 真机：AEDT 弹隐藏模态框 → 线程持锁 → 之后 28 分钟所有调用全超时，
+    真机：AEDT 弹隐藏模态框 → 线程持锁 → 之后 28 分钟所有调用全超时，
     因此只有「无框」才敢走线程。
 
     模态框只当**诊断线索**，不当拒绝理由：实测 `Show Queued Simulations`（#32770，
@@ -289,7 +289,7 @@ def _call_com_child(task: str, args: tuple[str, ...],
     if dialogs and task != "state":
         # 有疑似阻塞框：**写操作**短试，不干等整段超时。
         # ⚠️ state 是高频只读探针，压到 5 s 会把"慢但正常"误判成未响应
-        # （2026-11-26 真机：探到隐藏的 Show Queued Simulations 后 COM 查询全 5 s 超时）。
+        # （真机：探到隐藏的 Show Queued Simulations 后 COM 查询全 5 s 超时）。
         timeout_s = min(timeout_s, 5.0)
 
     cmd = _com_child_cmd(task, args)
@@ -359,7 +359,7 @@ def _call_with_timeout(fn, timeout_s: float) -> tuple[bool, Any, str | None]:
 def _aedt_instance_groups() -> list[list[int]]:
     """把 `ansysedt.exe` 归组成**实例**：一个实例 = 启动器 + 它派生的 `-Embedding` 进程。
 
-    ⚠️ 不能按 `create_time` 归组：2026-11-18 真机 45920（启动器 16:54）与 35932
+    ⚠️ 不能按 `create_time` 归组：45920（启动器 16:54）与 35932
     （`-Embedding`，17:04 才被 COM 拉起，晚 10 分钟）被判成 2 个实例 → open/close/quit
     全被 `MULTI_INSTANCE_UNSUPPORTED` 挡死。
     改按命令行特征：带 `-Embedding` 的是辅助进程，**不带**的才是实例本体；
@@ -387,7 +387,7 @@ def _aedt_instance_groups() -> list[list[int]]:
 def _instance_guard(action: str) -> dict[str, Any] | None:
     """多个 AEDT **实例**时拒绝按工程名操作（AEDT 2020 不注册 ROT，COM 无法按 PID 定向）。
 
-    2026-11-18 决策：宁可明确报错，也不要"随便连一个实例"然后关错/开错工程。
+    决策：宁可明确报错，也不要"随便连一个实例"然后关错/开错工程。
     注意按"启动批次"数实例（启动器 + `-Embedding` 算同一个）。
     """
     groups = _aedt_instance_groups()
@@ -411,7 +411,7 @@ def _detect_shell_instance() -> dict[str, Any] | None:
     这个孤壳会一直留着，而 `Dispatch` 恰好能连上它 —— 之后所有工程操作都打在一个
     没有窗口、没有工程的对象上，`OpenProject` 也开不出来；同时 `_open_via_subprocess`
     的每次 Popen 都会被单实例转发、新进程立刻 exit 0（上层只看到 PROCESS_EXITED）。
-    2026-11-25 真机：残留 PID 37316 就是这样把 AEDT 通道整个锁死的。
+    真机：残留 PID 37316 就是这样把 AEDT 通道整个锁死的。
     """
     pids = get_aedt_pids()
     if not pids:
@@ -433,7 +433,7 @@ def _detect_shell_instance() -> dict[str, Any] | None:
 def _clear_self_lock(project_path: str) -> dict[str, Any] | None:
     """清掉"自己锁自己"的残留锁；返回清理结果或 None。
 
-    2026-11-18 实机复现：命令行带工程启动 AEDT 时，它先写 `.aedt.lock`
+    实机复现：命令行带工程启动 AEDT 时，它先写 `.aedt.lock`
     （`DesktopProcessID` 记的是自己），随后又报
     `Project … is locked and cannot be opened`。因为锁里 PID 活着，
     `cleanup_stale_project_lock` 判定"在用中"不敢动，于是打开永远失败。
@@ -539,14 +539,14 @@ def open_hfss_project(
         {"success": True, "status": "opened/already_open", "project_opened": True,
          "method": "com/subprocess", "duration_s": 1.2}
 
-    **`success` 只代表工程确实打开了**（2026-11-18 修正）：启动后必须轮询到目标出现在
+    **`success` 只代表工程确实打开了**（修正）：启动后必须轮询到目标出现在
     `open_projects` 里才回 `success: true`；否则回 `OPEN_TIMEOUT` + `project_opened: false`
     （改前这种情形返回 `success: true` + `status: launch_requested`，会让 agent 误以为开好了）。
     启动后会顺带清理「自己锁自己」的残留 `.aedt.lock`（锁里 PID 活着但工程没打开）。
     同时存在多个 AEDT 实例时直接回 `MULTI_INSTANCE_UNSUPPORTED`（2020 不注册 ROT，无法定向）。
     """
     t0 = time.monotonic()
-    # 慢机器上 AEDT 打开工程可能要 2 分钟以上（2026-11-18 实测 129.5s），
+    # 慢机器上 AEDT 打开工程可能要 2 分钟以上（129.5s），
     # 之前静默钳到 120s 会让调用方给的 150s 白费 → 上限放到 300s
     timeout_seconds = max(1, min(timeout_seconds, 300))
 
@@ -572,7 +572,7 @@ def open_hfss_project(
     if not lock_result["removed"] and lock_result.get("lock_pid"):
         if lock_result.get("status") == "lock_active":
             # 锁被活进程持有时，工程很可能**已经开着**（同一个实例）→ 先核对，
-            # 别把"已打开"报成锁冲突（2026-11-18 真机：已打开时回 PROJECT_LOCKED 会误导 agent）
+            # 别把"已打开"报成锁冲突（真机：已打开时回 PROJECT_LOCKED 会误导 agent）
             ok_open, st_open, _err_open = _call_com_child("state", (), _COM_READ_TIMEOUT)
             if ok_open and st_open["connected"] and project_name in st_open["projects"]:
                 _OPEN_PROJECT_PATHS[project_name] = resolved
@@ -647,7 +647,7 @@ def open_hfss_project(
             ok_com, result, com_err = _call_com_child(
                 "open", (resolved,), float(timeout_seconds))
             if not ok_com:
-                # 2026-11-26：COM 通道失败不等于工程没开 —— 先独立核对（COM/窗口标题），
+                # COM 通道失败不等于工程没开 —— 先独立核对（COM/窗口标题），
                 # 确认开了就回 opened_unverified，别报假阴性把 agent 带偏。
                 confirmed = _confirm_project_opened(project_name)
                 if confirmed:
@@ -739,8 +739,7 @@ def _open_via_subprocess(exe_path: Path, resolved: str, project_name: str,
             }
         time.sleep(1)
 
-    # 收尾再核：AEDT 常在截止后一段时间才把工程挂进 open_projects（2026-11-18 实测
-    # 129.5s/246s 都假失败过），按 5×5s 给足，避免刚要开出来就被判失败。
+    # 收尾再核：AEDT 常在截止后一段时间才把工程挂进 open_projects（129.5s/246s 都假失败过），按 5×5s 给足，避免刚要开出来就被判失败。
     for _ in range(5):
         ok_g, st_g, _err_g = _call_com_child("state", (), 5.0)
         if ok_g and st_g["connected"] and project_name in st_g["projects"]:
@@ -761,8 +760,8 @@ def _open_via_subprocess(exe_path: Path, resolved: str, project_name: str,
             }
         time.sleep(5)
 
-    # 起得来但没确认打开：不能再报 success（2026-11-18 实测会误导 agent）
-    # 2026-11-26 补充：先做一次独立核对（COM 再查一遍 / 看 AEDT 窗口标题），
+    # 起得来但没确认打开：不能再报 success（实测会误导 agent）
+    # 补充：先做一次独立核对（COM 再查一遍 / 看 AEDT 窗口标题），
     # 真开着就回 opened_unverified（verified=false），别把"已打开"报成失败。
     confirmed = _confirm_project_opened(project_name)
     lock_now = get_project_lock_path(resolved)
@@ -799,7 +798,7 @@ def _open_via_subprocess(exe_path: Path, resolved: str, project_name: str,
 def _taskkill(pid: int) -> tuple[bool, str]:
     """`taskkill /F` 单个 PID（只用于 force 硬杀路径）。返回 (是否成功, 失败原因)。
 
-    2026-11-18：`quit_aedt` 拆分后只剩硬杀走这里，`force` 参数恒为 True → 去掉参数（KISS）。
+    `quit_aedt` 拆分后只剩硬杀走这里，`force` 参数恒为 True → 去掉参数（KISS）。
     """
     args = ["taskkill", "/F", "/PID", str(pid)]
     try:
@@ -844,7 +843,7 @@ def _kill_aedt_processes(pids: list[int], rounds: int = 3) -> dict[str, Any]:
     """进程级终止 AEDT（`quit_aedt(force=True)` 与 helper 清理共用）。
 
     直接 `taskkill /F`；`rounds` 轮重试 —— `-Embedding` 辅助进程会被拉起**新的 PID**
-    （2026-11-18 实测：杀掉 35932 后冒出 40936），单轮打完就报成功会留孤儿。
+    （实测：杀掉 35932 后冒出 40936），单轮打完就报成功会留孤儿。
     ⚠️ 这是**整实例终结**：`scope` 恒为 `all`。权限不足单列 `PERMISSION_DENIED`。
     """
     global _LAST_PID
@@ -860,7 +859,7 @@ def _kill_aedt_processes(pids: list[int], rounds: int = 3) -> dict[str, Any]:
             ok, reason = _taskkill(pid)
             if not ok and not psutil.pid_exists(pid):
                 # 已经自己退了（-Embedding 会这么干）：目标达成，不是失败。
-                # 2026-11-25 实测缺陷：taskkill 报「没有找到进程」被当成失败，
+                # 实测缺陷：taskkill 报「没有找到进程」被当成失败，
                 # 明明 pids_after=[] 却回 KILL_FAILED。
                 ok, reason = True, ""
             if ok:
@@ -869,7 +868,7 @@ def _kill_aedt_processes(pids: list[int], rounds: int = 3) -> dict[str, Any]:
                 failed.append({"pid": pid, "reason": reason})
         time.sleep(0.5)
         # 重试轮只跟**本目标的残留 + 它派生的 -Embedding**；以前是无条件取全部
-        # ansysedt PID，用户在这 1.5s 内另开的实例也会被顺手杀掉（2026-11-25 修正）。
+        # ansysedt PID，用户在这 1.5s 内另开的实例也会被顺手杀掉。
         alive = get_aedt_pids()
         helpers = set(_embedding_pids(alive))
         remaining = [p for p in alive if p not in killed and (p in origin or p in helpers)]
@@ -901,9 +900,9 @@ def _aedt_modal_dialogs() -> list[str]:
     """枚举 AEDT 进程的可见对话框窗口标题（Win32 `#32770` + Qt 自绘窗口）。
 
     AEDT 的「是否保存改动」确认框会让 COM 的 `CloseProject` 阻塞或抛异常。这里主动查一次，
-    好让 `CLOSE_FAILED` 能回答"是不是弹框了"，而不是让调用方猜（2026-11-16）。
+    好让 `CLOSE_FAILED` 能回答"是不是弹框了"，而不是让调用方猜。
 
-    ⚠️ 2026-11-18 实测：AEDT 的确认框/输入框是 **Qt 自绘窗口**（类名 `Qt5QWindowIcon` 这类），
+    ⚠️ 实测：AEDT 的确认框/输入框是 **Qt 自绘窗口**（类名 `Qt5QWindowIcon` 这类），
     `#32770` 抓不到 —— 只认 `#32770` 会得到空列表，而空列表又被误读成"没弹框"。
     现在按「Qt 类名 + 有 owner 或标题不是主界面」把 Qt 对话框也纳入，仍是**启发式**：
     可能漏（Qt 无 owner 且标题带主界面字样）也可能多报（非对话框的 Qt 子窗）。
@@ -939,7 +938,7 @@ def _aedt_modal_dialogs() -> list[str]:
         if not is_dialog and klass.startswith("Qt") and "QWindowIcon" in klass:
             owned = bool(user32.GetWindow(hwnd, GWL_OWNER))
             # 主窗标题形如「<工程> - HFSS_7…」；真实报错框标题是光秃秃的
-            # 「ANSYS Electronics Desktop」（2026-11-18 截图实测），不能按关键字排除
+            # 「ANSYS Electronics Desktop」，不能按关键字排除
             is_dialog = _looks_like_aedt_dialog(title, owned)
         if is_dialog:
             titles.append(title or "(无标题对话框)")
@@ -956,7 +955,7 @@ def _looks_like_aedt_dialog(title: str, owned: bool) -> bool:
     """Qt 窗口是否当作对话框处理。
 
     AEDT 主窗口标题是「<工程> - HFSS_7…」或「<工程> - Ansys Electronics Desktop」；
-    而真实的报错框标题是**没有工程名的光秃秃一句**，实测 2026-11-18：
+    而真实的报错框标题是**没有工程名的光秃秃一句**，实测：
     「ANSYS Electronics Desktop」（写文件失败的框）。所以判据是"有 owner 子窗"或
     "标题不是主窗样式"，不能只看标题里有没有 ansys electronics desktop。
     """
@@ -1009,7 +1008,7 @@ def _wait_no_aedt(timeout_s: float) -> bool:
 def _is_file_readonly(path: str) -> bool:
     """工程文件是否带 Windows 只读属性；路径为空/不存在/非 Windows → False（不拦保存）。
 
-    2026-11-18 实测：`save_before_close=True` 撞上只读的 .aedt 时，AEDT 不抛 Python 异常，
+    实测：`save_before_close=True` 撞上只读的 .aedt 时，AEDT 不抛 Python 异常，
     而是弹一个「An error occurred while writing to file … Is the file or directory read only?」
     的 Qt 对话框 —— 调用方看到的是卡住/失败，还留下一个要人工点的框。所以保存前先判一下。
     """
@@ -1036,7 +1035,7 @@ def _backfill_lock_path(desktop: Any, target: str) -> str | None:
 
     工程不是本服务打开的时候（用户在 GUI 里开、或第三方进程开），
     `_OPEN_PROJECT_PATHS` 里没有记录，`lock_path` 就是空的：
-    2026-11-18 真机实测关闭成功但 `lock_path: null`，只读检测和锁清理全部失效。
+    真机实测关闭成功但 `lock_path: null`，只读检测和锁清理全部失效。
 
     ⚠️ AEDT 的 `GetPath()` 返回的是**工程目录**（不是文件），所以要拼 `<name>.aedt`；
     `.aedtz` 也试一次。取不到就返回 None（不影响关闭本身）。
@@ -1114,7 +1113,7 @@ def _com_close_project(project_name: str, save_before_close: bool,
     返回 `None` **仅表示附着阶段失败**（连不上 AEDT），调用方走进程级兜底。
     附着成功但 `CloseProject` 失败时返回 `error_response`，**绝不**兜底硬杀 ——
     那多半是「项目有未保存改动 / AEDT 弹了确认框」，硬杀会把改动一起丢掉
-    （2026-11-16 复核：原实现一个大 try 把两种失败混在一起，导致关项目被拒也强杀进程）。
+    （复核：原实现一个大 try 把两种失败混在一起，导致关项目被拒也强杀进程）。
     """
     try:
         with com_session():
@@ -1181,7 +1180,7 @@ def _com_close_attached(desktop: Any, names: list[str], project_name: str,
             return error_response("NO_PROJECT_TO_CLOSE", "没有可关闭的项目")
 
         # 工程不是本服务打开的（GUI 手开 / 第三方进程开）→ 从 COM 补出真实路径，
-        # 否则只读检测与锁清理都失效（2026-11-18 真机：关闭成功但 lock_path=null）
+        # 否则只读检测与锁清理都失效（真机：关闭成功但 lock_path=null）
         if not lock_path:
             lock_path = _backfill_lock_path(desktop, target) or ""
             if lock_path:
@@ -1205,7 +1204,7 @@ def _com_close_attached(desktop: Any, names: list[str], project_name: str,
         return _close_result(target, closed, names_after, lock_path, warnings, readonly)
     except Exception as exc:                    # noqa: BLE001 —— 已附着，记录后交给调用方决定是否 force
         logger.exception("CloseProject failed (attached OK): %s", exc)
-        # 事后核对：AEDT 收尾抛 DISP_E_EXCEPTION 时项目往往已关（2026-11-18 实测），
+        # 事后核对：AEDT 收尾抛 DISP_E_EXCEPTION 时项目往往已关，
         # 判据必须是 GetProjectList 的结果，不是调用有没有抛异常。
         names_after = None
         try:
@@ -1366,7 +1365,7 @@ def _quit_aedt_graceful(ok_state: bool, pids_before: list[int], timeout_seconds:
     def _budget() -> float:
         """剩余等待预算：两段等待共享同一份 timeout_seconds，不各自再掐 20s。
 
-        2026-11-25 实测缺陷：原来两次 `min(timeout_seconds, 20)` 让上限恒为 40s，
+        实测缺陷：原来两次 `min(timeout_seconds, 20)` 让上限恒为 40s，
         调用方传 60s 却在 41.8s 收到「60s 内没退出」—— 文案与实际行为不一致。
         """
         return max(0.0, deadline - time.monotonic())
@@ -1387,7 +1386,7 @@ def _quit_aedt_graceful(ok_state: bool, pids_before: list[int], timeout_seconds:
 
     pids_after = get_aedt_pids()
 
-    # 只剩 -Embedding 辅助进程 → 直接清理（2026-11-18 实测：COM 退出带走启动器、
+    # 只剩 -Embedding 辅助进程 → 直接清理（实测：COM 退出带走启动器、
     # 但 -Embedding 留着；它没窗口，WM_CLOSE 无效）。
     if pids_after and len(_embedding_pids(pids_after)) == len(pids_after):
         helper_res = _kill_aedt_processes(pids_after)
@@ -1434,7 +1433,7 @@ def quit_aedt(force: bool = False, confirm: bool = False,
        把他正在用的 AEDT（可能带未保存工程）关掉。本服务自己启动的实例无需确认。
 
     顺序：COM `QuitApplication` → 给主窗发 `WM_CLOSE`（等同点右上角 X）→ 等满 `timeout_seconds` 仍不退，
-    **直接自动强杀**（2026-11-25 用户要求：被 COM 占用/模态框挡住时不要回来问）。返回体带
+    **直接自动强杀**（用户要求：被 COM 占用/模态框挡住时不要回来问）。返回体带
     `auto_forced=True` 和挡路的对话框标题（`modal_dialogs`），有打开的工程时 `data_loss_risk=True`。
 
     多实例（≥2 个 AEDT 实例，按启动批次计数）时拒绝执行：AEDT 2020 不注册 ROT，
@@ -1501,7 +1500,7 @@ def quit_aedt(force: bool = False, confirm: bool = False,
     res = _quit_aedt_graceful(ok_state, pids_before, timeout_seconds,
                               open_projects, warnings, t0)
 
-    # 2026-11-25 用户要求：关闭时被 COM 占用/模态框挡住（STILL_RUNNING）就直接强杀，
+    # 用户要求：关闭时被 COM 占用/模态框挡住（STILL_RUNNING）就直接强杀，
     # 不再回一句「请人工处理」。优雅路径失败 ≠ 用户还想留这个窗口。
     if isinstance(res, dict) and res.get("error_code") == "STILL_RUNNING":
         dialogs = res.get("details", {}).get("modal_dialogs") or []
@@ -1551,7 +1550,7 @@ def launch_aedt(
         """在 deadline 前轮询 COM 是否就绪（新起进程 / 已有进程共用同一判据）。
 
         用隔离子进程探测：AEDT 启动/加载阶段 COM 可能长时间不返回，直接调用会把
-        launch_aedt 整个挂住、连 deadline 都判不到（2026-11-25 复核）。
+        launch_aedt 整个挂住、连 deadline 都判不到。
         """
         while True:
             ok, st, _err = _call_com_child("state", (), 2.0)
@@ -1578,7 +1577,7 @@ def launch_aedt(
 
     # 释放锁后再等 COM：① 已运行也要等（AEDT 刚启动/加载时 com_ready 短暂为 False，
     # 只查一次会让调用方误判「不可用」）；② 等待不占 _AEDT_LOCK，避免阻塞 open/close/query
-    # 等其它 AEDT 工具（2026-11-16 复核）。
+    # 等其它 AEDT 工具。
     ready = _wait_com(time.monotonic() + timeout_seconds)
 
     if already:
@@ -1605,7 +1604,7 @@ def get_hfss_project_info() -> dict[str, Any]:
         {"success": True, "aedt_running": bool, "pids": [...],
          "com_available": bool, "open_projects": [...],
          "active_project": str, "active_design": str,
-         # 版本自证（2026-11-26）：双版本机器上"查询全部未响应"的真正原因常是版本失配
+         # 版本自证：双版本机器上"查询全部未响应"的真正原因常是版本失配
          "aedt_version": str, "curver_progid": str, "curver_version": str,
          "com_progid_used": str, "version_mismatch": bool, "modal_dialogs": [...]}
     """
@@ -1616,7 +1615,7 @@ def get_hfss_project_info() -> dict[str, Any]:
     pids = get_aedt_pids()
     ok, state, err = _call_com_child("state", (), _COM_READ_TIMEOUT)
     if not ok:
-        # 版本失配 / 空壳 / 真未响应 分开报（2026-11-26），别再让调用方猜
+        # 版本失配 / 空壳 / 真未响应 分开报，别再让调用方猜
         return error_response(
             _com_error_code(err),
             f"AEDT 在运行（PID {pids}）但取不到状态：{_strip_reason(err)}",

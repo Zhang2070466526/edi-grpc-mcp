@@ -77,7 +77,7 @@ def compare_simulation_results(
             return error_response("FILE_NOT_FOUND", f"RAW 文件不存在: {raw_path}")
 
     # chart_type 必须与 RAW 的 Plotname 一致，否则 turbocharts 会「成功但不出数据」；
-    # 没传就按第一个 RAW 自动识别（2026-09-28 体检 GW-2），识别不出退回旧默认 SP 并告警。
+    # 没传就按第一个 RAW 自动识别，识别不出退回旧默认 SP 并告警。
     # 另外**逐文件**探测类型：混用不同数据集时后续文件必然白跑（同一个 curve 名不可能同时
     # 存在于两种数据集，实测引擎对错配类型还会直接 0xC0000005 崩溃）⇒ 显式记进 notes。
     file_types: dict[str, str] = {str(p): detect_chart_type(str(p)) for p in raw_paths}
@@ -174,7 +174,7 @@ def compare_simulation_results(
             command_runs.append(record_run(cmd, result_proc))
             if result_proc.returncode != 0:
                 # 原因必须带上 returncode 与 stdout 兜底：引擎失败时 stderr 可能为空，
-                # 只回「失败: 」等于把真因丢掉（2026-09-28 体检 GW-2）。
+                # 只回「失败: 」等于把真因丢掉。
                 detail = (result_proc.stderr or result_proc.stdout or "").strip()[:200]
                 return error_response(
                     "TOOL_EXECUTION_FAILED",

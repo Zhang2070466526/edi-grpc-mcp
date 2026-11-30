@@ -29,7 +29,7 @@ def _load_scipy_estimator(module_name: str, func_name: str):
     不可用时只有这 3 个工具报错，其余照常。
 
     失败原因必须回传给调用方：只回「未安装」会把「scipy 在包内但 import/DLL 失败」
-    也当成未安装，打包形态下完全无法定位（2026-10-20 实测：exe 里 scipy 文件齐全却 import 失败）。
+    也当成未安装，打包形态下完全无法定位（实测：exe 里 scipy 文件齐全却 import 失败）。
     """
     try:
         mod = importlib.import_module(f"servers.microwave.filter_order.{module_name}")

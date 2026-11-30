@@ -50,7 +50,7 @@ if _configured:
     EDI_INSTALL_DIR = str(_SIM_TOOL_DIR.parent)
 elif (_settings.edi_path or "").strip():
     # 从 EDI_PATH（EDI.exe 路径）反推 EDI 安装根 —— 重装到非默认目录（如 D:\EDI）时，
-    # 不再依赖硬编码 C:\Program Files (x86)\EDI（2026-11-16 重装后自动探测失灵）。
+    # 不再依赖硬编码 C:\Program Files (x86)\EDI（重装后自动探测失灵）。
     EDI_INSTALL_DIR = str(Path(_settings.edi_path).expanduser().parent)
     _SIM_TOOL_DIR = Path(EDI_INSTALL_DIR) / "simulation_tool"
 else:
@@ -122,7 +122,7 @@ def _ads_version_key(path: str) -> tuple[int, int]:
 def _ads_from_edi_config() -> str:
     """读 EDI 安装目录 config/config.ini 的 [ads] hpeesof_dir（即 EDI GUI 里配的 ADS）。
 
-    2026-11-10 事故：config.ini 写 ADS2026、MCP 却一直传 ADS2020 —— 因为这里原本不读
+    事故：config.ini 写 ADS2026、MCP 却一直传 ADS2020 —— 因为这里原本不读
     config.ini，探测只看 glob 且取字典序最小。读同一份配置让 GUI 与 MCP 有单一事实源。
 
     配置缺失 / 解析失败 / 指向不存在的目录一律返回空串（交给 glob 兜底），绝不抛错：

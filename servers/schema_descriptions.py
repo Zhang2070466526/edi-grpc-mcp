@@ -105,7 +105,7 @@ def trim_tool_descriptions(mcp) -> int:
     全文仍留在 ``tool.fn.__doc__`` 供人类查看，不丢失信息。
 
     ⚠️ 多行第一段要 ``dedent``：docstring 里的缩进会原样带进 description，
-    在 tools/list 里显示成参差不齐的缩进块（2026-11-18 实测 `close_hfss_project`）。
+    在 tools/list 里显示成参差不齐的缩进块（`close_hfss_project`）。
     """
     trimmed = 0
     tools = registered_tools(mcp)
@@ -209,7 +209,7 @@ def _has_ref(node, depth: int = 0) -> bool:
 def _model_param_map() -> dict[str, dict[str, type]]:
     """哪些工具的哪个参数是 pydantic 模型（FastMCP 生成的 $ref 缺 $defs，得自己补）。
 
-    2026-11-26 实测：装饰器链 + `from __future__ import annotations` 下，FastMCP 对
+    实测：装饰器链 + `from __future__ import annotations` 下，FastMCP 对
     `project: MixerProject` 只生成了 `{"items": {"$ref": "#/$defs/MixerLink"}}` 却**没带
     `$defs`**（悬空引用），参数退化成自由 object。这里直接拿模型自己的 JSON Schema 覆盖。
 

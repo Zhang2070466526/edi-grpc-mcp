@@ -40,7 +40,7 @@ def hfss_task_list() -> dict[str, Any]:
         {"success": true, "tasks": [{"task_id", "status", "op", "project_path",
          "design_name", "setup_name", "started_at", "elapsed_seconds"}], "total": N}
 
-        只有这一套键（2026-11-30 ENV-1：列表类统一「顶层复数 + total」，不做旧键兼容）。
+        只有这一套键（列表类统一「顶层复数 + total」，不做旧键兼容）。
     """
     tasks = [_fmt_task(t) for t in hfss_runner.list()]
     return {"success": True, "tasks": tasks, "total": len(tasks)}

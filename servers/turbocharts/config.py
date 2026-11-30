@@ -28,7 +28,7 @@ def record_run(
 ) -> dict[str, object]:
     """把一次 turbocharts_app.exe 调用记成一条可回传的执行记录。
 
-    引擎的进度/诊断输出现在**走 stderr(fd 2)**（2026-09-30 11:19 起的构建；改法 = `qInstallMessageHandler`
+    引擎的进度/诊断输出现在**走 stderr(fd 2)**（11:19 起的构建；改法 = `qInstallMessageHandler`
     + `fwrite(..., stderr)`），`subprocess` 管道可捕获 ⇒ 这里记录的 stdout/stderr 一般是真实内容；
     更早的构建写控制台设备（CONOUT$）⇒ 两路恒为空。⚠️ 无论如何 **`return_code` 不能当判据**：数据层失败
     （RAW 不存在 / --type 非法 / 曲线无数据 / 假 RAW）依旧 rc=0 且只写空图 —— 所以这里如实记录命令与
@@ -50,7 +50,7 @@ def record_run(
     } | ({"error": error} if error else {})
 
 
-# ── 引擎自报信号（2026-09-30 实测口径）──
+# ── 引擎自报信号──
 # 引擎的 rc 恒为 0（曲线不存在/无数据时也 rc=0 并写一张空图），所以"这次调用到底成没成"只能靠
 # 它自己的措辞 + 产物来判。下面是实测到过的原句：
 _ENGINE_FAIL_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -65,7 +65,7 @@ _ENGINE_OK_PATTERN = re.compile(r"导出成功")
 
 # 引擎还会把「请求画什么 / 实际画了什么」写在这几行上（实测原措辞）。它们不是成败信号，
 # 但排障必需：请求 A 却画了 B、或多条曲线只画了一条，只看成败信号看不出来。
-# 2026-11-30 起并入 engine_report（此前只留判据行，这几行被筛掉）。
+# 并入 engine_report（此前只留判据行，这几行被筛掉）。
 _ENGINE_INFO_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"绘制线名"),
     re.compile(r"绘制线段"),
@@ -162,9 +162,9 @@ def run_turbocharts(
             raise RuntimeError(f"Turbocharts 执行超时（{timeout_seconds} 秒）")
 
 
-# ── 引擎原文落盘（2026-09-30 起）──
+# ── 引擎原文落盘──
 # 为什么：MCP 返回的 stderr/command_runs/engine_report 只到"模型"为止，模型可能省略转述
-# （用户 2026-09-30 反馈：只回一句 message 就拿不到引擎原文）。落盘后 user/agent 随时可读全文，
+# （用户反馈：只回一句 message 就拿不到引擎原文）。落盘后 user/agent 随时可读全文，
 # 不依赖模型自觉。日志与 RAW 同目录，追加写，多次调用累积。
 _ENGINE_LOG_SUFFIX = ".turbocharts.log"
 

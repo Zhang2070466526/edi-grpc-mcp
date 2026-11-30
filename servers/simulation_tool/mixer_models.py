@@ -3,7 +3,7 @@
 **为什么需要**：`project: dict` 在 `tools/list` 里只能生成
 `{"type": "object", "additionalProperties": true}` —— 调用方（agent 或人）拿不到
 `defaults` / `lo` / `indicators` 的字段名、必填与嵌套，只能靠报错反推。
-2026-11-26 实测：另一个会话为一张 5 字段的参数表试了 3 轮、38.5 万 tokens，
+实测：另一个会话为一张 5 字段的参数表试了 3 轮、38.5 万 tokens，
 还被客户端"3 次失败熔断 44s"卡住。
 
 **字段为什么全是 Optional**：真正的必填校验仍由 `mixer_simulation._check_project`

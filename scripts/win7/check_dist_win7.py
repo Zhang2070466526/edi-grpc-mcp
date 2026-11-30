@@ -13,7 +13,7 @@
   3. api-ms-win-crt-* 由目标机 UCRT 提供（Win7 需 KB3118401）—— 本脚本无法代验，只列出
   4. 在 Win7 上打包时 PyInstaller 会把**本机 UCRT**（`_internal/ucrtbase.dll`）一起收进包：
      它与本机 System32 那份逐字节相同时**降级为提示**（Win7 的 UCRT 本就由 KB3118401 提供，
-     且本机 Python 此刻就在用同一文件）→ 2026-09-14 现场实测为误报；只有"外来版本"才计入红线
+     且本机 Python 此刻就在用同一文件）→ 现场实测为误报；只有"外来版本"才计入红线
 
 输出末行是纯 ASCII 契约行，便于脚本/CI 解析：
     DIST_RESULT files=N redlines=M crt_missing=K

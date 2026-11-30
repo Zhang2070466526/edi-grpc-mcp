@@ -96,7 +96,7 @@ _COM_PROGIDS = ("AnsoftHfss.HfssScriptInterface", "Ansoft.ElectronicsDesktop")
 def _progids_to_try(infos: dict[int, dict] | None = None) -> tuple[str, ...]:
     """本次附着要试的 ProgID 顺序：**运行实例的版本化 ProgID 优先**，再回退裸名。
 
-    2026-11-26 真机（现场机 star）：裸 `Ansoft.ElectronicsDesktop` 走注册表 CurVer 指到
+    真机（现场机 star）：裸 `Ansoft.ElectronicsDesktop` 走注册表 CurVer 指到
     AEDT 2024.2，而用户看着的 GUI 是 2020 R2 → `Dispatch` 连到另一个版本实例，
     所有查询都像"未响应"。AEDT 另外注册了 `Ansoft.ElectronicsDesktop.2020.2`（独立 CLSID），
     按运行实例版本先试它就能连对。
@@ -134,7 +134,7 @@ def _connected_pid(desktop) -> int | None:
 def _kill_embedding_shell(pid: int) -> bool:
     """Kill 一个 `-Embedding` 空壳（实现收敛在 aedt_procs，两处共用）。
 
-    2026-11-25 真机实测：GUI 在跑时 `Dispatch` 仍会连到 AEDT 自带的空壳（PID 41776），
+    真机实测：GUI 在跑时 `Dispatch` 仍会连到 AEDT 自带的空壳（PID 41776），
     杀掉落空壳后同一秒 `Dispatch` 就连到 GUI（com_available=true、读到 Project27）。
     空壳不持有工程，且杀它不影响 GUI —— 这是让附着能到达 GUI 的唯一有效手段。
     """
@@ -147,12 +147,12 @@ def _attach_aedt():
     全程持 _AEDT_LOCK：worker 线程、refresh_from_aedt、query_desktop_state 等多条
     调用路径都走这里，串行化 COM 附着避免并发操作 AEDT 单实例桌面。
 
-    ⚠️ 两条通道都要试（2026-11-16 本机 AEDT 2020 R2 实测）：
+    ⚠️ 两条通道都要试（本机 AEDT 2020 R2）：
 
     1. `GetActiveObject(progid)` —— 只查 ROT，最快，且绝不新建实例。但 **AEDT 2020 R2
        不把对象注册到 ROT**，两个 PROGID 都返回 `MK_E_UNAVAILABLE`（"操作无法使用"），
        AEDT 明明在跑（GUI 已加载、Responding=True）也附着不上。
-       ⚠️ 三种启动方式实测都不注册 ROT（2026-11-16，本机 2020 R2）：
+       ⚠️ 三种启动方式实测都不注册 ROT（本机 2020 R2）：
          无参数 / `-Embedding`（EDI 嵌入模式）/ `-Automation` —— `GetActiveObject`
          全部 `MK_E_UNAVAILABLE`，而 `Dispatch` 全部能连。所以**不要试图靠换启动参数
          修这个问题**，只有 Dispatch 通道走得通。
@@ -167,7 +167,7 @@ def _attach_aedt():
         try:
             infos = aedt_procs.instances()          # 一次枚举，全程复用（省掉 aedt_is_running /
         except Exception as exc:                    # noqa: BLE001  progid_candidates/空壳判定的 3 次 psutil 全表扫描）
-            # ⚠️ 不许把"枚举失败"伪装成"AEDT 未运行"：2026-11-25 实测过（uv base python 缺 psutil
+            # ⚠️ 不许把"枚举失败"伪装成"AEDT 未运行"：实测过（uv base python 缺 psutil
             # 时）被这个假象带偏排查方向。失败就如实抛，并保留原始异常。
             raise RuntimeError(f"枚举 AEDT 进程失败（不是「未运行」）：{exc}") from exc
         if not infos:
@@ -254,7 +254,7 @@ def read_project_lock_pid(lock_path: Path) -> int | None:
     """读取 .aedt.lock 文件中的 DesktopProcessID。
 
     ⚠️ 真实锁文件那一行是**带制表符缩进**的（`\\tDesktopProcessID=19164`，AEDT 2020 实测），
-    所以必须 `strip()` 后再匹配 —— 2026-11-18 发现原来用 `startswith` 直接比对，
+    所以必须 `strip()` 后再匹配 —— 发现原来用 `startswith` 直接比对，
     对真实锁永远返回 None（导致「锁在用中」判定一直失效）。
     """
     if not lock_path.is_file():

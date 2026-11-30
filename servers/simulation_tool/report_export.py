@@ -92,7 +92,7 @@ def export_simulation_report(
          "artifacts": [...], "links": {"pdf": {...}, "docx": {...}}}
 
         `output_dir` 与 `report_dir` 同值 —— 其余产物类工具的目录键统一叫 `output_dir`，
-        这里补个别名免得调用方按统一口径取路径时扑空（2026-11-16，ENV-2）。
+        这里补个别名免得调用方按统一口径取路径时扑空。
     """
     # 1. report 与 report_path 二选一：report_path 优先读文件，否则用内联 report
     if report_path:
@@ -205,7 +205,7 @@ def export_simulation_report(
     resp: dict[str, Any] = {
         "success": True,
         "report_dir": data.get("report_dir", str(out_dir)),
-        "output_dir": data.get("report_dir", str(out_dir)),   # 统一口径别名（ENV-2）
+        "output_dir": data.get("report_dir", str(out_dir)),   # 统一口径别名
         "pdf_path": pdf,
         "docx_path": docx,
         "report_data_path": report_data,

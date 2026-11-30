@@ -2,7 +2,7 @@
 
 **为什么需要**：`position: dict` / `parameters: dict` / `series: list[dict]` 这类裸注解在
 `tools/list` 里只能生成 `{"type": "object", "additionalProperties": true}`，调用方
-（agent 或人）看不到字段名、类型与必填关系，只能靠报错反推。2026-11-26 实测
+（agent 或人）看不到字段名、类型与必填关系，只能靠报错反推。实测
 `run_mixer_simulation(project: dict)` 因此让一个会话烧掉 38.5 万 tokens、3 轮黑盒试错
 （见 `simulation_tool/mixer_models.py` 的同一段说明）。
 

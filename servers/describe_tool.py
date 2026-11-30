@@ -1,6 +1,6 @@
 """工具自描述 —— 一次调用拿到「完整参数说明 + 可抄示例 + 常见坑」，替代读源码/反编译。
 
-为什么需要它（实测依据，2026-10-21）：
+为什么需要它：
 
 * MCP `tools/list` 只暴露 docstring **首行**（`Tool.description`，例：`filter_order_lowpass`
   只有 24 字），完整 docstring（603 字，含「用法」、Args、Returns）agent 看不到。
@@ -219,7 +219,7 @@ def _pick_array_items(spec: dict) -> dict:
 def _field_tree(spec: dict, prefix: str, depth: int, out: list[str], max_depth: int = 5) -> None:
     """把嵌套对象/数组元素摊成 `links[].defaults.in_port: integer — 说明` 形式的可读行。
 
-    2026-11-26：`project` 这类复杂参数过去在 describe_tool 只显示 `object`，
+    `project` 这类复杂参数过去在 describe_tool 只显示 `object`，
     agent 看不到 defaults/lo 的字段名，只能靠报错反推（3 轮、38.5 万 tokens）。
     """
     if depth > max_depth:

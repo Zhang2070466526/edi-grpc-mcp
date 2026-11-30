@@ -2,7 +2,7 @@
 
 为什么单独起进程：AEDT 卡在模态框上时，COM 调用既不返回也不抛异常。
 线程方案里只能"不等人"（join 超时），卡住的线程仍持有 _AEDT_LOCK 和 COM 引用，
-一次卡死就把整条通道堵到 AEDT 重启为止 —— 2026-11-25 真机复现：
+一次卡死就把整条通道堵到 AEDT 重启为止 —— 真机复现：
 16:03 弹了隐藏模态框 `Show Queued Simulations`，之后 28 分钟内所有 COM 调用
 全部 10s 超时，而同样的 COM 从外部 cscript 秒通。改成子进程后，父进程超时
 直接 terminate，COM 资源、Python 线程、模块状态随进程一起消失，服务侧零残留。
@@ -84,7 +84,7 @@ def _reap_orphan_shells(infos: dict[int, dict]) -> list[int]:
 def _attach(infos: dict[int, dict] | None = None) -> tuple[object, str]:
     """附着现有 AEDT 实例，返回 `(desktop, progid)`。失败抛 `ComChildError`（带 reason）。
 
-    2026-11-26 两处改进：
+    两处改进：
     1. **一次调用只枚举一次进程**（旧版 `_attach` 里枚举 2–3 次，每次都是全表 psutil 扫描）；
     2. **ProgID 按运行实例版本排序**（aedt_procs）：双版本机器上裸名走 CurVer 会连到
        另一个版本实例，症状就是"查询全部未响应"，版本化 ProgID 能连对。
@@ -111,7 +111,7 @@ def _attach(infos: dict[int, dict] | None = None) -> tuple[object, str]:
                     list(desktop.GetProjectList())      # 探活：空壳/瘦壳在这里抛
                     pid = _desktop_pid(desktop)
                     if pid and aedt_procs.is_embedding(infos, pid):
-                        # 2026-11-25 真机：空壳的 GetProjectList() 返回 [] 且不抛，
+                        # 真机：空壳的 GetProjectList() 返回 [] 且不抛，
                         # 探活形同虚设 → 必须按 PID 认出来，否则下游只看到"空工程列表"。
                         if attempt == 1 and gui_pids and _kill_embedding_shell(pid):
                             errors.append(f"{progid} via {name}: 连到 -Embedding 空壳(PID {pid})，已清掉，重试")
@@ -149,7 +149,7 @@ def _instance_diagnosis(connected_pid: int | None,
                         infos: dict[int, dict] | None = None) -> str | None:
     """连到 `-Embedding` 空壳而机器上还有 GUI 实例时，给出权限不匹配的诊断。
 
-    2026-11-25 真机根因：服务以普通权限运行、AEDT 是管理员权限（UAC 隔离）→
+    真机根因：服务以普通权限运行、AEDT 是管理员权限（UAC 隔离）→
     COM 无法跨完整性级别附着 GUI 实例，`Dispatch` 只能新建一个自己的
     `-Embedding`（空壳、无工程、无窗口），于是 GetProjectList() 恒为空、
     每次调用还多出一个空壳进程。这条诊断把「静默空列表」变成可读结论。
@@ -235,7 +235,7 @@ def _snport_from_content(path) -> tuple:
 
     每行 = 1 个频率 + 2·N² 列（N 端口 → N² 个复数，每个实部/虚部各 1 列）。
     N=2 → 9 列；N=4 → 33 列。
-    ⚠️ 不能信 `GetExcitations()` 的长度：CPW_SL 实测 2 端口却返回 4 项（2026-11-25），
+    ⚠️ 不能信 `GetExcitations()` 的长度：CPW_SL 实测 2 端口却返回 4 项，
     会把 2 端口数据写成 `.s4p`，下游按 4 端口解析会越界。
     """
     try:
@@ -287,7 +287,7 @@ def cmd_export_snp(project_path: str, design_name: str, setup: str,
         raise RuntimeError(f"设计 {design_name} 不存在（可用：{avail}）") from None
 
     # sweep 必须显式给：留空去导自适应解（"Setup : LastAdaptive"）在 AEDT 2020 上
-    # 实测会把实例搞崩（2026-11-25：导出后 GUI 进程消失、只剩空壳），不再兜底。
+    # 实测会把实例搞崩（导出后 GUI 进程消失、只剩空壳），不再兜底。
     if not sweep:
         raise RuntimeError(
             "sweep_name 不能为空：请显式指定扫频名（如 'Sweep'）。"

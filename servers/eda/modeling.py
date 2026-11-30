@@ -13,7 +13,7 @@
 run 是长任务（默认 3600s、上限 86400s），走后台线程 ThreadPoolExecutor(1) + 任务注册表，
 与 simulation.py 的异步仿真同一套模式。
 
-三条真机核对过的约定（2026-11-27，EDI 2020 现场构建）：
+三条真机核对过的约定（EDI 2020 现场构建）：
 * 中间/终态事件的 status 字符串是 ``ResultStatus.Name()`` 的取值
   （``RESULT_STATUS_RUNNING`` / ``RESULT_STATUS_SUCCESS`` / ``RESULT_STATUS_FAILED``），
   不是裸 ``RUNNING`` —— 用裸串判断永远不会命中，任务会卡在 ACCEPTED、started_at 为 None。

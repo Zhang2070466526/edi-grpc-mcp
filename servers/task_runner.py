@@ -98,7 +98,7 @@ class TaskRunner:
                 return None
             self._tasks[task_id] = task
         # 先记 QUEUED 再 submit：submit 后工作线程可能立刻开跑，否则日志会出现
-        # RUNNING 先于 QUEUED 的错序（2026-09-21 实测，快任务必现）。
+        # RUNNING 先于 QUEUED 的错序（快任务必现）。
         _log.info("task=%s status=QUEUED op=%s", task_id, op)
         try:
             self._executor.submit(self._run, task_id, func, args, kwargs)
@@ -144,7 +144,7 @@ class TaskRunner:
             was_running = task["status"] == "RUNNING"
             msg = "任务已取消（执行中，已尝试终止）" if was_running else "任务已取消（尚未开始）"
             # 取消是独立终态：写成 FAILED 会让调用方分不清「被取消」和「真失败」
-            # （2026-09-28 全量体检 GW-6）。原因仍写在 error 字段。
+            # 原因仍写在 error 字段。
             task["status"] = "CANCELLED"
             task["error"] = msg
             task["finished_at"] = time.time()
@@ -178,7 +178,7 @@ class TaskRunner:
         与 `pending_count()` 的区别：已完成但还没被 prune 的任务不计入这里，
         而 `pending_count()` 只看 QUEUED/RUNNING。判「是否到上限」必须用本方法，
         否则到上限时 pending 也 >0，会把 TASK_LIMIT_REACHED 误报成 ANALYSIS_BUSY
-        （2026-11-30 实测：该错误码此前不可达）。
+        （该错误码此前不可达）。
         """
         with self._lock:
             return sum(1 for t in self._tasks.values() if t.get("finished_at") is None)
@@ -220,7 +220,7 @@ class TaskRunner:
                 break
             if deadline is not None and time.monotonic() >= deadline:
                 # 超时必须连任务一起撤销：只抛异常的话它仍排在单 worker 队列里，稍后
-                # 照样执行 ⇒ 调用方已放弃、它却在后台跑（幽灵任务，2026-09-28 GW-1）。
+                # 照样执行 ⇒ 调用方已放弃、它却在后台跑（幽灵任务）。
                 self.cancel(task_id, kill=kill)
                 raise RuntimeError(f"任务执行超时（>{timeout:.0f}s，已自动撤销该任务）")
             time.sleep(poll_interval)
@@ -236,7 +236,7 @@ class TaskRunner:
             task = self._tasks.get(task_id)
             # 已被取消 / 超时兜底 / 清理的任务不再执行：cancel() 只改状态，但本方法
             # 早已排在 executor 队列里 —— 少这道门，被取消的**排队**任务排到队后仍会
-            # 真跑，并把状态从「已取消」改回 RUNNING→SUCCEEDED（2026-09-28 复核发现）。
+            # 真跑，并把状态从「已取消」改回 RUNNING→SUCCEEDED。
             if task is None or task.get("finished_at") is not None:
                 _log.info("task=%s skipped (cancelled/finished before start)", task_id)
                 return

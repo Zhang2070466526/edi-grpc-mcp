@@ -1,9 +1,9 @@
 """compare_snp —— 多个 Touchstone（.sNp/.s2p/…）对齐、可重归一化、出对比图与 CSV。
 
 为什么单独做：`compare_simulation_results` 只吃 ADS RAW；HFSS 与 LASPCEM 之间没有对比能力时，
-只能手写脚本解析 MA/RI、对频率网格、重归一化参考阻抗、再手工画图（2026-11-26 真机 17 分钟）。
+只能手写脚本解析 MA/RI、对频率网格、重归一化参考阻抗、再手工画图（17 分钟）。
 
-关键事实（同一天实测）：
+关键事实（实测）：
 - HFSS 导出的 s2p 是 `MA`（模/角度），LASPCEM 是 `RI`（实/虚）——必须自动判格式。
 - LASPCEM 工程 `PortRenormalization=DoNotRenormalize`，sNp 按端口自身阻抗归一
   （CPW_SL 实测 52.66 / 45.05 Ω），直接与 HFSS 的 50 Ω 比较会得到 4–7 dB 的假「偏差」。

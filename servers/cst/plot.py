@@ -59,7 +59,7 @@ def _parse_farfield(text: str) -> dict[str, Any]:
     # 列名：CST 表头把单位**塞在列名 token 里**（`Abs(Gain)[dBi   ]`），并且会产生
     # 孤立的 `]` token。直接按空格切会把它数成 14 个「列名」，而数据行只有 8 列，
     # 于是门槛 `len(vals) >= len(col_names)` 恒假、每行都被丢掉 → 报「未解析到数据行」
-    # （2026-09-28 实测：本工具在 cst_export_farfield 自己产出的文件上必失败）。
+    # （实测：本工具在 cst_export_farfield 自己产出的文件上必失败）。
     # 归一化：从第一个 `[` 截断，丢掉空 token / 纯括号残片。
     col_names: list[str] = []
     for tok in lines[header_idx].split():

@@ -20,7 +20,7 @@ list_result_curves    引擎 --curve-info 列出曲线+单位（画图前先调�
     · 说明的「驻波只支持单条曲线」与 HB 多曲线 CSV 只落最后一条 → 本工具自动逐条拆分
     · 非法曲线（拼错/不存在/裸线段名）：SP 下引擎段错误、HB 下静默出空图，退出码不可作判据
       → 本工具调用前校验，返回 INVALID_LINENAME / CURVE_NOT_FOUND，不再静默出错图
-    · 引擎的进度/诊断输出**走 stderr(fd 2)**（2026-09-30 11:19 起的构建，用户改 C++ 后重打包）：
+    · 引擎的进度/诊断输出**走 stderr(fd 2)**（11:19 起的构建，用户改 C++ 后重打包）：
       `main.cpp` 里 `qInstallMessageHandler` + `fwrite(..., stderr)` ⇒ `subprocess` 管道能收到 ——
       实测 `绘制线名： "…"`、`… 导出成功`、`HB CSV导出失败：x_label_为空，当前没有有效曲线数据`
       都会进 `command_runs[].stderr`。⚠️ **11:19 之前的构建**把这几行写控制台设备（CONOUT$）⇒ 管道恒
@@ -78,7 +78,7 @@ _PREFIX_RULES: tuple[tuple[re.Pattern[str], str, str], ...] = (
 _HB_USEFUL_PREFIXES = frozenset({"dBm", "DB", "real"})
 
 # 「不传 linename 时自动组图」的默认单位优先级（按 chart 类型）。
-# HB 只挑 dBm：实测（2026-11-16）HB 下 db/phase/imag/mag/VSWR/APS/MAS/MV/PSS 全部被引擎
+# HB 只挑 dBm：实测 HB 下 db/phase/imag/mag/VSWR/APS/MAS/MV/PSS 全部被引擎
 # 静默回退成 dBm 图，只有 dBm_ 与 real_ 是真图；自动组图当然选那个真正有意义的绝对量。
 _DEFAULT_UNIT_BY_CHART = {
     "HB": ["dBm", "real"],
@@ -86,7 +86,7 @@ _DEFAULT_UNIT_BY_CHART = {
     "XDB": ["db", "dBm", "real"],
 }
 
-#: `--curve-info` 是**按类型模板**枚举的，不代表该 RAW 真有那些数据集 —— 2026-11-27 实测：
+#: `--curve-info` 是**按类型模板**枚举的，不代表该 RAW 真有那些数据集 —— 实测：
 #: 某 SP RAW 的 Variables 只有 freq + S[1,1..2,2] + PORTZ + PortName，`--curve-info` 照样列出
 #: APS/MAS/MV/PSS，用它们画图会得到「表头 + 0 行数据」的空图（引擎仍 rc=0、打印导出成功）。
 #: 所以这里只放实测能出真图的前缀，供 usable_linenames 与 compare 的报错提示使用。
@@ -299,18 +299,18 @@ def _engine_curve_info(raw_path: str) -> dict[str, Any] | None:
 
 
 def _build_unit_notes(chart: str) -> list[str]:
-    """按 chart 类型生成单位回退提示（HB/SP 实测结论，2026-11-16）。"""
+    """按 chart 类型生成单位回退提示（HB/SP 实测结论）。"""
     notes: list[str] = []
     if chart == "HB":
         notes.append(
-            "HB 实测（2026-11-16，逐个比对产物 CSV 表头+数据行）：--curve-info 会列出 "
+            "HB 实测（逐个比对产物 CSV 表头+数据行）：--curve-info 会列出 "
             "db/dBm/phase/real/imag/mag 等，但绘图时只有 dBm_ 与 real_ 出真图；"
             "db/phase/imag/mag 以及 VSWR/APS/MAS/MV/PSS 全部被引擎静默回退成 dBm 图"
             "（表头仍为 dBm(x)、数据与 dBm 逐行相同）。画 HB 建议只用 dBm 或 real。"
         )
     elif chart == "SP":
         notes.append(
-            "SP 实测（2026-11-16）：db/dBm/phase/real/imag/mag/VSWR 各出不同图；"
+            "SP 实测：db/dBm/phase/real/imag/mag/VSWR 各出不同图；"
             "APS/MAS/MV/PSS 需要 RAW 里含对应数控器件数据，否则图能出但 CSV 只有表头。"
         )
     return notes
@@ -514,7 +514,7 @@ def turbocharts_convert(
         `csv_generated` / `output_paths`，不要看 return_code**；engine_ok=None 表示这次没有可判信号。
         **空数据不算成功**：请求的曲线全部「只有表头、0 行数据」时返回 `success=False` +
         `error_code="EMPTY_CURVE_DATA"` + `empty_curves`，且不给「打开曲线图」链接 ——
-        `--curve-info` 列出的前缀不代表该 RAW 真有对应数据集（2026-11-27 实测：SP 的 APS_/PSS_ 合法但 0 行）。
+        `--curve-info` 列出的前缀不代表该 RAW 真有对应数据集（实测：SP 的 APS_/PSS_ 合法但 0 行）。
         只有传了 `csv_path` 才能做这项判定（靠产物 CSV 行数；不传 CSV 时无法分辨空图）。
 
         log_path / log_lines：引擎原文**追加落盘**到「与 RAW 同目录的 <raw 文件名>.turbocharts.log」，
@@ -610,7 +610,7 @@ def turbocharts_convert(
             result_path=raw_file,
             hint="确认 turbocharts_app.exe 可用后重试",
         )
-    # 引擎返回 {"依赖": [{"曲线名": ["单位"]}]}（2026-11-16 实测，JSON 走 stderr）；
+    # 引擎返回 {"依赖": [{"曲线名": ["单位"]}]}（实测，JSON 走 stderr）；
     # 提取每个 dict 的 key（曲线名）做存在性校验，否则拼错的曲线名直接送引擎，
     # SP 段错误 / HB 出空图且 rc=0。
     known_vars = sorted({
@@ -621,7 +621,7 @@ def turbocharts_convert(
     })
 
     # ── 不传 linename ⇒ 按引擎 --curve-info 的清单自动组图 ──
-    # 不能交给引擎自己挑：实测（2026-11-16）SP 不传 linename 会画成
+    # 不能交给引擎自己挑：实测 SP 不传 linename 会画成
     # dB(S11)/dB(S12)/dB(S21)/dB(S22) 四条，单位由引擎定、返回里无从对账；
     # HB 更是只画一张空图且不产 CSV。所以在这里用同一事实源（--curve-info）决定画什么。
     # 依赖也一并定下（引擎只认一个 --dependcy，取清单里的第一个键）。
@@ -688,7 +688,7 @@ def turbocharts_convert(
         )
 
     # ── 第 2 步：CSV 导出 ──
-    # 引擎限制（2026-09-11 实测 + 说明原文）：HB 多曲线只导出最后一条、VSWR 只支持单条
+    # 引擎限制（实测 + 说明原文）：HB 多曲线只导出最后一条、VSWR 只支持单条
     # → 这两种情况按曲线拆成多次调用；SP 的多曲线 CSV 一次即可导出多列。
     csv_plan: list[tuple[list[str], str]] = []
     csv_labels: dict[str, list[str]] = {}
@@ -737,7 +737,7 @@ def turbocharts_convert(
             continue
         # ⚠️ CSV 模式下引擎仍会按 --img 写图片：这里必须给临时图片路径，
         # 否则每次拆分导出都会用"单条曲线"覆盖掉已画好的多曲线图
-        # （2026-09-11 实测：HB 两条曲线经拆分成 2 次后，用户看到只剩最后一条）。
+        # （实测：HB 两条曲线经拆分成 2 次后，用户看到只剩最后一条）。
         tmp_img = Path(target_csv).with_name(f"__csv_tmp_{Path(target_csv).stem}.png")
         cmd_csv = _build_cmd(raw_file, str(tmp_img), chart_type,
                              linename="&".join(group), dependency=dependency,
@@ -770,7 +770,7 @@ def turbocharts_convert(
                 )
             # ── 单位回退检测（唯一能自动发现"画错图"的地方）──
             # 引擎对不支持的「单位×chart」组合会**静默**退回别的量：rc=0、success=true、
-            # 图有内容、CSV 有数据，但表头已变成别的单位。实测（2026-11-16）：
+            # 图有内容、CSV 有数据，但表头已变成别的单位。实测：
             #   type=HB 请求 db/phase/imag/mag/VSWR/APS/MAS/MV/PSS → 产物表头全是 dBm(Out1)；
             #   只有 dBm_ 与 real_ 出真图。SP 无此问题（11 种里 10 种各出不同表头）。
             # 所以这里不信调用方、也不信 --curve-info，只信**产物表头**。
@@ -825,7 +825,7 @@ def turbocharts_convert(
         reason = next((l for l in failures if "CSV" in l), failures[0] if failures else "")
         message = f"CSV 未生成：{reason}" if reason else "CSV 未生成（详见 warnings / command_runs）。"
     elif engine_ok is False:
-        # 引擎自报未成功（2026-09-30 真机：HB 数据传 --type SP 白跑 → 「绘制线段: ()」
+        # 引擎自报未成功（真机：HB 数据传 --type SP 白跑 → 「绘制线段: ()」
         # + 照写空图 + rc=0）⇒ 不能再说"曲线图已生成"，否则只看 message 的人/agent 会判成功。
         reason = failures[0] if failures else "引擎未报出具体原因（详见 command_runs）"
         message = f"引擎自报未成功：{reason}"
@@ -835,7 +835,7 @@ def turbocharts_convert(
         tail = engine_success_line(command_runs)
         message = f"曲线图已生成（引擎：{tail}）" if tail else "曲线图已生成。"
 
-    # 引擎原文落盘（2026-09-30 起）：返回里的 stderr/command_runs 只到模型为止，模型可能省略转述
+    # 引擎原文落盘：返回里的 stderr/command_runs 只到模型为止，模型可能省略转述
     # （用户反馈过"只回一句 message"），落盘后 user/agent 随时可读全文，不依赖模型自觉。
     log_path, log_lines = "", 0
     try:

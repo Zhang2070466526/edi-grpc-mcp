@@ -237,7 +237,7 @@ def start_hfss_analysis_async(
     )
     if task_id is None:
         # 原子提交失败的两种原因必须分开报。判序有讲究：到上限时 pending 也必然 >0，
-        # 若先判 pending 再判上限，TASK_LIMIT_REACHED 永远不可达（2026-11-30 实测确认）。
+        # 若先判 pending 再判上限，TASK_LIMIT_REACHED 永远不可达。
         if hfss_runner.active_count() >= hfss_runner.max_tasks:
             return error_response(
                 "TASK_LIMIT_REACHED",
@@ -351,7 +351,7 @@ def export_hfss_snp(
             与 export_laspcem_snp / cst_export_snp 口径一致）。
         port_count: 端口数（决定 .sNp 后缀）；0 = 自动探测，探测失败按 2。
         overwrite: 显式给定的 output_path 已存在时是否允许覆盖，默认 False
-            （返回 `OUTPUT_ALREADY_EXISTS`；2026-11-26 之前是静默覆盖）。
+            （返回 `OUTPUT_ALREADY_EXISTS`；之前是静默覆盖）。
 
     Returns:
         {"success": true, "snp_path": "...s2p", "size_bytes": 33101,

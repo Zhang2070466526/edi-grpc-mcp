@@ -1,6 +1,6 @@
 """LASPCEM 异步任务层：只有「求解」是慢操作，后处理（导出/建报告）挂在同一个任务上。
 
-设计（2026-11-13 定稿）：
+设计：
 - **求解**是最耗时的能力（150 s – 数十分钟），单独做成异步任务；
 - 调用方**不需要自己串流程**：提交时用 `then_export=True` / `then_report=True` 声明后处理，
   服务端在求解完成后自动接着做，一个 `task_id` 查到底；
@@ -71,7 +71,7 @@ def _terminate_pid(pid: int) -> None:
 def _related_pids(script_path: str, sem_path: str) -> list[int]:
     """找出该任务相关的进程 pid：LASPCEM GUI（按 /session 脚本路径或工程名）+ mpiexec/phofem。
 
-    实测（2026-11-12）：`_spawn_script` 起的是 `laspcem.exe /session <临时脚本>`，cmdline 里
+    实测：`_spawn_script` 起的是 `laspcem.exe /session <临时脚本>`，cmdline 里
     **没有 .sem 路径**，所以按工程名找不到 GUI —— 必须按脚本路径匹配。
     """
     script = (script_path or "").replace("\\", "/").lower()
@@ -160,8 +160,7 @@ def _reap_stale() -> int:
     """清掉「已从 TaskRunner 淘汰、却还留在本地三张表里」的条目。
 
     本地表（_phases/_cancel_events/_handles）原本只在 `laspcem_solve_query` 读到终态时
-    才回收；调用方"提交后从不查询"或任务被 TTL/max_tasks 淘汰时，条目会永久残留
-    （2026-11-13 审查）。这里以 TaskRunner 的存活任务为基准兜底回收。
+    才回收；调用方"提交后从不查询"或任务被 TTL/max_tasks 淘汰时，条目会永久残留。这里以 TaskRunner 的存活任务为基准兜底回收。
     """
     alive = {t.get("task_id") for t in _runner.list()}
     reaped = 0
@@ -179,7 +178,7 @@ def _reap_stale() -> int:
 
 def _cached_progress(sem_path: str, ttl: float = 2.0, since: float = 0.0) -> dict[str, Any]:
     """带 2 s 缓存的求解进度：`solve_progress` 要扫结果目录 + 枚举全表进程，
-    轮询密集时太贵（2026-11-13 审查）。读写都持 `_events_lock`，与其它表一致。
+    轮询密集时太贵。读写都持 `_events_lock`，与其它表一致。
 
     `since`（任务 started_at）进缓存 key：同一工程前后两个任务的进度不能混用。
     """
@@ -198,7 +197,7 @@ def _cached_progress(sem_path: str, ttl: float = 2.0, since: float = 0.0) -> dic
 def kill_running_tasks(reason: str = "服务停止") -> int:
     """进程退出前收掉所有 RUNNING 的 LASPCEM 任务，返回处理条数。
 
-    不做这件事的后果（2026-11-13 审查）：`TaskRunner` 的 worker 是非 daemon 线程，
+    不做这件事的后果（审查）：`TaskRunner` 的 worker 是非 daemon 线程，
     `sys.exit` 后解释器会等它跑完（可能 30 分钟）；强杀则留下孤儿 GUI + mpiexec，
     而重启后内存任务表已丢，`laspcem_task_cancel` 拿不到 task_id 就再也清不掉。
     """
@@ -227,7 +226,7 @@ def _submit_laspcem_task(func, resolved: str, metadata: dict[str, Any],
     事件/句柄必须在 submit 之前建好并传进去 —— 否则 cancel 打不到已经在跑的任务。
     """
     # 与 TaskRunner 的 max_tasks 构成双闸门：这里先快速拒（不占 submit 路径、不进日志噪声），
-    # 保留是有意的防御性冗余 —— 有测试 `test_queue_full_rejected` 锁定该行为（2026-11-13）。
+    # 保留是有意的防御性冗余 —— 有测试 `test_queue_full_rejected` 锁定该行为。
     if _runner.pending_count() >= 20:
         return queue_full_response("LASPECM_QUEUE_FULL", message="排队任务过多，请稍后再提交")
     event = threading.Event()
@@ -262,7 +261,7 @@ _DONE_STATES = ("SUCCEEDED", "SKIPPED")
 def _aggregate_steps(steps: list[dict]) -> str:
     """按 steps 聚合任务状态（顶层 runner status 只表示「任务体是否正常返回」，不聚合步骤）。
 
-    2026-11-26 实测：solve 失败时 TaskRunner 仍把任务记为 SUCCEEDED（任务体正常 return 了
+    实测：solve 失败时 TaskRunner 仍把任务记为 SUCCEEDED（任务体正常 return 了
     一个 success=False 的结果），`laspcem_task_list` 直接透传该状态会误报成功。
     """
     states = [str(s.get("status") or "").upper() for s in steps]
@@ -454,7 +453,7 @@ def laspcem_solve_query(task_id: str, wait_seconds: int = 0) -> dict[str, Any]:
     snap = _runner.snapshot(task_id)
     if snap is None:
         # 顶层 status 与 CST/EDI 的 *_query 对齐（那边都回 status），按 status 判断的
-        # 调用方不会拿到 None（2026-11-27 实测：只有这里缺）
+        # 调用方不会拿到 None（实测：只有这里缺）
         resp = error_response("TASK_NOT_FOUND", "任务不存在、已过期或服务已重启",
                              task_id=task_id)
         resp["status"] = "UNKNOWN"
@@ -499,7 +498,7 @@ def laspcem_solve_query(task_id: str, wait_seconds: int = 0) -> dict[str, Any]:
             if key in result:
                 resp[key] = result[key]
         # 外层 hint 是错误码词典查的（SOLVE_TIMEOUT → do_not_retry），内层 solve_result
-        # 明确 retry_safe；不覆盖会让 agent 误判「不可重试」（2026-11-13 实测）
+        # 明确 retry_safe；不覆盖会让 agent 误判「不可重试」
         inner_hint = (result.get("solve_result") or {}).get("hint")
         if inner_hint:
             resp["hint"] = inner_hint
@@ -547,7 +546,7 @@ def laspcem_task_cancel(task_id: str) -> dict[str, Any]:
                              task_id=task_id, status=(_runner.snapshot(task_id) or {}).get("status"))
     with _events_lock:
         # 三张表一起回收：_reap_stale 以 _phases 为基准找 stale，只 pop _phases
-        # 会让 _handles（含 GUI 句柄）/_cancel_events 永远扫不到（2026-11-13 复核）
+        # 会让 _handles（含 GUI 句柄）/_cancel_events 永远扫不到
         _phases.pop(task_id, None)
         _cancel_events.pop(task_id, None)
         _handles.pop(task_id, None)
@@ -676,7 +675,7 @@ def laspcem_cleanup_orphans(sem_path: str = "", dry_run: bool = False,
         # 求解器类进程（mpiexec / phofem / hydra）的 cmdline 里常常**没有工程路径**：
         # 实测 `phofem Design ADAPTIVE-MESH`、`hydra_pmi_proxy --usize -1 --auto-cleanup 1`。
         # 这类既判不出归属、也匹配不到工程 stem，旧代码直接静默 continue ⇒
-        # 「重启后清理孤儿」这个主用途正好漏掉最关键的求解器本体（2026-11-13 实测）。
+        # 「重启后清理孤儿」这个主用途正好漏掉最关键的求解器本体。
         if not owner_key and name in _SOLVER_NAMES:
             if want:
                 skipped.append({"pid": pid, "name": proc.info.get("name"), "sem_path": "",
@@ -709,11 +708,11 @@ def laspcem_cleanup_orphans(sem_path: str = "", dry_run: bool = False,
         else:
             # 未指定工程：只动「能判定归属」的；判不出归属的不碰（保守，避免误杀手动开的窗口）。
             # 但必须**记录**下来：cmdline 读不出工程路径的实例（如 /session 的临时脚本已被删）
-            # 属于"我看到了但没敢动"，不能静默吞掉（2026-11-13 复核，与 solver 分支口径一致）。
+            # 属于"我看到了但没敢动"，不能静默吞掉（复核，与 solver 分支口径一致）。
             if not owner_key:
                 if include_unattributed and name == "laspcem.exe":
                     # reason 与其它分支保持同一口径：dry_run 就写 "dry_run"，
-                    # 否则报告里看不出"这只是个预览"（2026-11-13 复核）
+                    # 否则报告里看不出"这只是个预览"
                     killed.append({"pid": pid, "name": proc.info.get("name"), "sem_path": "",
                                    "reason": "dry_run" if dry_run
                                    else "显式要求清理无归属实例（include_unattributed）"})
@@ -729,7 +728,7 @@ def laspcem_cleanup_orphans(sem_path: str = "", dry_run: bool = False,
                 continue
 
         # 该工程的求解任务正在跑时一律不动（活任务应走 laspcem_task_cancel）。
-        # 2026-11-13 复核：原来的 `and owner_key != want` 让「显式指定正在求解的工程」
+        # 复核：原来的 `and owner_key != want` 让「显式指定正在求解的工程」
         # 这个**最该保护**的场景漏过守卫 —— want 分支里 owner_key 已等于 want，
         # 条件恒 False，于是会 terminate 掉活着的求解器。
         if owner_key in active_sems:

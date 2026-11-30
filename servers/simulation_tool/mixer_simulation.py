@@ -107,7 +107,7 @@ def _range_reason(value: Any, *, allow_equal: bool = True) -> str:
     """校验 [min, max] 形式：合法返回空串，否则返回原因（**不含字段名**，由调用方拼 location）。
 
     `allow_equal=True` 用于本振（固定本振写 `[f, f]`）；输入频率必须 `min < max`
-    —— 2026-11-26 实测：exe 对 `input_freq_ghz:[2,2]` 只回一句"必须是递增正频率区间"，
+    —— 实测：exe 对 `input_freq_ghz:[2,2]` 只回一句"必须是递增正频率区间"，
     在本地先拦下能省调用方一轮。
     """
     if not isinstance(value, (list, tuple)) or len(value) != 2 or not all(_is_num(v) for v in value):
@@ -420,7 +420,7 @@ def _check_netlist_consistency(project: dict, netlist_path: Path) -> dict | None
                 hint="lo[] 按寻路得到的混频器顺序一一配对，多给的会被忽略；请核对数量",
             ))
         # orders 的本振阶数必须按本振逐个命名（多级 = LO1/LO2…）—— exe 会硬性要求，
-        # 只写 {"FREQ":5,"LO":5} 在双混频工程上会被它退回（2026-11-26 实测）。
+        # 只写 {"FREQ":5,"LO":5} 在双混频工程上会被它退回。
         n_mix = facts["mixers"]
         if n_mix > 1:
             for j, ind in enumerate(link.get("indicators") or []):
@@ -726,7 +726,7 @@ def _fmt_errors(errors: list) -> str:
 def _numeric_floor_warning(indicators: list) -> str:
     """指标全是数值底（−939 dB 这类）时给可操作诊断。
 
-    2026-11-26 实测：规划把 2 GHz 按**和频**升到 22 GHz，而网表里 `Mixer2` 的
+    实测：规划把 2 GHz 按**和频**升到 22 GHz，而网表里 `Mixer2` 的
     `SideBand=0` 让模型只出**差频**（20−2=18 GHz）⇒ 22 GHz 无能量 ⇒ 变频增益 100 点全 −939 dB，
     末级带通后面自然也没信号。包装层若只说「数值底」会让人去查滤波器/器件模型，查不到点上。
     """

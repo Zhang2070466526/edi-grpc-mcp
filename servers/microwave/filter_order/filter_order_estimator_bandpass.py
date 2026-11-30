@@ -380,13 +380,13 @@ def evaluate_attenuation_with_Q(Omega_array: np.ndarray, P: np.ndarray, F: np.nd
 
     # Cameron 损耗模型：只把 F、E 的根左移 d_loss（等价 F(s+d)、E(s+d)）。
     # 传输零点多项式 P 不平移 —— 零点由交叉耦合决定、与 Q 无关，若一起平移会把零点推离 jω 轴，
-    # 让阻带零点变成有限深度（物理上不对）。2026-10-30 修。
+    # 让阻带零点变成有限深度（物理上不对）。
     P_lossy = P
     F_lossy = shift_poly(F, d_loss)
     E_lossy = shift_poly(E, d_loss)
 
     # 不做 s=0 处重归一化。原先在这里用 |E_lossy(0)|²≈|F_lossy(0)|²+(1/ε²)|P_lossy(0)|²
-    # 重新缩放 E，等于把通带中心的损耗精确抵消回 0（2026-10-30 实测：Q=1000、N=3 时中心
+    # 重新缩放 E，等于把通带中心的损耗精确抵消回 0（实测：Q=1000、N=3 时中心
     # 衰减 0.033 dB，而本函数 docstring 的 4.343*N*d_loss = 3.446 dB），导致 pass_max 与
     # 「通带可行」判定系统性偏低（低估 3~4 倍）。损耗已由根左移（等价 E(s+d)）体现，无需再缩放。
     return evaluate_attenuation(Omega_array, P_lossy, F_lossy, E_lossy, epsilon_sq)
@@ -430,7 +430,7 @@ def optimize_zeros(N: int, Omega_s_list: np.ndarray, A_s_list: np.ndarray,
             # 只惩罚违约与通带超标; 不惩罚"远端过度衰减"(否则远端巨大的
             # 固有衰减会形成常数项, 淹没零点位置的影响, 导致零点漂移到无意义位置)
             # 通带判据用「波动」而非绝对衰减：含 Q 时绝对衰减里含插损（由 Q 与 FBW 决定，
-            # 与阶数/零点选择无关），若按绝对衰减判会恒被罚（2026-10-30 修）
+            # 与阶数/零点选择无关），若按绝对衰减判会恒被罚
             pass_ripple = float(np.max(pass_attens) - np.min(pass_attens))
             pass_excess = np.maximum(0.0, pass_ripple - max(ripple_dB * 20.0, 1.0))
 
@@ -566,7 +566,7 @@ def estimate_filter_order(f_p1: float, f_p2: float,
                 _note_fail(N, k, 'stopband', margin=float(np.min(margins)))
                 return False, attens, pass_attens
             # 通带判据用「波纹」而非绝对衰减：绝对衰减含 Q 插损（与阶数无关），
-            # 若按绝对值判，含 Q 的设计会因插损恒判不可行（2026-10-30 修）
+            # 若按绝对值判，含 Q 的设计会因插损恒判不可行
             ripple_now = float(np.max(pass_attens) - np.min(pass_attens))
             if ripple_now > max_passband_dB:
                 _note_fail(N, k, 'passband', ripple=ripple_now)

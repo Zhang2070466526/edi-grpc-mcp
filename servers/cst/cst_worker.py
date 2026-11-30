@@ -198,7 +198,7 @@ def freq_unit(xlabel) -> str:
 # 结果树里「有远场」的信号。⚠️ `get_tree_items()` 返回的清单**不含 Farfields 分支**
 # 本身（远场导出走的是另一条查询：Resulttree.GetTreeResults("Farfields","farfield",…)），
 # 所以只认字面 "Farfield" 会漏报：实测 demo_horn_24GHz / Discone 都能导出远场，
-# 却因为树里只有派生结果（模式表 / 效率表）而被判成「无远场」（2026-09-28 实测）。
+# 却因为树里只有派生结果（模式表 / 效率表）而被判成「无远场」。
 _FARFIELD_TREE_HINTS = ("farfield", "gainmax", "gainphi", "gaintheta", "efficiency")
 
 
@@ -334,7 +334,7 @@ def detect_farfield(model_path):
     归档（未解包）的 .cst 读不了结果树 —— CST 原话：
     `Archived CST files are not supported. Please open the file in CST Studio Suite to unpack it`。
     这种情况**不能直接失败**：下一步开会话 `run_solver` 会顺带把它解包，
-    所以按「需要求解」处理，并把原因放进 note 便于诊断（2026-09-24 实测踩到）。
+    所以按「需要求解」处理，并把原因放进 note 便于诊断（实测踩到）。
     """
     try:
         project_file, result_3d = open_3d_results(model_path)
@@ -363,7 +363,7 @@ def changed_txts(output_dir, before):
 
     只回本任务真正产生的文件：VBA 是把远场表写成 txt，而目录里可能早就有别的
     txt（上一次导出、同目录其它导出），直接 `glob(输出目录/*.txt)` 会把它们
-    一起报成结果（2026-09-24 实测撞到：结果里混进了同目录的另一份远场文件）。
+    一起报成结果（实测撞到：结果里混进了同目录的另一份远场文件）。
     """
     fresh = []
     for path in glob.glob(os.path.join(output_dir, "*.txt")):
@@ -384,7 +384,7 @@ def do_export_farfield(job):
 
     返回 {"farfield_txts": [...], "solved_now": bool, "solve_seconds": float, "note": str}：
     farfield_txts 为空表示模型里没有 farfield 结果；solved_now 如实说明本次有没有先跑求解，
-    便于上层回「求解过了但仍导不出来」而不是只给一个空列表（2026-11-27 用户要求）。
+    便于上层回「求解过了但仍导不出来」而不是只给一个空列表。
     """
     model_path = to_writable_copy(os.path.abspath(str(job["model_path"])))
     output_dir = job.get("output_dir") or os.path.dirname(model_path)

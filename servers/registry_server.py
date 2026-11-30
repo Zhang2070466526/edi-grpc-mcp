@@ -208,7 +208,7 @@ _hide_internal_tools()
 
 
 # ── 工具 annotations：给客户端的「只读 / 破坏性」安全标签 ────────────────────
-# 为什么要有它（2026-11-17 实测）：MCP 客户端（Claude Desktop / Cursor / VS Code）
+# 为什么要有它：MCP 客户端（Claude Desktop / Cursor / VS Code）
 # 靠 annotations 决定「调用前是否弹确认」「列表里是否标红」，它们**不解析** description
 # 里的 ⚠️ 文字。当时 101 个工具的 annotations 全为空 ⇒ clear_schematic 和
 # get_service_status 在客户端眼里完全一样，唯一的拦截点没了。

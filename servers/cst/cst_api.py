@@ -37,7 +37,7 @@ def cst_busy_response(what: str = "该操作") -> dict:
     """CST 忙（队列里有未完成的求解/导出）时的统一响应。
 
     CST 一次只能跑一个会话：同步读类工具排在求解后面会一直等到客户端超时，并在队列里
-    留下「幽灵任务」，所以忙时立即回 CST_BUSY 而不是排队（2026-09-28 全量体检 GW-1）。
+    留下「幽灵任务」，所以忙时立即回 CST_BUSY 而不是排队（全量体检）。
     """
     return error_response(
         "CST_BUSY",
@@ -52,7 +52,7 @@ def non_ascii_model_path_response(model_path: str, what: str = "该操作") -> d
     CST 自带库（cst.results / cst.interface）用 ANSI 路径查文件：路径里带中文/全角字符时
     一律「读不到这个文件」。过去各工具表现不一致 —— info/list_results 静默返回空结果树
     且 `success=True`，open/solve/export 直接 `does not exist`，同一个模型两种口径
-    （2026-11-27 实测：`D:/EDI/data/data/案例数据/.../MSLINE_V2020.cst` 全灭，拷到
+    （实测：`D:/EDI/data/data/案例数据/.../MSLINE_V2020.cst` 全灭，拷到
     纯英文目录后 open 36 s / solve 197 s / export_snp 438 ms 全通）。这里入口统一拦下，
     让调用方拿到一致且可执行的结论。
     """
@@ -152,7 +152,7 @@ def run_cst_job(op: str, *, timeout: float = JOB_TIMEOUT_SECONDS, **payload):
         # ⚠️ 输出不能走 PIPE：CST 自带的 DE / 求解进程是 worker 的子进程，会**继承**
         # 管道句柄；当取消/超时只杀掉 worker 时，管道仍被 CST 持着 ⇒ communicate()
         # 永不返回 ⇒ 单 worker 线程被占死、后续任务永远停在 QUEUED、只能重启服务
-        # （2026-09-28 实测）。改为把 stdout/stderr 重定向到临时文件，再用
+        # 改为把 stdout/stderr 重定向到临时文件，再用
         # wait(timeout) 等待 —— 它只等直接子进程退出，不依赖管道关闭。
         stdout_path = os.path.join(tmp_dir, "stdout.txt")
         stderr_path = os.path.join(tmp_dir, "stderr.txt")

@@ -1,6 +1,6 @@
 """LASPCEM 工程占用登记表 —— 同一个 .sem 同一时刻只允许一个「会打开它」的操作。
 
-为什么需要它（2026-11-13 审查）：
+为什么需要它：
 
 `launcher._project_in_use()` 靠 LASPCEM 进程的 cmdline 反查工程路径，但**求解实例是
 `laspcem.exe /session <临时脚本>`，cmdline 里不含 .sem**（实测见 `async_solve._related_pids`

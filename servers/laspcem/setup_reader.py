@@ -140,7 +140,7 @@ def read_setup_params(sem_path: str) -> dict[str, Any]:
 def _finished_solver_log(sem_path: str) -> str:
     """结果目录里「已跑完」的求解日志路径（尾部含 `successfully finished`），没有则空串。
 
-    实测（2026-11-13）：CPWG-3 求解完成后顶层 `.sem` 里**没有** `SolutionId`，
+    实测：CPWG-3 求解完成后顶层 `.sem` 里**没有** `SolutionId`，
     但 `<stem>/1_Result/Design_FEM.log` 末尾是 `Job is successfully finished !`。
     """
     p = Path(sem_path)
@@ -161,7 +161,7 @@ def _finished_solver_log(sem_path: str) -> str:
 
 
 def is_solved(sem_path: str) -> bool:
-    """工程是否已求解过。两个判据**取或**，单用任一个都会误判（2026-11-13 实测）：
+    """工程是否已求解过。两个判据**取或**，单用任一个都会误判：
 
     * 顶层 `.sem` 含 `SolutionId`（Horn / LPF 这类旧格式）；
     * 结果目录里有跑完的求解日志（`<stem>/**/Design_*.log` 尾部 `successfully finished`）——

@@ -108,7 +108,7 @@ def open_laspcem_project(sem_path: str, laspcem_path: str = "",
 
     等价于双击 .sem 文件：laspcem.exe "<sem_path>"。
 
-    ⚠️ 实测（2026-11-10）：LASPCEM **没有进程间投递**（无 COM/gRPC/IPC），带文件启动一律新起
+    ⚠️ 实测：LASPCEM **没有进程间投递**（无 COM/gRPC/IPC），带文件启动一律新起
     一个 GUI 进程，不会交给已在跑的实例。所以本工具默认做「同工程去重」——目标 .sem 已经在
     某个实例的命令行里就直接复用、不再起新实例（返回 reused_existing=True + 该实例 pid）；
     要强制新开实例传 force_new_instance=True。返回里 running_instances 给出调用后的实例 PID 列表。
@@ -185,7 +185,7 @@ def close_laspcem_project(sem_path: str, force: bool = False,
         force: True 时 terminate 超时后再 kill；默认只 terminate 并等 5 s。
         include_script_sessions: True 时把 `laspcem.exe /session <脚本>` 起的实例也算进来。
             这类实例 cmdline 里只有脚本路径、没有 .sem（服务端求解/导出就是这么起的），
-            按工程路径匹配不到，2026-11-26 实测只能强杀。默认 False = 不动它们（避免误关
+            按工程路径匹配不到，实测只能强杀。默认 False = 不动它们（避免误关
             别人手工开的窗口）。
 
     Returns:
@@ -199,7 +199,7 @@ def close_laspcem_project(sem_path: str, force: bool = False,
     if Path(raw).suffix.lower() != ".sem":
         return error_response("INVALID_PATH", f"文件扩展名必须是 ('.sem',): {raw}")
     # 这里**不**调 validate_file：那个会校验文件存在，而"关掉一个文件已被删除的工程"
-    # 恰恰是需要的场景（2026-11-13 复核）。匹配仍走 _same_path（不依赖文件存在）。
+    # 恰恰是需要的场景。匹配仍走 _same_path（不依赖文件存在）。
     try:
         resolved = os.path.abspath(raw)
     except OSError:
@@ -387,7 +387,7 @@ def solve_progress(sem_path: str, since: float = 0.0) -> dict[str, Any]:
     只读文件，不碰 GUI；工程未开始求解时返回空字段。
 
     `since`：只统计 mtime 不早于该时间戳的日志。传任务 `started_at` 可避免读到**上一个任务**
-    留在同一工程目录里的 `Hofem_adapt_itr*.log` / `Prog.log` —— 2026-11-13 实测新任务刚提交时
+    留在同一工程目录里的 `Hofem_adapt_itr*.log` / `Prog.log` —— 实测新任务刚提交时
     出现过 `adapt_iterations=0` 却 `last_log_line="Iter3: FEM 2D solver finished"` 的自相矛盾。
     """
     base = Path(sem_path).with_suffix("")
@@ -423,7 +423,7 @@ def solve_progress(sem_path: str, since: float = 0.0) -> dict[str, Any]:
     except OSError:
         pass
     # MaxNumberOfPass 只能当参照：adapt_iterations 统计的是 Hofem_adapt_itr*.log 份数，
-    # 实测会超过该值（同一 pass 会产出多份日志，2026-11-26 观测 12 份 vs MaxNumberOfPass=6），
+    # 实测会超过该值（同一 pass 会产出多份日志，观测 12 份 vs MaxNumberOfPass=6），
     # 所以不给百分比，只把上限一并回传，避免把假 ETA 当精确进度。
     max_passes = None
     if iters:   # 求解还没开始就不必读 6 MB 的 .sem（轮询是高频调用，别白花 IO）
@@ -511,7 +511,7 @@ def _kill_solver_procs(sem_path: str, pids: list[int] | None = None) -> list[int
 def _kill_orphan_mpi_since(since: float) -> list[int]:
     """补杀 LASPCEM 的 MPI 代理 `hydra_pmi_proxy.exe`，返回被处理的 pid。
 
-    实测（2026-11-12 cancel / 2026-11-13 超时现场）：mpiexec 被杀后它会残留，
+    实测（cancel / 超时现场）：mpiexec 被杀后它会残留，
     cmdline 里**没有工程路径**（只有 `--usize -1 --auto-cleanup 1`），按工程名和 pid
     都够不到，会一直占着结果目录句柄（删目录报 "Device or resource busy"）。
     这里按「exe 在 LASPCEM 目录下 + 启动时间不早于 since」筛，避免误伤其它 MPI 作业。
@@ -545,7 +545,7 @@ def _wait_for_solve(sem_path: str, timeout_seconds: int, poll: float = 2.0,
                     proc: Any = None) -> dict[str, Any]:
     """等异步求解结束：见过 mpiexec/phofem → 求解器退出且**安静 quiet_seconds 秒**才算完。
 
-    实测（2026-11-12）：自适应求解有**多轮**（每轮一个 mpiexec + 2×phofem），轮次之间求解器会
+    实测：自适应求解有**多轮**（每轮一个 mpiexec + 2×phofem），轮次之间求解器会
     短暂退出。只判「求解器消失」会早停（实测 35 s 就误判完成，把还在跑的求解器搞成孤儿进程），
     所以要求「没有求解器 + .sem 不再变化」持续 quiet_seconds 秒。
     """
@@ -566,7 +566,7 @@ def _wait_for_solve(sem_path: str, timeout_seconds: int, poll: float = 2.0,
                     "solver_processes": seen, "sem_changed": False}
         # GUI 自己退出且从未见到求解器 ⇒ 不可能是"正在建网格"，立刻返回。
         # 不检查的话，未求解工程会白等满宽限期（实测 BPF.sem 在 app.Open 就崩/挂，
-        # 旧的 grace=timeout+1 会等 30 分钟才报错）—— 2026-11-13 审查。
+        # 旧的 grace=timeout+1 会等 30 分钟才报错）—— 审查。
         if proc is not None and not saw_solver and proc.poll() is not None:
             return {"saw_solver": False, "timed_out": False, "reason": "gui_exited",
                     "gui_exit_code": proc.returncode,
@@ -711,7 +711,7 @@ def _persist_solution(sem_path: str, exe: str, timeout_seconds: int = 180) -> di
 def _check_explicit_setup(sem_path: str, setup_name: str) -> dict[str, Any] | None:
     """调用方**显式**传 setup 名时，先跟 `.sem` 里探测到的名字比对。
 
-    实测痛点（2026-11-12）：名字写错时 `cem.FEMAnalyze` 静默空转，工具只能报
+    实测痛点：名字写错时 `cem.FEMAnalyze` 静默空转，工具只能报
     SOLVE_NOT_TRIGGERED —— 与"结果已最新被跳过"完全无法区分（同样无 mpiexec、`.sem` 不变）。
     在这里先拦掉，把"名字写错"变成调用前的明确错误 `SETUP_NOT_FOUND`。
     未显式传（空串）或 `.sem` 里探测不到名字时不阻断，交给运行期。
@@ -846,7 +846,7 @@ def _same_project(a: str, b: str) -> bool:
     """两个 .sem 路径是否指向同一工程（大小写/斜杠/相对路径统一归一化后比较）。
 
     占用检测与「该工程是否已有求解任务」必须用同一把尺子：一边精确比字符串、
-    另一边归一化，路径写法不同就会漏判（2026-11-13 审查）。
+    另一边归一化，路径写法不同就会漏判。
     """
     if not a or not b:
         return False
@@ -889,7 +889,7 @@ def _script_log_failed(log_path: str) -> bool:
     """脚本日志里已有失败痕迹（traceback）⇒ 不必再等 GUI 退出或等满 timeout。
 
     `render_script` 会写 `_w('BEGIN …')` / `_w('OK …')`，异常时写 traceback。
-    2026-11-13：去掉 `app.Exit()` 后 GUI 不再自己退出，等待循环失去 `proc.poll()`
+    去掉 `app.Exit()` 后 GUI 不再自己退出，等待循环失去 `proc.poll()`
     这个提前结束信号 ⇒ 失败路径会白等满 timeout（实测 report 撞无效工程 600 s，
     并把单 worker 占死，后续异步任务全部排队）。
     """
@@ -942,7 +942,7 @@ def run_laspcem_solve(
 ) -> dict[str, Any]:
     """对 .sem 工程跑 FEM 求解（打开工程 → cem.FEMAnalyze → 等求解器跑完 → 关 GUI）。
 
-    实测机制（2026-11-12 录制 + 真跑）：`cem.FEMAnalyze` 是**异步**的，脚本结束后 GUI 继续跑
+    实测机制（录制 + 真跑）：`cem.FEMAnalyze` 是**异步**的，脚本结束后 GUI 继续跑
     mpiexec + phofem（约 2 分钟），跑完 GUI 自己把结果写回 .sem。所以本工具按「**是否真的
     出现了求解器进程**」判成败，而不是看解序号（同一 setup 重解是覆盖，序号不变）。
 
@@ -1001,7 +1001,7 @@ def run_laspcem_solve(
 
     # 未求解工程首次 Analyze 要先建网格，mpiexec 可能 120 s 后才出现，且这段时间 .sem 不变，
     # 所以不能用「无求解器就早退」的窄宽限。但也不能像以前那样给 timeout+1（=30 分钟）：
-    # 工程打不开/脚本崩退时调用方会白等半小时（2026-11-13 实测 BPF.sem）。
+    # 工程打不开/脚本崩退时调用方会白等半小时（BPF.sem）。
     # 折中：上限 10 分钟，并且 GUI 进程退出时立即返回（_wait_for_solve 里的 proc 检测）。
     grace = 120.0 if was_solved else min(float(timeout_seconds), 600.0)
     try:
@@ -1019,7 +1019,7 @@ def run_laspcem_solve(
     size_after = Path(resolved).stat().st_size
     # 超时/卡死时必须**先**把求解器（含 MPI 代理）清掉，再考虑补保存：
     # 否则会一边有求解器在写结果、一边起新 GUI 去 SaveAs 同一个工程。
-    # 2026-11-13 实测 1800 s 超时现场：persist.saved=true 且 phofem/mpiexec 仍在跑，
+    # 1800 s 超时现场：persist.saved=true 且 phofem/mpiexec 仍在跑，
     # 杀完还留下 hydra_pmi_proxy 占着结果目录。
     solver_pids = [p.get("pid") for p in wait["solver_processes"] if p.get("pid")]
     killed_solver_pids: list[int] = []
@@ -1101,7 +1101,7 @@ def run_laspcem_solve(
         # 结果已是最新而跳过（Message: already calculated）——这是正常优化，重算需让模型真的变化。
         if wait.get("reason") == "gui_exited":
             # 求解脚本刻意不包装（包装会抑制异步求解）⇒ 脚本内异常拿不到；
-            # 只能靠 GUI 退出码 + 让调用方去 GUI Message 面板看（2026-11-13 实测 BPF.sem）
+            # 只能靠 GUI 退出码 + 让调用方去 GUI Message 面板看（BPF.sem）
             resp = error_response(
                 "SOLVE_NOT_TRIGGERED",
                 (f"LASPCEM GUI 执行求解脚本时自行退出（exit_code={wait.get('gui_exit_code')}），"
@@ -1212,7 +1212,7 @@ def _resolve_snp_output(requested: str) -> str | None:
     parent = stem.parent
     if not parent.is_dir():
         return None
-    # ⚠️ 真机双重不匹配（2026-11-26 复现）：① LASPCEM 把请求串里的 "snp" 整段替换成 "s2p"
+    # ⚠️ 真机双重不匹配（复现）：① LASPCEM 把请求串里的 "snp" 整段替换成 "s2p"
     # （export_laspcem_snp_<ts>.sNp → 落地 export_laspcem_s2p_<ts>.sNp），stem 变了；
     # ② 落地文件的扩展名就是 ".sNp"（N 不是端口数字），原 `\.s\d+p` 也匹配不上。
     # 两者叠加 ⇒ 永远等不到产物，白等满 export timeout、任务假 RUNNING、export_result 拿不到路径。
@@ -1261,7 +1261,7 @@ def export_laspcem_snp(
             "INVALID_PARAMETERS",
             f"output_path 必须是文件路径，收到的是目录: {out_path_raw}",
             hint=("传 .../xxx.sNp 或 .../xxx.s2p。只给目录时 LASPCEM 导不出文件，"
-                  "工具会白等 30 s 才报 EXPORT_NO_OUTPUT（2026-11-13 实测）。"),
+                  "工具会白等 30 s 才报 EXPORT_NO_OUTPUT。"),
         )
     try:
         resolved = validate_file(sem_path, (".sem",))
@@ -1286,12 +1286,12 @@ def export_laspcem_snp(
     out = output_path.strip() or default_result_path("export_laspcem_snp", ".sNp")
     sn, candidates = _resolve_solution_name(resolved, setup, solution_name)
     # ⚠️ 判「是否已求解」必须以 is_solved()（SolutionId 记录）为准，不能用解 id 候选是否非空：
-    # 未求解的工程里也会残留 FEM_1/FEM_2 这类旧字符串（实测 2026-11-12：is_solved=False 但
+    # 未求解的工程里也会残留 FEM_1/FEM_2 这类旧字符串（实测：is_solved=False 但
     # detect_solution_names 返回 ['FEM_1','FEM_2']），用它当判据会直接跳过求解、导出必然无产物。
     solved_first = False
 
     solved_now = is_solved(resolved)
-    # 实测（2026-11-12）：结果目录 `1_Result` 被删也能导出 —— .sem 自带结果数据，
+    # 实测：结果目录 `1_Result` 被删也能导出 —— .sem 自带结果数据，
     # 打开工程时 LASPCEM 会把目录重建（BGA 工程实测 4.2 s 出 91 行）。
     # 所以这里**不设硬门槛**，只把事实记在返回体里；真导不出来由 EXPORT_NO_OUTPUT 兜底。
     results_present = _results_present(resolved)
@@ -1339,7 +1339,7 @@ def export_laspcem_snp(
     # 导出前先给已有同名产物拍指纹：只有被本次改写过的才算成功（否则旧文件会造成假成功）
     existing = _resolve_snp_output(out)
     before_sig = _file_sig(existing) if existing else None
-    # 实测（2026-11-13）：`is_solved=True` 但结果目录被清空的工程，LASPCEM 会报
+    # 实测：`is_solved=True` 但结果目录被清空的工程，LASPCEM 会报
     # error 892（calculation result is no longer valid；旧版报 167）并且**不会产出** Touchstone，
     # 同时弹一个模态「Do you want to exit the program?」确认框。这种情形最多等 30 s 就判失败。
     wait_seconds, results_invalid_suspect = timeout_seconds, False
@@ -1359,7 +1359,7 @@ def export_laspcem_snp(
     rc = proc.returncode if proc is not None else None
 
     # 脚本自己会往同一个 log 写 BEGIN/OK/traceback；下面写摘要前先留存原文，
-    # 否则脚本异常栈被摘要覆盖，script_log_tail 里只剩摘要（2026-11-13 审查）
+    # 否则脚本异常栈被摘要覆盖，script_log_tail 里只剩摘要
     script_output = _read_script_log(log)
     Path(log).write_text("\n".join([
         f"exe={exe}",
@@ -1499,7 +1499,7 @@ def build_laspcem_report(
     locks_removed = [p for p in [_clear_stale_lock(resolved)] if p]
     sn, candidates = _resolve_solution_name(resolved, setup, solution_name)
     # 遗留字段：旧版「导出前自动求解」删掉后 solved_first 永远是 False，
-    # message 里的「（导出前自动求解）」分支永不触发（2026-11-13 复核，保留字段以免破坏调用方）
+    # message 里的「（导出前自动求解）」分支永不触发（复核，保留字段以免破坏调用方）
     solved_first = False
     solved_now = is_solved(resolved)
     results_present = _results_present(resolved)   # 同上：只记录，不阻断
@@ -1568,7 +1568,7 @@ def build_laspcem_report(
 
     if not verified:
         # GUI 提前退出（proc.poll() 有值）或循环异常结束 ⇒ 无法确认报告真的建上，
-        # 不能报 success。2026-11-13 复核：原来只在 message 里写「请到 GUI 确认」，
+        # 不能报 success。复核：原来只在 message 里写「请到 GUI 确认」，
         # 读 success 的 agent 会当成「建报告成功」。
         return error_response(
             "REPORT_NOT_VERIFIED",
@@ -1655,7 +1655,7 @@ def _wait_for_new_sem(output_dir: str, before: dict[str, tuple[int, float]],
     所以这里靠"目录里哪个 .sem 是新的/变过的"来认定，不按输入文件名硬推。
 
     `script_log` 给了就顺便盯脚本日志：**出现 Traceback/Import failed 立刻返回 None**。
-    实测（2026-11-13）：导入失败时脚本抛 `Exception: Import AEDT file failed`，但 GUI 没有
+    实测：导入失败时脚本抛 `Exception: Import AEDT file failed`，但 GUI 没有
     Exit 会一直活着 ⇒ 只看进程/超时要白等 600 s，看日志 10 s 就结束。
     """
     directory = Path(output_dir)
@@ -1882,7 +1882,7 @@ def _results_dir(sem_path: str) -> Path:
 def _project_state(sem_path: str, results_present: bool | None = None) -> dict[str, Any]:
     """工程状态三态：solved_ok / results_missing / unsolved + 推荐下一步。
 
-    实测（2026-11-13，BGA）：结果目录被删后 `.sem` 里仍留着 SolutionId，
+    实测（BGA）：结果目录被删后 `.sem` 里仍留着 SolutionId，
     `is_solved=True` 但数据没了 —— LASPCEM 报 error 892（旧版 167）、导出拿不到东西。
     这个组合必须能提前识别，否则调用方要等到导出失败才知道。
     """

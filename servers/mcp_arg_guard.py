@@ -1,6 +1,6 @@
 """MCP 参数守门 —— 缺参/参数名拼错时回统一信封，而不是 SDK 的英文校验堆栈。
 
-为什么要有它（2026-10-21 实测）：
+为什么要有它：
 
     open_edi_project() 缺 project_path 时，FastMCP 直接抛
         ToolError("Error executing tool open_edi_project: 1 validation error ... project_path Field required")
@@ -112,7 +112,7 @@ def _build_envelope(tool_name: str, arguments: dict, model: Any,
 def _unexpected_envelope(tool_name: str, arguments: dict, fields: list[str]) -> dict[str, Any]:
     """参数名不认识时直接拒绝，而不是静默忽略。
 
-    为什么要有它（2026-11-17 实测）：pydantic 的 arg_model 默认 ``extra="ignore"``，
+    为什么要有它：pydantic 的 arg_model 默认 ``extra="ignore"``，
     所以 ``describe_tool(query="寻路")``、``describe_tool(tool_name="x")`` 这类把参数名
     写错的调用会**校验通过**，工具按空 name 执行 → 返回全部 101 个工具；agent 于是
     以为「关键词检索得到 101 个候选」，把全量列表当成检索结果用。
@@ -159,7 +159,7 @@ async def _guarded_call_tool(self, name: str, arguments: dict[str, Any],
                 model.model_validate(arguments)
             except ValidationError as exc:
                 return _as_error_result(_build_envelope(tool.name or name, arguments, model, exc))
-            # 校验通过但带了模型里没声明的键 ⇒ 参数名写错，不能静默吞掉（2026-11-17）
+            # 校验通过但带了模型里没声明的键 ⇒ 参数名写错，不能静默吞掉
             if any(key not in fields for key in arguments):
                 return _as_error_result(_unexpected_envelope(tool.name or name, arguments, fields))
     return await _ORIG_CALL_TOOL(self, name, arguments, context, convert_result)
