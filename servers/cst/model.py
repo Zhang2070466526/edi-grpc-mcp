@@ -84,16 +84,17 @@ def cst_get_model_info(model_path: str) -> dict[str, Any]:
 
 @mcp.tool()
 def cst_scan_folder(folder_path: str, timeout_seconds: int = 120) -> dict[str, Any]:
-    """批量体检目录下的 .cst 模型（只读、不解算、不开会话），一次返回每个模型的求解/端口/监视器状态。
+    """批量体检 .cst 模型（传目录扫全部，或传单个文件只扫那一个；只读、不解算、不开会话），一次返回求解/端口/监视器状态。
 
     用法："这个目录里哪些模型有远场结果"、"扫描这些 CST 模型都什么状态"
 
-    逐个模型串行跑 info 体检（CST 单会话，秒级/个），只扫目录**顶层** .cst、不递归。
-    归档（未解包）模型也能扫（返回 unpacked=false）；含中文等非 ASCII 路径的模型会标
-    NON_ASCII_PATH 并跳过（CST 按 ANSI 查文件读不到）。CST 正忙时整体返回 CST_BUSY。
+    传目录则扫目录**顶层** .cst（不递归）；也可直接传**单个 .cst 文件路径**，只扫那一个。
+    逐个模型串行跑 info 体检（CST 单会话，秒级/个）。归档（未解包）模型也能扫
+    （返回 unpacked=false）；含中文等非 ASCII 路径的模型会标 NON_ASCII_PATH 并跳过。
+    CST 正忙时整体返回 CST_BUSY。
 
     Args:
-        folder_path: 要扫描的目录绝对路径。
+        folder_path: 要扫描的目录绝对路径，或单个 .cst 文件绝对路径。
         timeout_seconds: 单模型体检超时（秒），默认 120。
 
     Returns:
@@ -101,11 +102,17 @@ def cst_scan_folder(folder_path: str, timeout_seconds: int = 120) -> dict[str, A
          "unpacked_count": n, "models": [{"path", "name", "solved", "unpacked", "ports",
          "monitors", "notes"} | {"path", "name", "error"}]}
     """
-    folder = Path(folder_path).expanduser()
-    if not folder.is_dir():
-        return error_response("INVALID_PATH", f"目录不存在: {folder_path}")
+    target = Path(folder_path).expanduser()
+    if target.is_file():
+        # 传的是单个 .cst 文件：只扫这一个
+        if target.suffix.lower() != ".cst":
+            return error_response("INVALID_PATH", f"不是 .cst 文件: {folder_path}")
+        cst_files = [target]
+    elif target.is_dir():
+        cst_files = sorted(target.glob("*.cst"))
+    else:
+        return error_response("INVALID_PATH", f"路径不存在: {folder_path}")
 
-    cst_files = sorted(folder.glob("*.cst"))
     if not cst_files:
         return {"success": True, "total": 0, "solved_count": 0, "farfield_count": 0,
                 "unpacked_count": 0, "models": [], "message": "目录下没有 .cst 文件"}

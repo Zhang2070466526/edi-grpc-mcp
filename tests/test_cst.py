@@ -815,6 +815,48 @@ class TestCstExportArtifactLinks:
         assert r["file_uri"].startswith("file://")
 
 
+class TestCstScanFolder:
+    """cst_scan_folder：目录批量体检 + 单个文件路径，都走 info 串行。"""
+
+    @staticmethod
+    def _info(**overrides):
+        info = {"solved": False, "unpacked": True, "ports": 0, "freq_range": None,
+                "monitors": [], "result_items": [], "notes": ""}
+        info.update(overrides)
+        return info
+
+    def test_scan_directory(self, tmp_path, monkeypatch):
+        from servers.cst import model
+        (tmp_path / "a.cst").write_text("x", encoding="utf-8")
+        (tmp_path / "b.cst").write_text("x", encoding="utf-8")
+        monkeypatch.setattr(model.cst_runner, "run_sync",
+                            lambda *a, **k: self._info(solved=True, monitors=["Farfield"], ports=2))
+        r = model.cst_scan_folder(str(tmp_path))
+        assert r["total"] == 2 and r["solved_count"] == 2 and r["farfield_count"] == 2
+        assert [m["name"] for m in r["models"]] == ["a.cst", "b.cst"]
+
+    def test_scan_single_file(self, tmp_path, monkeypatch):
+        from servers.cst import model
+        p = tmp_path / "only.cst"
+        p.write_text("x", encoding="utf-8")
+        (tmp_path / "other.cst").write_text("x", encoding="utf-8")
+        monkeypatch.setattr(model.cst_runner, "run_sync", lambda *a, **k: self._info(solved=True))
+        r = model.cst_scan_folder(str(p))
+        assert r["total"] == 1
+        assert r["models"][0]["name"] == "only.cst"
+
+    def test_reject_non_cst_file(self, tmp_path):
+        from servers.cst import model
+        p = tmp_path / "x.txt"
+        p.write_text("x", encoding="utf-8")
+        assert model.cst_scan_folder(str(p))["error_code"] == "INVALID_PATH"
+
+    def test_reject_missing_path(self, tmp_path):
+        from servers.cst import model
+        assert model.cst_scan_folder(str(tmp_path / "nope"))["error_code"] == "INVALID_PATH"
+
+
+
 if __name__ == "__main__":
     import pytest
     pytest.main([__file__, "-v", "-p", "no:cacheprovider"])
