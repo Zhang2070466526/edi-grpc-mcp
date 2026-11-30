@@ -13,7 +13,14 @@ from servers.ansys.config import (
     _attach_aedt,
 )
 from servers.task_runner import TaskRunner
-from servers.utils import default_result_path, submitted_response, validate_file, error_response
+from servers.utils import (
+    build_artifact,
+    build_file_link,
+    default_result_path,
+    submitted_response,
+    validate_file,
+    error_response,
+)
 from servers import mcp
 
 # HFSS 全局串行队列：AEDT 是单实例桌面程序，同一时间只能跑一个仿真。
@@ -403,11 +410,12 @@ def export_hfss_snp(
 
     result = dict(result or {})
     su_mtime = _newest_su_mtime(su)
-    return {
+    snp_path = result.get("snp_path", "")
+    resp = {
         "success": True,
         "project_name": project_name,
         "design_name": design_name,
-        "snp_path": result.get("snp_path", ""),
+        "snp_path": snp_path,
         "size_bytes": result.get("size", 0),
         "port_count": result.get("port_count", 0),
         "port_count_source": result.get("port_count_source", ""),
@@ -417,5 +425,9 @@ def export_hfss_snp(
         "result_verified": True,
         "solution_mtime": su_mtime,
         "solution_age_seconds": (round(time.time() - su_mtime, 1) if su_mtime else None),
-        "message": f"已导出 {result.get('solution', '')} 的 S 参数: {result.get('snp_path', '')}",
+        "message": f"已导出 {result.get('solution', '')} 的 S 参数: {snp_path}",
     }
+    if snp_path:
+        resp["artifacts"] = [build_artifact("snp", snp_path, "export_hfss_snp")]
+        resp.update(build_file_link(snp_path, "打开 S 参数文件"))
+    return resp

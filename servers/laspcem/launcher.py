@@ -43,7 +43,14 @@ from servers.laspcem.setup_reader import (
     read_setup_report,
     split_setup_name,
 )
-from servers.utils import default_result_path, error_response, require_nonempty, validate_file
+from servers.utils import (
+    build_artifact,
+    build_file_link,
+    default_result_path,
+    error_response,
+    require_nonempty,
+    validate_file,
+)
 
 
 def _resolve_exe(laspcem_path: str) -> tuple[str | None, dict | None]:
@@ -1413,8 +1420,10 @@ def export_laspcem_snp(
             "script_log": log,
             "script_log_tail": _read_script_log(log),
             "script_output": script_output,
+            "artifacts": [build_artifact("snp", actual, "export_laspcem_snp")],
             "message": (f"已导出 {actual}（{rows} 行数据）"
                         + ("（导出前自动求解）" if solved_first else "")),
+            **build_file_link(actual, "打开 S 参数文件"),
         }
         if empty_sweep_warning:
             result["warning"] = empty_sweep_warning
@@ -1601,8 +1610,10 @@ def build_laspcem_report(
         "script_log": log,
         "script_log_tail": _read_script_log(log),
         "script_output": script_output,
+        "artifacts": [build_artifact("report", resolved, "build_laspcem_report")],
         "message": (f"已在 LASPCEM 中创建报告 {report_name}"
                     f"（verified={verified}：{'工程已被 SaveAs 改写' if verified else '未见工程改写，请到 GUI 确认'}）"),
+        **build_file_link(resolved, "打开报告"),
     }
 
 
