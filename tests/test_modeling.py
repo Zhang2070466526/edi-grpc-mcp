@@ -163,6 +163,24 @@ def test_run_passes_snp_networks_and_records_client_uuid(monkeypatch):
     assert task["client_uuid"] == r["client_uuid"]
 
 
+def test_run_passes_project_name_when_given(monkeypatch):
+    """project_name 非空才进 payload（实测 EDI 接受并回显该字段）。"""
+    calls = _stub_executor(monkeypatch)
+    r = modeling.modeling_run("parametric", "C:/lib", "ParamC", "1.0.0", 29, 62,
+                              project_name="四通道TR链路")
+    assert r["success"] is True
+    payload = calls["args"][2]
+    assert payload["project_name"] == "四通道TR链路"
+
+
+def test_run_omits_project_name_when_empty(monkeypatch):
+    calls = _stub_executor(monkeypatch)
+    r = modeling.modeling_run("parametric", "C:/lib", "ParamD", "1.0.0", 29, 62)
+    assert r["success"] is True
+    payload = calls["args"][2]
+    assert "project_name" not in payload
+
+
 # ---------------------------------------------------------------------------
 # 事件回调 / 状态机
 # ---------------------------------------------------------------------------

@@ -582,6 +582,7 @@ def modeling_run(
         parameters: dict[str, Any] | None = None,
         snp_networks: list[dict[str, Any]] | None = None,
         timeout_seconds: int = 3600,
+        project_name: str = "",
 ) -> dict[str, Any]:
     """提交建模任务（异步），立即返回 task_id，用 modeling_status 查进度、modeling_cancel 取消。
 
@@ -612,6 +613,7 @@ def modeling_run(
         parameters: 模型属性值，形如 {"min_freq": {"Value": "1", "Unit": "GHz"}, ...}。
         snp_networks: 仅参数化支持的可选 SNP 子网络列表。
         timeout_seconds: 建模最长秒数（1-86400），默认 3600。
+        project_name: 可选的工程名（可以为空）。
 
     Returns:
         {"success": True, "task_id": "abc123...", "status": "QUEUED", "hint": "poll",
@@ -674,6 +676,8 @@ def modeling_run(
         "timeout_seconds": timeout_seconds,
     }
     # 可选字段只有非空才进 payload：不把显式空值/空对象传给 EDI（服务端按缺省处理，传空可能被拒）
+    if project_name:
+        payload["project_name"] = project_name
     if modeling_config:
         payload["modeling_config"] = modeling_config
     if symbol_uuid:
