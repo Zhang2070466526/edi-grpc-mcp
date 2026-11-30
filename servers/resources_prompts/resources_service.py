@@ -121,11 +121,12 @@ def resource_projects_directory() -> dict[str, Any]:
     if projects_dir.is_dir():
         result = list_epp_projects(str(projects_dir))
     else:
-        result = {"count": 0, "projects": []}
+        result = {"total": 0, "projects": []}
     return {
         "workspace": workspace,
         "projects_dir": str(projects_dir),
-        "count": result.get("count", 0),
+        # 工具侧 2026-11-30 起只有 total（count 已删）；本 Resource 的字段名保持 count 不变
+        "count": result.get("total", len(result.get("projects") or [])),
         "projects": [
             {"name": p["name"], "path": p["path"], "size": p.get("size", 0)}
             for p in result.get("projects", [])

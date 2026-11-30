@@ -557,7 +557,10 @@ def laspcem_task_cancel(task_id: str) -> dict[str, Any]:
 
 @mcp.tool()
 def laspcem_task_list() -> dict[str, Any]:
-    """列出 LASPCEM 后台任务（含 operation=solve、phase、steps、状态与耗时）。"""
+    """列出 LASPCEM 后台任务（含 operation=solve、phase、steps、状态与耗时）。
+
+    返回 `{success, total, tasks, reaped_stale}`。
+    """
     reaped = _reap_stale()
     tasks = []
     for snap in _runner.list():
@@ -587,7 +590,7 @@ def laspcem_task_list() -> dict[str, Any]:
         if state.get("phase"):
             item["phase"] = state["phase"]
         tasks.append(item)
-    return {"success": True, "count": len(tasks), "tasks": tasks,
+    return {"success": True, "total": len(tasks), "tasks": tasks,
             "reaped_stale": reaped}
 
 

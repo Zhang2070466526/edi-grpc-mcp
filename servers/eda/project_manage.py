@@ -105,8 +105,9 @@ def list_epp_projects(folder_path: str) -> dict[str, Any]:
         folder_path: 要扫描的文件夹绝对路径。
 
     Returns:
-        {"success": True, "folder": "C:/...", "count": 3,
+        {"success": True, "folder": "C:/...", "total": 3,
          "projects": [{"name": "demo1", "path": "C:/.../demo1.epp", "size": 0}, ...]}
+
     """
     if not folder_path or not folder_path.strip():
         return error_response("INVALID_PARAMETERS", "folder_path 不能为空，请提供要扫描的目录")
@@ -135,7 +136,7 @@ def list_epp_projects(folder_path: str) -> dict[str, Any]:
     result: dict[str, Any] = {
         "success": True,
         "folder": root.resolve().as_posix(),
-        "count": len(projects),
+        "total": len(projects),
         "projects": projects,
     }
     if skipped:
@@ -463,18 +464,18 @@ def list_schematic_components(
         summary_only: True 时每项只保留标量字段（instance_name/component_type/active_state/state
             以及 rotation_deg/mirrored_*），裁掉 parameters 与 position/pins（dict/list），省上下文；
             需要坐标或引脚时不要用它，改用 limit 分页。
-        limit: 只返回前 N 个器件，默认 50；0 = 全部。截断时 details.truncated=true。
-        offset: 从第几个器件开始返回，默认 0；配合 limit 翻页（details.total 是总数）。
+        limit: 只返回前 N 个器件，默认 50；0 = 全部。截断时顶层 truncated=true。
+        offset: 从第几个器件开始返回，默认 0；配合 limit 翻页（顶层 total 是总数）。
             例：limit=50, offset=50 取第二页。
     Returns:
-        gRPC 统一返回结构（业务字段在 details 中）：
         {"success": True, "status": "SUCCEEDED",
-         "details": {"component_count": 5, "total": 5, "offset": 0, "limit": 50,
-                    "returned": 5, "truncated": False, "components": [
-             {"instance_name": "R1", "component_type": "R",
-              "active_state": 0, "state": "NORMAL", "parameters": {...}}, ...]}}
-        分页字段：total（器件总数）/ offset / limit / returned（本页条数）/
-        truncated（本页之后还有没有）；component_count 保持原含义（总数）。
+         "components": [{"instance_name": "R1", "component_type": "R",
+                         "active_state": 0, "state": "NORMAL", "parameters": {...}}, ...],
+         "total": 41, "offset": 0, "limit": 50, "returned": 41, "truncated": False}
+
+        2026-11-30 ENV-1：列表类工具只用顶层「复数键 + total + 分页字段」，
+        业务数据**不再放在 details 里**（不做旧键兼容）；与 `list_ideal_components` /
+        `list_epp_projects` / `*_task_list` 同一套取法。
         每项含属性（parameters 等）与几何（position / rotation_deg / mirrored_* / pins），
         以及 component_uuid（模型库 Component UUID；性能器件非空、内置/仿真器件为空）。
         Var / Sweep / SParameter / HB(XDB) / 形状类(EBOND_ShapeJedec) 等非图形器件本来没有引脚，
@@ -482,7 +483,10 @@ def list_schematic_components(
     """
     result = call_project_grpc(ecserver_pb2.LIST_SCHEMATIC_COMPONENTS, project_path, timeout_seconds)
     if result.get("success"):
-        comps = result.get("details", {}).get("components")
+        # 2026-11-30（ENV-1）：列表类工具只用顶层「复数键 + total + 分页字段」，
+        # 业务数据不再留在 details 里（不做旧键兼容）。
+        details = result.pop("details", None) or {}
+        comps = details.get("components")
         if isinstance(comps, list):
             total = len(comps)
             if summary_only:
@@ -494,16 +498,14 @@ def list_schematic_components(
             page = comps[offset_eff:]
             if limit and limit > 0 and len(page) > limit:
                 page = page[:limit]
-            details = result.setdefault("details", {})
-            details.update({
+            result.update({
+                "components": page,
                 "total": total,
                 "offset": offset_eff,
                 "limit": limit,
                 "returned": len(page),
                 "truncated": (offset_eff + len(page)) < total,
             })
-            comps = page
-            result["details"]["components"] = comps
         result["message"] = "原理图器件查询成功"
     return result
 

@@ -763,6 +763,22 @@ class TestFarfieldMonitorPrecheck:
         assert r["task_id"] == "cst-z"
 
 
+class TestCstTaskListAliases:
+    """2026-11-30（ENV-1）：`cst_task_list` 只回 `tasks` / `total`（`task_list` 已删）。"""
+
+    def test_task_list_shape(self, monkeypatch):
+        from servers.cst import tasks as cst_tasks
+        import time as _t
+        monkeypatch.setattr(cst_tasks.cst_runner, "list", lambda: [{
+            "task_id": "a", "status": "RUNNING", "op": "solve",
+            "created_at": _t.time(), "started_at": None, "finished_at": None,
+            "error": None, "metadata": {"op": "solve", "model_path": "C:/m.cst"}}])
+        r = cst_tasks.cst_task_list()
+        assert "task_list" not in r, f"旧键应已删除，实际键：{sorted(r)}"
+        assert r["total"] == len(r["tasks"]) == 1
+        assert r["tasks"][0]["task_id"] == "a"
+
+
 class TestCstExportArtifactLinks:
     """P2-8：CST 导出要回 artifacts + 可点链接（与其余产物类工具同口径，2026-11-30）。"""
 

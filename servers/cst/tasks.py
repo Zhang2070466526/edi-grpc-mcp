@@ -35,10 +35,13 @@ def cst_task_list() -> dict[str, Any]:
         （无参数）
 
     Returns:
-        {"success": True, "task_list": [{task_id, status, op, model_path,
-         started_at, elapsed_seconds}]}
+        {"success": True, "tasks": [{task_id, status, op, model_path,
+         started_at, elapsed_seconds}], "total": N}
+
+        只有这一套键（2026-11-30 ENV-1：列表类统一「顶层复数 + total」，不做旧键兼容）。
     """
-    return {"success": True, "task_list": [_fmt_task(t) for t in cst_runner.list()]}
+    tasks = [_fmt_task(t) for t in cst_runner.list()]
+    return {"success": True, "tasks": tasks, "total": len(tasks)}
 
 
 @mcp.tool()

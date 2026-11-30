@@ -31,15 +31,22 @@ def list_ideal_components(timeout_seconds: int = 60) -> dict[str, Any]:
         timeout_seconds: 最长等待秒数，默认 60。
 
     Returns:
-        gRPC 统一返回结构，业务字段（component_count/components）在 details 中。
+        {"success": True, "components": [...], "total": 111}
+
+        2026-11-30 ENV-1：列表类工具只用顶层「复数键 + total」，业务数据不再放在
+        details 里（不做旧键兼容）；与 `list_schematic_components` / `list_epp_projects` 同一套取法。
     """
     result = call_grpc(
-        ecserver_pb2.LIST_IDEAL_COMPONENTS,
-        {},
+        ecserver_pb2.LIST_IDEAL_COMPONENTS, {},
         timeout_seconds,
         max_timeout_seconds=300,
     )
     if result.get("success"):
+        details = result.pop("details", None) or {}
+        comps = details.get("components")
+        if isinstance(comps, list):
+            result["components"] = comps
+            result["total"] = details.get("component_count", len(comps))
         result["message"] = "内置器件查询成功"
     return result
 

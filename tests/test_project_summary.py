@@ -125,5 +125,5 @@ def test_list_epp_projects_returns_posix_paths(tmp_path: Path) -> None:
     r = list_epp_projects(str(tmp_path))
     assert r["success"] is True
     assert "\\" not in r["folder"]
-    assert r["count"] == 1
+    assert r["total"] == 1
     assert all("\\" not in p["path"] for p in r["projects"])
