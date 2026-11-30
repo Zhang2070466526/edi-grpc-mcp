@@ -33,7 +33,7 @@ from servers.eda.config import (
 )
 from servers.eda.project_reader import ProjectReader, parse_components
 from servers.eda.grpc_client import call_grpc, call_project_grpc
-from servers.utils import is_network_path, require_nonempty, error_response
+from servers.utils import is_network_path, require_nonempty, error_response, lift_details
 from servers import mcp
 
 _logger = logging.getLogger("sim_components")
@@ -477,6 +477,11 @@ def update_components_from_schematic(
         parameters: 要更新的参数（非空对象）。
         component_type: 器件类型（可选），用于参数校验。
         timeout_seconds: 最长等待秒数。
+
+    Returns:
+        {"success": True, "project_path": "...", "components": [...], "total": N}
+
+        业务数据在**顶层**，`details` 不再承载（不做旧键兼容）。
     """
     resolved, err = require_project_path(project_path)
     if err:
@@ -523,13 +528,16 @@ def update_components_from_schematic(
                 return error_response("INVALID_PARAMETERS", f"参数 {k} 必须是 {{\"value\": ...}} 格式")
         wire_params = parameters
 
-    return call_grpc(
-        ecserver_pb2.UPDATE_SIMULATION_COMPONENT,
-        {"project_path": resolved,
-         "instance_name": instance_name.strip(),
-         "parameters": wire_params},
-        timeout_seconds,
-        max_timeout_seconds=300,
+    return lift_details(
+        call_grpc(
+            ecserver_pb2.UPDATE_SIMULATION_COMPONENT,
+            {"project_path": resolved,
+             "instance_name": instance_name.strip(),
+             "parameters": wire_params},
+            timeout_seconds,
+            max_timeout_seconds=300,
+        ),
+        extra=("project_path",),
     )
 
 
@@ -659,7 +667,7 @@ def set_component_active_state(
 # 7. generate_schematic_from_netlist
 # ═══════════════════════════════════════════════════════════
 
-# 已下架（2026-11-17）：不再注册为 MCP 工具，函数体保留供内部调用/后续恢复。
+# 已下架：不再注册为 MCP 工具，函数体保留供内部调用/后续恢复。
 def generate_schematic_from_netlist(
         project_path: str,
         netlist_path: str,

@@ -33,7 +33,7 @@ def _signature_for_schema(fn):
 
     `from __future__ import annotations` 让注解变成字符串；FastMCP 用 wrapper 的 __globals__
     去求值，解析不到业务模块的类型（如 `MixerProject`）⇒ 参数 schema 退化成
-    `additionalProperties: true`（2026-11-26 实测：agent 只能靠报错反推结构）。
+    `additionalProperties: true`（agent 只能靠报错反推结构）。
     沿 `__wrapped__` 找到原始函数再 eval，Schema 才能生成真实字段。
     """
     try:
@@ -196,14 +196,14 @@ _DEFAULT_HINTS: dict[str, str] = {
     "AEDT_NOT_FOUND": "用 aedt_path 显式指定 AEDT 安装目录",
     "ORDERS_MISSING_LO": "多级混频的 orders 要逐个本振给阶数（如 {\"FREQ\":5,\"LO1\":5,\"LO2\":5}）；"
                          "本振名取自网表的 LO 源，单级混频写 {\"FREQ\":5,\"LO\":5} 即可",
-    # 2026-11-26：COM 失败按原因分档（com_child 的 reason → 错误码），默认 hint 覆盖"没显式传 hint"的调用点
+    # COM 失败按原因分档（com_child 的 reason → 错误码），默认 hint 覆盖"没显式传 hint"的调用点
     "AEDT_VERSION_MISMATCH": "双版本 AEDT：给 open_hfss_project 传 aedt_path 指向与 GUI 同版本的 "
                              "ansysedt.exe，或关掉另一版本的 AEDT 后重试",
     "AEDT_SHELL_ONLY": "只剩 -Embedding 空壳（服务已自动清理）：重新 launch_aedt / open_hfss_project",
     "AEDT_PERMISSION_MISMATCH": "服务与 AEDT 的完整性级别不一致（UAC 隔离会让 COM 只连到空壳）："
                                 "让两者以相同权限运行（关掉 AEDT，用与服务相同的权限重新启动）；"
                                 "若刚启动过 AEDT，也可能是 GUI 还没注册完，重开该实例再试",
-    # 2026-11-26：ANSYS 链路常见的另外四档（此前这些都退化成 do_not_retry，agent 只知道"别重试"）
+    # ANSYS 链路常见的另外四档（此前这些都退化成 do_not_retry，agent 只知道"别重试"）
     "INVALID_PATH": "路径不对或文件不存在：改传绝对路径（正斜杠更省事），并确认 .aedt/.sem/.epp 与目录都在",
     "OPEN_TIMEOUT": "限时内没确认打开：先 get_hfss_project_info 看是否其实已经打开（假失败），"
                     "再决定重试；冷启动 AEDT 可调大 timeout_seconds",
@@ -324,6 +324,37 @@ def queue_full_response(code: str = "QUEUE_FULL", retryable: bool = True,
                        message: str = "当前已有任务在进行，请稍后重试") -> dict[str, Any]:
     """构建异步任务队列满响应（统一走 error_response），message 可覆盖默认文案。"""
     return error_response(code, message, retryable=retryable)
+
+
+def lift_details(result: dict[str, Any], *, list_key: str = "components",
+                 count_key: str = "component_count", item_key: str = "component",
+                 extra: tuple[str, ...] = ()) -> dict[str, Any]:
+    """把 gRPC 信封 `details` 里的列表/单对象搬到顶层，然后丢掉 `details`（统一口径）。
+
+    列表类工具一律「顶层复数键 + `total`」，不再让业务数据藏在 details 里，也不保留旧键。
+    `item_key` 覆盖「只查一个对象」的情形（如 get_schematic_component_info 的 `component`）；
+    `extra` 是 details 里还要留在顶层、但顶层没有的标量键（如 `project_path`）。
+    """
+    # 只搬成功响应。失败响应的 details 装的是诊断（failures / log_tail / 原始日志），
+    # 一律原样保留 —— 否则既吞掉排障信息，又会把 components/total 抬进错误响应，
+    # 让人误以为「改成功了但 0 条」（审计发现：线上 update_transform 失败样本可复现）。
+    if not result.get("success"):
+        return result
+    details = result.pop("details", None)
+    if not isinstance(details, dict):
+        return result
+    for key in extra:
+        if key not in result and key in details:
+            result[key] = details[key]
+    items = details.get(list_key)
+    if isinstance(items, list):
+        count = details.get(count_key)
+        result[list_key] = items
+        result["total"] = count if isinstance(count, int) else len(items)
+    obj = details.get(item_key)
+    if isinstance(obj, dict):
+        result[item_key] = obj
+    return result
 
 
 # ── 运行时服务器地址 ──
@@ -575,7 +606,7 @@ def discard_empty_dir(path: str) -> None:
 def prune_empty_default_dirs(fn):
     """工具装饰器：本次调用失败时，回收它刚建的空默认产物目录。
 
-    背景（2026-11-16 实测）：`result_subdir()` 是「先建目录再执行」，工具在校验失败 /
+    背景：`result_subdir()` 是「先建目录再执行」，工具在校验失败 /
     上游未就绪时提前返回，`%TEMP%/mcp_result` 下就攒一串空的 `<工具名>_<时间戳>/`
     （实测残留 `cst_export_snp_*` 2 个、`export_simulation_report_*` 4 个）。
 
@@ -629,7 +660,7 @@ def collect_simulation_artifacts(sim_path: str, tool_name: str,
 
     返回 ``(artifacts, report_artifacts, truncated)``。
 
-    背景（2026-10-21 实测，用户反馈）：Mixer_Simulator 每次跑完都会在结果目录**顶层**
+    背景：Mixer_Simulator 每次跑完都会在结果目录**顶层**
     生成 ``<工程名>_仿真报告.pdf`` / ``.docx``（含指标判定表、曲线、拓扑图）；
     TR_Simulator 本身不生成报告，但目录里若已有 PDF/DOCX（独立报告工具产物）也应
     同样优先暴露。明细文件在 ``<链路名>/conditions/<工况>/…`` 子目录里。原先 artifacts
@@ -726,7 +757,7 @@ def build_file_link(path: str, label: str = "打开文件", *,
     预览/下载时由调用方显式传，例如报告：PDF→inline、DOCX→attachment。
 
     media_tag 是可直接粘进聊天正文内联显示的 ``MEDIA:"<路径>"`` 串。路径一律加
-    双引号：客户端按 ``\\S+`` 解析裸路径，含空格会被空格截断（2026-11-25 实测
+    双引号：客户端按 ``\\S+`` 解析裸路径，含空格会被空格截断（
     ``D:\\EDI\\...\\Dual Conversion Link HB\\document.pdf`` 被切成 ``...\\Dual``）。
     """
     p = Path(path).resolve()

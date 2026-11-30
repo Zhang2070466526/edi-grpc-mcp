@@ -668,3 +668,38 @@ class TestLoadSchematicFromFile:
             result = load_schematic_from_file("C:/test.epp", "C:/test/missing.ep")
             assert result["success"] is False
             assert result["error_code"] == "FILE_NOT_FOUND"
+
+
+def test_update_component_lifts_components_to_top():
+    """ENV-1（2026-11-30）：update_components_from_schematic 也把 components 提到顶层。"""
+    from servers.eda.simulation_components import update_components_from_schematic
+
+    grpc_payload = {"success": True, "status": "SUCCEEDED",
+                    "details": {"project_path": "C:/test.epp", "component_count": 1,
+                                "components": [{"instance_name": "HB1"}]}}
+    with _VALIDATE_PATCH, _CALL_GRPC_PATCH as mock, \
+         patch("servers.eda.simulation_components._find_component_by_instance",
+               return_value=({"type": "HarmonicBalance", "name": "HB1"}, None)):
+        mock.return_value = grpc_payload
+        r = update_components_from_schematic(
+            "C:/test.epp", "HB1", {"Freq": {"value": "2", "unit": "GHz"}})
+    assert "details" not in r and "component_count" not in r
+    assert r["components"] == [{"instance_name": "HB1"}] and r["total"] == 1
+    assert r["project_path"] == "C:/test.epp"
+
+
+def test_update_component_failure_keeps_details():
+    """失败时 details（EDI 丢回的诊断）不能被 lift 掉。"""
+    from servers.eda.simulation_components import update_components_from_schematic
+
+    fail = {"success": False, "status": "FAILED", "message": "参数非法",
+            "details": {"failures": ["Freq"], "component_count": 0, "components": []}}
+    with _VALIDATE_PATCH, _CALL_GRPC_PATCH as mock, \
+         patch("servers.eda.simulation_components._find_component_by_instance",
+               return_value=({"type": "HarmonicBalance", "name": "HB1"}, None)):
+        mock.return_value = fail
+        r = update_components_from_schematic(
+            "C:/test.epp", "HB1", {"Freq": {"value": "2", "unit": "GHz"}})
+    assert r["success"] is False
+    assert r["details"]["failures"] == ["Freq"]
+    assert "components" not in r and "total" not in r

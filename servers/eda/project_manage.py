@@ -37,7 +37,7 @@ from proto import ecserver_pb2
 from servers.eda.grpc_client import call_grpc, call_project_grpc
 from servers.eda.config import require_project_path
 from servers.eda.project_reader import ProjectReader, parse_components
-from servers.utils import require_nonempty, error_response
+from servers.utils import require_nonempty, error_response, lift_details
 from servers import mcp
 
 # 器件级 active_state → state 名称（EDI 约定：0=NORMAL / 1=DISABLED / 2=SHORTED）
@@ -255,7 +255,7 @@ def get_project_summary(
         {"success": True,
          "project": {"project_id": "...", "name": "NC35352ME-812",
                      "project_dir_name": "NC35352ME-812", "author": "bm", ...},
-         "schematics": {"count": 1, "paths": ["D:/.../schematics/main/schematic.ep"]},
+         "schematics": {"total": 1, "paths": ["D:/.../schematics/main/schematic.ep"]},
          "latest_result": {"path": "D:/.../result.raw", "exists": True, "size": 2048},
          "warnings": []}
     """
@@ -284,7 +284,7 @@ def get_project_summary(
         })
 
     entries = reader.list_schematic_entries()
-    schematics_info = {"count": len(entries), "paths": [e["path"] for e in entries]}
+    schematics_info = {"total": len(entries), "paths": [e["path"] for e in entries]}
 
     # 不再解析 schematics/{name}/schematic.ep（大文件解析开销大）：components/simulation 已移除，
     # 器件与仿真配置信息改用 EDI 侧的器件查询工具获取。
@@ -473,7 +473,7 @@ def list_schematic_components(
                          "active_state": 0, "state": "NORMAL", "parameters": {...}}, ...],
          "total": 41, "offset": 0, "limit": 50, "returned": 41, "truncated": False}
 
-        2026-11-30 ENV-1：列表类工具只用顶层「复数键 + total + 分页字段」，
+        列表类工具只用顶层「复数键 + total + 分页字段」，
         业务数据**不再放在 details 里**（不做旧键兼容）；与 `list_ideal_components` /
         `list_epp_projects` / `*_task_list` 同一套取法。
         每项含属性（parameters 等）与几何（position / rotation_deg / mirrored_* / pins），
@@ -483,16 +483,15 @@ def list_schematic_components(
     """
     result = call_project_grpc(ecserver_pb2.LIST_SCHEMATIC_COMPONENTS, project_path, timeout_seconds)
     if result.get("success"):
-        # 2026-11-30（ENV-1）：列表类工具只用顶层「复数键 + total + 分页字段」，
-        # 业务数据不再留在 details 里（不做旧键兼容）。
-        details = result.pop("details", None) or {}
-        comps = details.get("components")
+        # details → 顶层 components / total（与其余列表工具同一套 helper）
+        lift_details(result)
+        comps = result.get("components")
         if isinstance(comps, list):
             total = len(comps)
             if summary_only:
                 comps = [{k: v for k, v in c.items() if not isinstance(v, (dict, list))}
                          if isinstance(c, dict) else c for c in comps]
-            # 分页（2026-11-17，ENV-1）：先按 offset 跳过，再按 limit 截断。
+            # 分页：先按 offset 跳过，再按 limit 截断。
             # 原先只有 limit ⇒ 只能看前 50 个，第 51 个以后根本取不到（要么 limit=0 全量爆上下文）。
             offset_eff = max(0, int(offset or 0))
             page = comps[offset_eff:]
@@ -534,13 +533,13 @@ def get_schematic_component_info(
         timeout_seconds: 最长等待秒数，默认 60。
 
     Returns:
-        gRPC 统一返回结构（业务字段在 details 中）：
-        传字符串时：{"success": True, "status": "SUCCEEDED",
-         "details": {"instance_name": "R1", "component": {
-             "instance_name": "R1", "component_type": "R",
-             "active_state": 0, "state": "NORMAL", "parameters": {...},
-             "position": {...}, "rotation_deg": 0, "pins": [...]}}}
-        传列表时 details 含 component_count + components（元素结构与 component 一致）。
+        {"success": True, "status": "SUCCEEDED",
+         "component": {"instance_name": "R1", "component_type": "R",
+                       "active_state": 0, "state": "NORMAL", "parameters": {...},
+                       "position": {...}, "rotation_deg": 0, "pins": [...]}}   # 传字符串
+        {"success": True, "status": "SUCCEEDED", "components": [...], "total": N}  # 传列表
+
+        业务数据在**顶层**，`details` 不再承载（不做旧键兼容）。
     """
     if isinstance(instance_name, str):
         instance_name, err = require_nonempty(instance_name, error_code="EMPTY_INSTANCE_NAME",
@@ -561,8 +560,8 @@ def get_schematic_component_info(
         instance_name = cleaned
     else:
         return error_response("INVALID_PARAMETERS", "instance_name 必须是字符串或字符串列表")
-    return call_project_grpc(ecserver_pb2.GET_SCHEMATIC_COMPONENT_INFO, project_path,
-                             timeout_seconds, instance_name=instance_name)
+    return lift_details(call_project_grpc(ecserver_pb2.GET_SCHEMATIC_COMPONENT_INFO, project_path,
+                                          timeout_seconds, instance_name=instance_name))
 
 
 @mcp.tool()

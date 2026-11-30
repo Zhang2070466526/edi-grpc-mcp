@@ -15,7 +15,8 @@ from typing import Any
 from proto import ecserver_pb2
 from servers.eda.config import require_project_path
 from servers.eda.grpc_client import call_grpc
-from servers.utils import require_nonempty, error_response, require_position, require_uuid
+from servers.utils import (require_nonempty, error_response, require_position, require_uuid,
+                           lift_details)
 from servers import mcp
 
 
@@ -33,7 +34,7 @@ def list_ideal_components(timeout_seconds: int = 60) -> dict[str, Any]:
     Returns:
         {"success": True, "components": [...], "total": 111}
 
-        2026-11-30 ENV-1：列表类工具只用顶层「复数键 + total」，业务数据不再放在
+        列表类工具只用顶层「复数键 + total」，业务数据不再放在
         details 里（不做旧键兼容）；与 `list_schematic_components` / `list_epp_projects` 同一套取法。
     """
     result = call_grpc(
@@ -42,11 +43,8 @@ def list_ideal_components(timeout_seconds: int = 60) -> dict[str, Any]:
         max_timeout_seconds=300,
     )
     if result.get("success"):
-        details = result.pop("details", None) or {}
-        comps = details.get("components")
-        if isinstance(comps, list):
-            result["components"] = comps
-            result["total"] = details.get("component_count", len(comps))
+        # 列表类工具只用顶层「复数键 + total」，业务数据不再放在 details 里
+        lift_details(result)
         result["message"] = "内置器件查询成功"
     return result
 
@@ -281,16 +279,19 @@ def update_schematic_components_transform(
                 out[mf] = item[mf]
         cleaned.append(out)
 
-    # 实测（2026-11-13）：本事件不需要 payload 顶层的 sub_type / filters。
+    # 实测：本事件不需要 payload 顶层的 sub_type / filters。
     #   - EDI 于 15:09 启动的那次实例，缺 sub_type 会 REJECTED「sub_type must be a non-empty string」，
     #     当时只能补上 sub_type/filters 才通；
     #   - EDI 重启后的实例，同一个 payload（只有 project_path + components）直接 SUCCEEDED，
     #     sub_type × filters 的 24 种组合（缺失/空串/null/数组/字符串）全部成功，说明二者均非必填。
     # 结论：不带这两个字段即可，代码保持最小 payload；若某天又出现 sub_type 报错，先看 EDI 进程/版本，
     # 不要以为是器件字段问题（报错措辞会误导）。
-    return call_grpc(
-        ecserver_pb2.UPDATE_SCHEMATIC_COMPONENTS_TRANSFORM,
-        {"project_path": resolved, "components": cleaned},
-        timeout_seconds,
-        max_timeout_seconds=300,
+    return lift_details(
+        call_grpc(
+            ecserver_pb2.UPDATE_SCHEMATIC_COMPONENTS_TRANSFORM,
+            {"project_path": resolved, "components": cleaned},
+            timeout_seconds,
+            max_timeout_seconds=300,
+        ),
+        extra=("project_path",),
     )

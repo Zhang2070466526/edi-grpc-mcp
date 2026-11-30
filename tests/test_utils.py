@@ -321,5 +321,35 @@ class TestPruneEmptyDefaultDirs:
         assert keep.is_dir(), "不是默认产物目录，不该被删"
 
 
+class TestLiftDetails:
+    """ENV-1：details → 顶层（成功才搬；失败原样保留）。"""
+
+    def test_success_lifts_list_and_count(self):
+        from servers.utils import lift_details
+        r = lift_details({"success": True,
+                          "details": {"component_count": 3, "components": [1, 2, 3]}})
+        assert r == {"success": True, "components": [1, 2, 3], "total": 3}
+
+    def test_success_lifts_single_object_and_extra(self):
+        from servers.utils import lift_details
+        r = lift_details({"success": True,
+                          "details": {"project_path": "C:/p.epp", "component": {"a": 1}}},
+                         extra=("project_path",))
+        assert r == {"success": True, "project_path": "C:/p.epp", "component": {"a": 1}}
+
+    def test_failure_keeps_details_untouched(self):
+        """失败响应的 details 是诊断（failures / log_tail），绝不能被搬走或丢弃。"""
+        from servers.utils import lift_details
+        fail = {"success": False, "error_code": "COMPONENT_NOT_FOUND", "message": "没找到 X",
+                "details": {"failures": ["X"], "log_tail": "...", "components": [{"a": 1}]}}
+        r = lift_details(dict(fail), extra=("project_path",))
+        assert r == fail, f"失败响应被改动: {r}"
+        assert "total" not in r and r["details"]["failures"] == ["X"]
+
+    def test_no_details_is_noop(self):
+        from servers.utils import lift_details
+        assert lift_details({"success": True}) == {"success": True}
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "-p", "no:cacheprovider"])

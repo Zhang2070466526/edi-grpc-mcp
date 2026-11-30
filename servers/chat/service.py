@@ -293,7 +293,7 @@ ERROR_CODES = {
     "SIMULATION_EXECUTION_FAILED": "TR 仿真执行失败",
     # 微波阶数评估：目标环境 scipy 不可用（Win7 精简环境 / 打包包内 import 或 DLL 加载失败）
     "DEPENDENCY_MISSING": "缺少可选依赖（阶数评估需要 scipy；请确认部署包已收全该依赖）",
-    # 高频通用码（2026-10-21 补：此前只在 MCP 侧返回，chat 里会显示裸英文码）
+    # 高频通用码（补：此前只在 MCP 侧返回，chat 里会显示裸英文码）
     "INVALID_PARAMETERS": "参数不合法",
     "PATH_NOT_FOUND": "路径不存在",
     "PROJECT_NOT_FOUND": "工程不存在",
@@ -1000,6 +1000,13 @@ def _result_summary(act: Activity) -> str:
     r = act.result
     if isinstance(r, dict):
         if r.get("success"):
+            # 列表类工具只有「顶层复数键 + total」，`count` 已删除
+            if "projects" in r:
+                return f"找到 {r.get('total', len(r['projects']))} 个工程"
+            if "components" in r:
+                return f"共 {r.get('total', len(r['components']))} 个元件"
+            if "tasks" in r:
+                return f"{r.get('total', len(r['tasks']))} 个任务"
             if "count" in r:
                 return f"找到 {r['count']} 个工程"
             if "total" in r:

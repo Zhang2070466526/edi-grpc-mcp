@@ -10,7 +10,7 @@ from __future__ import annotations
 from proto import ecserver_pb2
 
 
-def _capture(monkeypatch):
+def _capture(monkeypatch, details=None):
     """把 call_project_grpc 换成记录器，返回 (module, calls)。"""
     from servers.eda import project_manage as pm
 
@@ -18,7 +18,12 @@ def _capture(monkeypatch):
 
     def fake(task_type, project_path, timeout_seconds, *, max_timeout_seconds=300, **kwargs):
         calls.append((task_type, project_path, kwargs))
-        return {"success": True, "status": "SUCCEEDED", "details": {}}
+        payload = {"success": True, "status": "SUCCEEDED"}
+        if details is not None:
+            payload["details"] = details
+        else:
+            payload["details"] = {}
+        return payload
 
     monkeypatch.setattr(pm, "call_project_grpc", fake)
     return pm, calls
@@ -98,3 +103,33 @@ def test_wrong_type_rejected(monkeypatch):
         r = pm.get_schematic_component_info("C:/x.epp", bad)
         assert r["success"] is False and r["error_code"] == "INVALID_PARAMETERS", bad
     assert calls == []
+
+
+# ── ENV-1（2026-11-30）：业务数据搬到顶层，details 丢弃 ──────
+
+def test_single_component_lifted_to_top(monkeypatch):
+    comp = {"instance_name": "R1", "component_type": "R"}
+    pm, _ = _capture(monkeypatch, {"instance_name": "R1", "component": comp})
+    r = pm.get_schematic_component_info("C:/x.epp", "R1")
+    assert "details" not in r
+    assert r["component"] == comp
+
+
+def test_list_components_and_total_lifted(monkeypatch):
+    comps = [{"instance_name": "R1"}, {"instance_name": "C1"}]
+    pm, _ = _capture(monkeypatch, {"component_count": 2, "components": comps})
+    r = pm.get_schematic_component_info("C:/x.epp", ["R1", "C1"])
+    assert "details" not in r and "component_count" not in r
+    assert r["components"] == comps and r["total"] == 2
+
+
+def test_failed_call_keeps_details(monkeypatch):
+    """失败响应的 details 是诊断（failures/log_tail），不能被 lift 掉、也不能长出 components/total。"""
+    from servers.eda import project_manage as pm
+    fail = {"success": False, "status": "FAILED", "error_code": "COMPONENT_NOT_FOUND",
+            "message": "component X not found",
+            "details": {"failures": ["X"], "log_tail": "..."}}
+    monkeypatch.setattr(pm, "call_project_grpc", lambda *a, **k: dict(fail))
+    r = pm.get_schematic_component_info("C:/x.epp", "X")
+    assert r["details"] == {"failures": ["X"], "log_tail": "..."}
+    assert "components" not in r and "total" not in r

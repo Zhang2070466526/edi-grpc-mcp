@@ -63,14 +63,14 @@ class TestResourcesDirect:
         )
         monkeypatch.setattr(
             "servers.resources_prompts.resources_service.list_epp_projects",
-            lambda folder: {"success": True, "count": 1, "projects": [
+            lambda folder: {"success": True, "total": 1, "projects": [
                 {"name": "demo", "path": str(ws / "projects" / "demo" / "demo.epp"), "size": 0}
             ]},
         )
         r = resource_projects_directory()
         assert r["workspace"] == str(ws)
         assert r["projects_dir"] == str(ws / "projects")
-        assert r["count"] == 1
+        assert r["total"] == 1 and "count" not in r
         assert r["projects"][0]["name"] == "demo"
 
     def test_projects_resource_no_workspace(self, monkeypatch):
@@ -82,7 +82,7 @@ class TestResourcesDirect:
         )
         r = resource_projects_directory()
         assert r["workspace"] == ""
-        assert r["count"] == 0
+        assert r["total"] == 0
         assert "warning" in r
 
 

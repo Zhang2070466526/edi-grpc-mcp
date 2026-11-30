@@ -113,7 +113,7 @@ def resource_projects_directory() -> dict[str, Any]:
         return {
             "workspace": "",
             "projects_dir": "",
-            "count": 0,
+            "total": 0,
             "projects": [],
             "warning": "未获取到当前工作区（EDI 未运行或 GET_CURRENT_WORKSPACE 失败）",
         }
@@ -125,8 +125,8 @@ def resource_projects_directory() -> dict[str, Any]:
     return {
         "workspace": workspace,
         "projects_dir": str(projects_dir),
-        # 工具侧 2026-11-30 起只有 total（count 已删）；本 Resource 的字段名保持 count 不变
-        "count": result.get("total", len(result.get("projects") or [])),
+        # 与列表类工具同一口径：顶层复数 + total
+        "total": result.get("total", len(result.get("projects") or [])),
         "projects": [
             {"name": p["name"], "path": p["path"], "size": p.get("size", 0)}
             for p in result.get("projects", [])

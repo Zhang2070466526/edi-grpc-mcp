@@ -247,3 +247,41 @@ def test_update_transform_null_identifier_falls_back(monkeypatch, fake_caller):
     comps = calls[-1][1]["components"]
     assert comps[0] == {"instance_name": "R1", "position": {"x": 100, "y": 200}}
     assert comps[1] == {"uuid": "11111111-1111-4111-8111-111111111111", "rotation_deg": 90}
+
+
+# ── ENV-1（2026-11-30）：业务数据搬到顶层，details 丢弃 ──────
+
+def test_update_transform_lifts_components_to_top(monkeypatch):
+    """gRPC 信封 details{project_path, component_count, components} → 顶层 + total。"""
+    from servers.eda import schematic_ops as so
+
+    def _fake(task_type, payload, timeout, max_timeout_seconds=300):
+        return {"success": True, "status": "SUCCEEDED",
+                "details": {"project_path": payload["project_path"], "component_count": 1,
+                            "components": [{"instance_name": "R1"}]}}
+
+    monkeypatch.setattr(so, "require_project_path", lambda p: (p, None))
+    monkeypatch.setattr(so, "call_grpc", _fake)
+    r = so.update_schematic_components_transform(
+        "C:/test.epp", [{"instance_name": "R1", "position": {"x": 1, "y": 2}}])
+    assert "details" not in r and "component_count" not in r
+    assert r["components"] == [{"instance_name": "R1"}] and r["total"] == 1
+    assert r["project_path"] == "C:/test.epp"
+
+
+def test_update_transform_failure_keeps_details(monkeypatch):
+    """失败时 details（诊断）必须原样保留，且不得凭空长出 components/total。"""
+    from servers.eda import schematic_ops as so
+
+    def _fake(task_type, payload, timeout, max_timeout_seconds=300):
+        return {"success": False, "status": "FAILED", "message": "components[0]: component not found",
+                "details": {"failures": ["components[0]: component not found"],
+                            "components": [], "component_count": 0}}
+
+    monkeypatch.setattr(so, "require_project_path", lambda p: (p, None))
+    monkeypatch.setattr(so, "call_grpc", _fake)
+    r = so.update_schematic_components_transform(
+        "C:/test.epp", [{"instance_name": "NO_SUCH", "position": {"x": 1, "y": 2}}])
+    assert r["success"] is False
+    assert r["details"]["failures"] == ["components[0]: component not found"]
+    assert "total" not in r and "components" not in r

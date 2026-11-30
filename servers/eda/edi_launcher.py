@@ -142,7 +142,7 @@ def get_service_logs(
 
     log_dir = Path(get_settings().edi_log_dir or f"{EDI_INSTALL_DIR}/logs").expanduser()
 
-    # EDI 的日志文件名有**两种**前缀，都要认（2026-11-16 实测）：
+    # EDI 的日志文件名有**两种**前缀，都要认：
     #   老版本写 eda_YYYY-MM-DD.log；新版本 / 现场机（star）写 edi_YYYY-MM-DD.log。
     # 本机目录里两种并存（12 个 eda_ + 1 个 edi_）；现场机只有 edi_ ⇒ 只 glob eda_*
     # 会误报 LOG_NOT_FOUND，而文件明明存在（截图故障）。
@@ -233,8 +233,12 @@ def get_service_status() -> dict[str, Any]:
     用法："EDI 服务正常吗"、"检查 gRPC 连接状态"、"有没有任务在排队"
 
     Returns:
-        {"grpc_target": "127.0.0.1:50055", "channel_state": "ready/unhealthy/unknown",
+        {"success": True, "grpc_target": "127.0.0.1:50055",
+         "channel_state": "ready/unhealthy/unknown",
          "channel_cached": True, "queue_locked": False, "max_receive_mb": 256}
+
+        `success` 只表示"查询本身成功"，不代表 EDI 健康 —— 通道断了也是 success=True +
+        channel_state="unhealthy"，判健康请看 channel_state。
     """
     target = EDA_GRPC_SERVER
     ch = get_cached_channel(target)
@@ -243,7 +247,7 @@ def get_service_status() -> dict[str, Any]:
 
 
     # 懒连接：进程内还没建过通道时（首次调用前）也主动探一次，否则这里恒返回 unknown，
-    # 与 /ready 的 grpc=online 自相矛盾（2026-10-21 实测：服务健康 + EDI 在跑，本工具报 unknown）。
+    # 与 /ready 的 grpc=online 自相矛盾（服务健康 + EDI 在跑，本工具报 unknown）。
     probe = ch
     if probe is None:
         try:
@@ -264,6 +268,7 @@ def get_service_status() -> dict[str, Any]:
                 except Exception:
                     pass
     return {
+        "success": True,
         "grpc_target": target,
         "channel_state": state,
         "channel_cached": cached,

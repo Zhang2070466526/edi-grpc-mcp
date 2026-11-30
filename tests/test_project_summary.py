@@ -59,6 +59,8 @@ def test_summary_reports_dir_name_and_posix_paths(tmp_path: Path) -> None:
 
     assert r["project"]["name"] == "demo_meta"
     assert r["project"]["project_dir_name"] == "demo_dir"
+    assert r["schematics"]["total"] == 1          # 2026-11-30 ENV-1：count → total
+    assert "count" not in r["schematics"]
     assert "\\" not in r["schematics"]["paths"][0]
     assert Path(r["schematics"]["paths"][0]).is_file()
 
