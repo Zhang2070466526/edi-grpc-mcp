@@ -16,12 +16,11 @@ from servers.utils import get_server_base_url
 class TokenStore:
     """路径 → 永久访问 token 的确定性映射。"""
 
-    def __init__(self, ttl: int = 600, route: str = "/files") -> None:
-        """ttl 参数保留仅为兼容旧调用方，实际不参与（永久有效）。"""
+    def __init__(self, route: str = "/files") -> None:
         self._route = route
 
-    def register(self, path: str, ttl: int | None = None, **extra: Any) -> tuple[str, str]:
-        """注册文件，返回 (token, url)。ttl / extra 忽略（永久、无状态）。"""
+    def register(self, path: str, **extra: Any) -> tuple[str, str]:
+        """注册文件，返回 (token, url)。extra 忽略（永久、无状态）。"""
         token = urllib.parse.quote(str(path), safe="")
         return token, f"{get_server_base_url()}{self._route}/{token}"
 

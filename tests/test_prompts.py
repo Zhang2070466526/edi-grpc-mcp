@@ -1,7 +1,7 @@
 """prompt 入参 —— `analyze_log` 为什么只收字符串。
 
 MCP 协议规定 `prompts/get` 的 `arguments` 是 `string -> string`：客户端传 bool / int 会在
-协议层被 `-32602 Invalid request parameters` 拒掉（实测：连 `execution_mode=True` 这种
+协议层被 `-32602 Invalid request parameters` 拒掉（实测：连 `analyze_log=True` 这种
 普通 str 参数也一样被拒），函数体根本进不去。所以这里只验「字符串真值/假值都解析对」，
 以及注解保持 `str`（窄成 str 或 `str | bool` 都不影响协议层行为，别再当成可修的 bug）。
 """
@@ -22,7 +22,7 @@ def _text(msgs) -> str:
 
 
 def _flag(v) -> str:
-    return [ln for ln in _text(fn("C:/x.epp", "async", v)).splitlines() if "分析日志" in ln][0]
+    return [ln for ln in _text(fn("C:/x.epp", v)).splitlines() if "分析日志" in ln][0]
 
 
 def test_truthy_strings():

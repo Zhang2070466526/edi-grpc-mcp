@@ -17,14 +17,12 @@ from servers import mcp
 )
 def prompt_run_and_review_simulation(
         project_path: str,
-        execution_mode: str = "async",
         analyze_log: str = "true",
 ) -> list[dict[str, Any]]:
     """仿真执行与分析工作流模板。
 
     Args:
         project_path: .epp 工程文件绝对路径。
-        execution_mode: 已废弃（仿真仅支持异步），保留参数兼容旧调用。
         analyze_log: 是否分析 ads_output 日志，**必须传字符串**（MCP 协议规定 prompts/get 的
             arguments 是 string→string，传 bool 会在协议层被 -32602 拒掉，进不到本函数）。
             真值写 "true"/"yes"/"1"/"on"，假值写 "false"/"no"/"0"/"off"，大小写不敏感。

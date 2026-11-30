@@ -88,10 +88,6 @@ def _related_pids(script_path: str, sem_path: str) -> list[int]:
     return out
 
 
-def _kill_orphan_mpi(since: float) -> None:
-    """兼容旧调用名：实现已搬到 launcher（超时路径也要用），这里只转调。"""
-    _kill_orphan_mpi_since(since)
-
 
 def _kill_task(handle: dict[str, Any], sem_path: str) -> None:
     """取消时彻底停掉一次作业：GUI 进程树 + mpiexec/phofem + MPI 代理，15 s 内反复补杀。
@@ -119,7 +115,7 @@ def _kill_task(handle: dict[str, Any], sem_path: str) -> None:
                     _terminate_pid(child.pid)
             _terminate_pid(pid)
         time.sleep(0.5)
-    _kill_orphan_mpi(started)
+    _kill_orphan_mpi_since(started)
 
 
 def _entry_with_context(func, event: threading.Event, handle: dict,
@@ -431,7 +427,6 @@ def run_laspcem_solve_async(
     return resp
 
 
-_MAX_WAIT_SECONDS = MAX_QUERY_WAIT_SECONDS   # 兼容旧引用
 # 具体实现已提到公共层（CST / EDI 的 query 复用同一套），旧名保留给既有测试与调用方
 _bounded_wait = bounded_wait
 

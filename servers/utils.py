@@ -746,15 +746,14 @@ def bounded_wait(task_id: str, wait_seconds: int, snapshot, is_done=None,
 
 
 def build_file_link(path: str, label: str = "打开文件", *,
-                    ttl: int = 3600, disposition: str = "inline") -> dict:
+                    disposition: str = "inline") -> dict:
     """为本地文件生成 file:// URI、可下载 token 链接和 Markdown 链接。
 
     file_uri 是服务端本机路径（仅同机可靠）；download_url / markdown_link 指向
     token 链接（远程也能下载）。注册失败时 markdown_link 回退到 file:// 并标注
     「仅引擎机有效」。
 
-    ttl / disposition 透传给 token 注册（默认 3600 秒、inline）；需要按格式区分
-    预览/下载时由调用方显式传，例如报告：PDF→inline、DOCX→attachment。
+    download_url / markdown_link 指向的 token 链接永久有效（不过期）。
 
     media_tag 是可直接粘进聊天正文内联显示的 ``MEDIA:"<路径>"`` 串。路径一律加
     双引号：客户端按 ``\\S+`` 解析裸路径，含空格会被空格截断（
@@ -767,7 +766,7 @@ def build_file_link(path: str, label: str = "打开文件", *,
         try:
             # 延迟 import 避免循环依赖（document.py 模块级 import 本模块）
             from servers.multimodal_vision.document import _register_any_file_url
-            download_url = _register_any_file_url(str(p), ttl=ttl, disposition=disposition)
+            download_url = _register_any_file_url(str(p), disposition=disposition)
         except Exception:
             download_url = ""
     markdown_link = (

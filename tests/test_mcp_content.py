@@ -102,11 +102,9 @@ class TestPromptsDirect:
         assert "禁止自动重试" in msgs[0]["content"]
         assert "ads_output" in msgs[0]["content"]
 
-    def test_run_and_review_mode_deprecated(self):
+    def test_run_and_review_always_async(self):
         from servers.resources_prompts.prompts_simulation import prompt_run_and_review_simulation
-        msgs = prompt_run_and_review_simulation(
-            "C:/test.epp", execution_mode="sync", analyze_log=False)
-        # execution_mode 已废弃，始终走异步
+        msgs = prompt_run_and_review_simulation("C:/test.epp", analyze_log=False)
         assert "start_simulation_async" in msgs[0]["content"]
 
     def test_configure_update(self):

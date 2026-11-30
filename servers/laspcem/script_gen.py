@@ -110,7 +110,7 @@ def _solution_name(solution_name: str, setup_name: str) -> str:
     return f"{algo}_{base}"
 
 
-def build_solve_script(sem_path: str, setup_name: str = "Setup1", log_path: str = "") -> str:
+def build_solve_script(sem_path: str, setup_name: str = "Setup1") -> str:
     """生成求解脚本 —— **逐字照抄 GUI 录制**，不做任何包装。
 
     实测：给这份脚本套日志包装（import traceback + def _w + try/except）后，
@@ -126,7 +126,6 @@ def build_solve_script(sem_path: str, setup_name: str = "Setup1", log_path: str 
         viewer.SetSelectionMode(3)
         cem.FEMAnalyze("Setup1",{'Redo Mesh':True})
 
-    注：`log_path` 参数保留仅为兼容旧调用，本函数**不写**任何日志。
 
     ⚠️ 不提供「强制重解」选项：GUI 录制里的 `cem.CleanUpFEMSolution(...)` 实测不可靠
     （三次只有一次真的删掉结果，其余两次 `.sem` 里 FEM_n 仍在、Analyze 随即被跳过），

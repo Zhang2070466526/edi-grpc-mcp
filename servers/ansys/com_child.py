@@ -61,9 +61,6 @@ def _infos() -> dict[int, dict]:
     return aedt_procs.instances()
 
 
-def _ansysedt_instances() -> dict[int, str]:
-    """PID -> 命令行（兼容旧调用点）。"""
-    return {pid: info["cmdline"] for pid, info in _infos().items()}
 
 
 def _kill_embedding_shell(pid: int) -> bool:

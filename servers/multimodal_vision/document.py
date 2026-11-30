@@ -1,7 +1,6 @@
 """文档与产物访问工具 — HTTP 临时链接 + 系统默认程序打开。
 
 open_document         — 打开本地文档：link 模式生成 HTTP 链接（无状态、不过期），local 模式系统默认程序打开
-register_document_url — 注册办公文档 Token（仅 10 种格式；报告已改用 build_file_link，此函数暂无生产调用点，保留作公共 API）
 fetch_artifact        — 把任意产物文件（.snp/.raw/图/报告）注册成可下载 URL（远程取产物）
 """
 
@@ -65,22 +64,11 @@ def _validate_path(file_path: str, allowed: set[str]) -> Path:
 # Token 管理
 # ═══════════════════════════════════════════════════════════
 
-def register_document_url(file_path: str, disposition: str = "inline") -> str:
-    """为本地文档注册临时 HTTP 访问 Token，返回可访问的 URL。
-
-    仅供限定的 10 种办公格式（_ALLOWED_EXTENSIONS），与 _register_any_file_url
-    （不校验扩展名）语义不同。报告已改用 build_file_link，此函数暂无生产调用点。
-    Token 由路径 urlencode 生成，无状态、不过期，仅本机 127.0.0.1 可访问。
-    """
-    # 复用 open_document 的路径校验，防止未来调用方传入任意本地路径被注册为可访问 token
-    path = _validate_path(file_path, _ALLOWED_EXTENSIONS)
-    _, url = _doc_store.register(str(path), disposition=disposition)
-    return url
 
 
-def _register_any_file_url(file_path: str, ttl: int = 3600, disposition: str = "inline") -> str:
-    """不校验扩展名地把本地文件注册成 token 链接，返回 URL。调用方负责确认文件存在。"""
-    _, url = _doc_store.register(file_path, disposition=disposition, ttl=ttl)
+def _register_any_file_url(file_path: str, disposition: str = "inline") -> str:
+    """不校验扩展名地把本地文件注册成 token 链接，返回 URL（永久有效）。调用方负责确认文件存在。"""
+    _, url = _doc_store.register(file_path, disposition=disposition)
     return url
 
 
@@ -108,7 +96,7 @@ def open_document(
 
     Returns:
         link 模式：{"success": True, "file_name": "报告.docx", "mime_type": "...",
-                    "url": "http://...", "expires_in": 600, "display_mode": "inline/attachment",
+                    "url": "http://...", "display_mode": "inline/attachment",
                     "markdown_link": "[报告.docx](http://...)"}
         local 模式：{"success": True, "status": "OPEN_REQUESTED", "file_path": "C:/...",
                      "file_type": ".docx", "message": "..."}
@@ -140,7 +128,7 @@ def open_document(
             "message": "已请求使用系统默认程序打开文件",
         }
 
-    # link 模式：生成临时 HTTP 链接
+    # link 模式：生成永久 HTTP 链接（token 不过期）
     if disposition not in ("inline", "attachment"):
         disposition = "inline"
 
@@ -153,7 +141,6 @@ def open_document(
         "file_name": path.name,
         "mime_type": mime,
         "url": url,
-        "expires_in": 600,
         "display_mode": disposition,
         "markdown_link": f"[{path.name}]({url})",
     }
@@ -170,36 +157,33 @@ def _sha256_file(path: Path) -> str:
 
 
 @mcp.tool()
-def fetch_artifact(file_path: str, ttl_seconds: int = 600) -> dict[str, Any]:
+def fetch_artifact(file_path: str) -> dict[str, Any]:
     """把本机产物文件注册成可下载 URL（仿真结果 / SNP / RAW / 图 / 报告 / 任意文件）。
 
     用法："把仿真结果 xxx.snp 下载给我"
 
     与 open_document 不同：不校验扩展名，只要文件存在就能取。远程场景下主机用
-    返回的 url 直接下载；sha256 供下载后校验字节一致。
+    返回的 url 直接下载；sha256 供下载后校验字节一致。链接永久有效（不过期）。
 
     Args:
         file_path: 产物文件绝对路径（任意扩展名）。
-        ttl_seconds: 链接有效秒数，默认 600（钳制到 30-3600）。
 
     Returns:
         {"success": True, "url": "...", "file_name": "...",
-         "size_bytes": N, "sha256": "...", "expires_in": N}
+         "size_bytes": N, "sha256": "..."}
     """
     if is_network_path(file_path):
         return error_response("INVALID_PATH", "不支持网络路径（UNC/URL），请用本机文件")
     p = Path(file_path).expanduser().resolve()
     if not p.is_file():
         return error_response("FILE_NOT_FOUND", f"文件不存在: {p}")
-    ttl = max(30, min(ttl_seconds, 3600))
-    _, url = _doc_store.register(str(p), disposition="attachment", ttl=ttl)
+    _, url = _doc_store.register(str(p), disposition="attachment")
     return {
         "success": True,
         "url": url,
         "file_name": p.name,
         "size_bytes": p.stat().st_size,
         "sha256": _sha256_file(p),
-        "expires_in": ttl,
     }
 
 
