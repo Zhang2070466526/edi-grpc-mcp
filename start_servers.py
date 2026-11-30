@@ -265,6 +265,10 @@ def _find_port_pid(port: int) -> int | None:
             out = subprocess.run(
                 ["netstat", "-ano", "-p", "TCP"],
                 capture_output=True, text=True, timeout=10, check=False, errors="replace",
+                # 打包成 GUI 子系统（console=False）后没有控制台：控制台子进程（netstat）
+                # 会由 Windows 新建一个控制台窗口 ⇒ 启动时闪一下黑窗。
+                # CREATE_NO_WINDOW 让它无窗口执行（输出仍走管道）。
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0,
             ).stdout
             for line in out.splitlines():
                 parts = line.split()

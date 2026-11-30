@@ -803,7 +803,7 @@ def _taskkill(pid: int) -> tuple[bool, str]:
     args = ["taskkill", "/F", "/PID", str(pid)]
     try:
         completed = subprocess.run(args, capture_output=True, text=True, timeout=10,
-                                   check=False, errors="replace")
+                                   check=False, errors="replace", creationflags=_NO_WINDOW)
     except subprocess.TimeoutExpired:
         return False, "taskkill 超时"
     if completed.returncode != 0:

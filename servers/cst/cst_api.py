@@ -75,6 +75,8 @@ JOB_TIMEOUT_SECONDS = 7200
 
 # Windows 进程创建标志：给 worker 单独一个进程组，便于取消时按进程树收拾
 _CREATE_NEW_PROCESS_GROUP = 0x00000200
+# GUI 子系统（console=False）的 exe 里启动控制台子进程会弹新窗口 ⇒ 统一带 NO_WINDOW
+_CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW
 
 # 当前正在运行的 CST 子进程（Popen）。CST 串行，同一时刻至多一个；供取消工具 kill 用。
 _active_proc = None
@@ -216,6 +218,7 @@ def kill_process_tree(proc) -> None:
         subprocess.run(
             ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30, check=False,
+            creationflags=_CREATE_NO_WINDOW,   # 冻结态无控制台，避免弹黑窗
         )
     except Exception:  # noqa: BLE001 — 收拾进程失败不能反过来打断调用方
         _log.warning("taskkill /T failed for pid=%s", getattr(proc, "pid", "?"))

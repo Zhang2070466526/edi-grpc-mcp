@@ -431,6 +431,27 @@ def test_find_port_pid_netstat_fallback(monkeypatch):
     assert ss._find_port_pid(50026) == 36432
 
 
+def test_netstat_fallback_runs_without_console_window(monkeypatch):
+    """冻结成 GUI 子系统（console=False）后跑 netstat 不能弹控制台窗口。
+
+    启动瞬间闪一下的黑窗就是这个：父进程没有控制台时，Windows 会给控制台子进程
+    新建一个控制台窗口（stdout 重定向到管道也挡不住）。
+    """
+    import psutil
+    import start_servers as ss
+    monkeypatch.setattr(psutil, "net_connections", lambda kind: [])
+    seen: dict = {}
+
+    def fake_run(*a, **k):
+        seen.update(k)
+        return SimpleNamespace(stdout="")
+
+    monkeypatch.setattr(ss.subprocess, "run", fake_run)
+    ss._find_port_pid(50026)
+    flags = int(seen.get("creationflags") or 0)
+    assert flags & 0x08000000, f"缺 CREATE_NO_WINDOW，实际 creationflags={flags}"
+
+
 def test_kill_port_process(monkeypatch):
     import psutil
     import start_servers as ss
