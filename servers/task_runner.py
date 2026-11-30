@@ -167,6 +167,22 @@ class TaskRunner:
         return sum(1 for t in self._tasks.values()
                    if t["status"] in ("QUEUED", "RUNNING"))
 
+    @property
+    def max_tasks(self) -> int:
+        """队列同时容纳的「未完成任务」上限（submit 判上限用的就是这个值）。"""
+        return self._max_tasks
+
+    def active_count(self) -> int:
+        """未完成任务数（排队 + 运行中 + 已取消未收尾），与 submit 里判上限的 active 同口径。
+
+        与 `pending_count()` 的区别：已完成但还没被 prune 的任务不计入这里，
+        而 `pending_count()` 只看 QUEUED/RUNNING。判「是否到上限」必须用本方法，
+        否则到上限时 pending 也 >0，会把 TASK_LIMIT_REACHED 误报成 ANALYSIS_BUSY
+        （2026-11-30 实测：该错误码此前不可达）。
+        """
+        with self._lock:
+            return sum(1 for t in self._tasks.values() if t.get("finished_at") is None)
+
     # ── 清理 ──
 
     def prune(self) -> None:

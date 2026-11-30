@@ -236,10 +236,15 @@ def start_hfss_analysis_async(
         require_idle=True,
     )
     if task_id is None:
-        # 原子提交失败：非空闲（analysis_busy）或任务数达上限（task_limit_reached）
-        if hfss_runner.pending_count() > 0:
-            return error_response("ANALYSIS_BUSY", "当前已有 HFSS 仿真正在运行")
-        return error_response("TASK_LIMIT_REACHED", "HFSS 任务数已达上限，请稍后重试")
+        # 原子提交失败的两种原因必须分开报。判序有讲究：到上限时 pending 也必然 >0，
+        # 若先判 pending 再判上限，TASK_LIMIT_REACHED 永远不可达（2026-11-30 实测确认）。
+        if hfss_runner.active_count() >= hfss_runner.max_tasks:
+            return error_response(
+                "TASK_LIMIT_REACHED",
+                f"HFSS 任务数已达上限（{hfss_runner.max_tasks} 个未完成）",
+                hint="等旧任务结束，或用 hfss_task_cancel 取消不需要的任务后再提交",
+            )
+        return error_response("ANALYSIS_BUSY", "当前已有 HFSS 仿真正在运行")
 
     return submitted_response(task_id, project_name=project_name, design_name=design_name,
                               setup_name=setup_name, message="HFSS 仿真任务已提交")

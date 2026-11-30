@@ -162,10 +162,30 @@ class TestStartAsync:
              patch("servers.ansys.run_analysis.aedt_is_running", return_value=True), \
              patch("servers.ansys.run_analysis._validate_setups", return_value=validation), \
              patch.object(run_analysis.hfss_runner, "submit", return_value=None), \
-             patch.object(run_analysis.hfss_runner, "pending_count", return_value=1):
+             patch.object(run_analysis.hfss_runner, "active_count", return_value=1):
             r = run_analysis.start_hfss_analysis_async("C:/demo.aedt", "D1", "Setup1")
         assert r["success"] is False
         assert r["error_code"] == "ANALYSIS_BUSY"
+
+    def test_task_limit_reached_is_reachable(self):
+        """到上限时必须报 TASK_LIMIT_REACHED（含取消指引），不是 ANALYSIS_BUSY。
+
+        2026-11-30 实测：旧判据 `pending_count() > 0` 在到上限时同样为真，导致
+        TASK_LIMIT_REACHED 永远不可达；改用 active_count() >= max_tasks 才分得开。
+        """
+        from servers.ansys import run_analysis
+        validation = {"success": True, "setups": ["Setup1"]}
+        limit = run_analysis.hfss_runner.max_tasks
+        with patch("servers.ansys.run_analysis.validate_file", return_value="C:/demo.aedt"), \
+             patch("servers.ansys.run_analysis.aedt_is_running", return_value=True), \
+             patch("servers.ansys.run_analysis._validate_setups", return_value=validation), \
+             patch.object(run_analysis.hfss_runner, "submit", return_value=None), \
+             patch.object(run_analysis.hfss_runner, "active_count", return_value=limit):
+            r = run_analysis.start_hfss_analysis_async("C:/demo.aedt", "D1", "Setup1")
+        assert r["success"] is False
+        assert r["error_code"] == "TASK_LIMIT_REACHED"
+        assert "hfss_task_cancel" in r["hint"]
+        assert str(limit) in r["message"]
 
 
 def _mk_infos(*pairs: tuple[int, bool]):

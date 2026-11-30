@@ -127,6 +127,31 @@ class TestPrune:
             release.set()
             _wait_until_finished(runner, task_id)
 
+    def test_active_count_and_max_tasks(self):
+        """active_count 与 submit 判上限同口径；max_tasks 暴露真实上限（2026-11-30，R14）。
+
+        用 active_count 而不是 pending_count 判「是否到上限」：finished 但未 prune 的任务
+        也占名额，而 pending_count 只看 QUEUED/RUNNING。
+        """
+        runner = TaskRunner(name_prefix="test", max_tasks=2)
+        release = threading.Event()
+
+        def slow():
+            release.wait(timeout=5)
+            return "done"
+
+        ids = [runner.submit(slow) for _ in range(2)]
+        try:
+            assert runner.max_tasks == 2
+            assert runner.active_count() == 2
+            assert runner.submit(slow) is None          # 到上限
+        finally:
+            release.set()
+            for tid in ids:
+                _wait_until_finished(runner, tid)
+        assert runner.active_count() == 0                # 全部结束（未 prune 也不算 active）
+        assert runner.count() == 2                       # 但仍留在表里
+
 
 def test_cancelled_queued_task_is_not_executed():
     """回归 F4：取消的**排队**任务排到队后也不得执行。
