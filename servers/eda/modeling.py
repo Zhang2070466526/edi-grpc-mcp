@@ -217,6 +217,7 @@ def _run_fingerprint(payload: dict[str, Any]) -> str:
     都算同一个请求，这样客户端超时重发不会白跑一次拟合。
     """
     canon = {k: payload.get(k) for k in _FINGERPRINT_FIELDS}
+    # default=str 兜底非 JSON 原生类型（万一 modeling_config 里混进别的类型），保证能序列化
     blob = json.dumps(canon, sort_keys=True, ensure_ascii=False, default=str)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
@@ -313,22 +314,24 @@ def _handle_modeling_event(task_id: str, update: dict[str, Any]) -> None:
     """gRPC 事件回调：把状态 / 进度 / 日志写入任务注册表。"""
     with _modeling_lock:
         task = _modeling_tasks.get(task_id)
-        if task is None:
+        if task is None:          # 任务已被清理/过期，事件作废
             return
-        status = update.get("status") or ""
+        status = update.get("status") or ""   # 全名，如 RESULT_STATUS_RUNNING（别用裸 RUNNING）
         if update.get("message"):
             task["message"] = update["message"]
+        # 状态机：只允许 QUEUED→ACCEPTED→RUNNING 单向推进；ACCEPTED 仅在仍处 QUEUED 时生效
         if status == _STATUS_ACCEPTED and task["status"] == "QUEUED":
             task["status"] = "ACCEPTED"
         elif status == _STATUS_RUNNING:
             task["status"] = "RUNNING"
-            if task["started_at"] is None:
+            if task["started_at"] is None:   # started_at 只记第一次，后续 RUNNING 不覆盖
                 task["started_at"] = time.time()
 
+        # 中间事件带 progress 百分比 / log 增量 / state，逐项回填任务表
         details = update.get("details")
         if isinstance(details, dict):
             progress = details.get("progress")
-            if isinstance(progress, (int, float)) and not isinstance(progress, bool):
+            if isinstance(progress, (int, float)) and not isinstance(progress, bool):  # bool 是 int 子类，单独排除
                 task["progress"] = int(progress)
             _append_log_locked(task, details.get("log"))
             if details.get("state"):
@@ -339,6 +342,7 @@ def _run_modeling_task(task_id: str, client_uuid: str, payload: dict[str, Any],
                        timeout_seconds: int) -> None:
     """后台线程执行体：调用 call_grpc 跑建模，把最终结果写回任务注册表。"""
     try:
+        # 阻塞等终态：run 的 FetchEvent 流一直开着直到 SUCCESS/FAILED（最长 timeout_seconds）
         result = call_grpc(
             ecserver_pb2.MODELING,
             payload,
@@ -348,6 +352,7 @@ def _run_modeling_task(task_id: str, client_uuid: str, payload: dict[str, Any],
             client_uuid=client_uuid,
             on_event=lambda update: _handle_modeling_event(task_id, update),
         )
+        # 解包终态：details 是 EDI 终态 payload（state/progress/log/error/component_*）
         details = result.get("details")
         details = details if isinstance(details, dict) else {}
         status = result.get("status") or "FAILED"
@@ -363,10 +368,11 @@ def _run_modeling_task(task_id: str, client_uuid: str, payload: dict[str, Any],
         # 取消：run 侧会收到 FAILED + "modeling cancelled"（以 state 为主信号，
         # message 只在完全匹配时兜底，避免把 "fitting cancelled by user" 之外的说法误判）
         cancelled = state in ("cancelled", "canceled") or \
-            message.strip().lower().startswith("modeling cancelled")
+                    message.strip().lower().startswith("modeling cancelled")
         if not success and cancelled:
             status = "CANCELLED"
 
+        # 终态写回注册表（锁内一次性落齐 status/result/finished_at，避免被读到中间态）
         with _modeling_lock:
             task = _modeling_tasks.get(task_id)
             if task is None:
@@ -451,7 +457,7 @@ def _cancel_via_grpc(client_uuid: str, job_id: str, timeout: float = 15.0) -> di
 @mcp.tool()
 def modeling_capabilities(include_parameter_schema: bool = False,
                           general_type: int | None = None) -> dict[str, Any]:
-    """发现建模能建什么：器件总类/子类、模型类型（fitting/parametric）、各器件参数 schema。
+    """查询建模能力范围。返回：器件总类与子类、支持的模型类型（fitting / parametric）、各器件类型的参数 schema。
 
     用法："建模支持哪些器件类型"、"LNA 这类器件有哪些子类"
 
@@ -487,6 +493,7 @@ def modeling_capabilities(include_parameter_schema: bool = False,
         sub_map = {k: v for k, v in sub_map.items() if v.get("general_type") == wanted}
         details["sub_type_map"] = sub_map
         details["general_type_map"] = {str(wanted): general_map.get(str(wanted), "")}
+    # 反向索引 {总类 ID: [子类 ID...]}：agent 按总类挑子类时不用扫全表
     details["sub_types_by_general"] = {}
     for sid, info in sub_map.items():
         gt = info.get("general_type")
@@ -494,6 +501,7 @@ def modeling_capabilities(include_parameter_schema: bool = False,
             continue
         details["sub_types_by_general"].setdefault(str(gt), []).append(sid)
 
+    # category_count 必须在裁掉 schema 之前算：用的是全量 schema 的键数
     schema = details.get("parameter_schema")
     details["category_count"] = len(schema) if isinstance(schema, dict) else 0
     if not include_parameter_schema:
@@ -628,6 +636,7 @@ def modeling_run(
                            "NF": ["D:/.../ID01_Temp25_NF.csv"],
                            "Temp": [25], "Bits": [], "Power": []}]})
     """
+    # ── 入参校验：全部在提交前拦截，避免把非法请求丢进后台线程后才失败 ──
     if model_type not in ("fitting", "parametric"):
         return error_response("INVALID_PARAMETERS", "model_type 必须是 fitting 或 parametric")
     if timeout_seconds < 1 or timeout_seconds > 86400:
@@ -645,10 +654,12 @@ def modeling_run(
     library_path, err = require_nonempty(library_path, label="library_path")
     if err:
         return err
+    # isinstance(value, bool) 单独排除：Python 里 bool 是 int 子类，True 会通过 isinstance(int)
     for label, value in (("general_type", general_type), ("sub_type", sub_type)):
         if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
             return error_response("INVALID_PARAMETERS", f"{label} 必须是正整数 ID")
 
+    # task_id 是 EDI 侧 job_id，client_uuid 是 job 登记隔离键；都是随机 UUID
     task_id = str(uuid.uuid4())
     client_uuid = str(uuid.uuid4())
 
@@ -662,6 +673,7 @@ def modeling_run(
         "sub_type": sub_type,
         "timeout_seconds": timeout_seconds,
     }
+    # 可选字段只有非空才进 payload：不把显式空值/空对象传给 EDI（服务端按缺省处理，传空可能被拒）
     if modeling_config:
         payload["modeling_config"] = modeling_config
     if symbol_uuid:
@@ -751,6 +763,7 @@ def _status_body(task: dict[str, Any]) -> dict[str, Any]:
     result = task.get("result") if isinstance(task.get("result"), dict) else {}
     details = result.get("details") if isinstance(result.get("details"), dict) else {}
 
+    # success 语义：运行中恒 True（乐观，与 simulation 的异步查询一致）；终态取 task.success
     resp: dict[str, Any] = {
         "success": bool(task.get("success")) if completed else True,
         "completed": completed,
@@ -765,11 +778,13 @@ def _status_body(task: dict[str, Any]) -> dict[str, Any]:
         "finished_at": task.get("finished_at"),
         "source": "local",
     }
+    # 日志：终态用 details 里的完整版（run 侧已替换累积块），运行中用累积块的拼接
     log_text = details.get("log") if isinstance(details.get("log"), str) else _task_log(task)
     resp["log_tail"] = _log_tail(log_text)
     if task.get("state"):
         resp["state"] = task["state"]
 
+    # 终态才带产物（component_*/model_json）与拟合误差、文件链接；运行中这些字段不存在
     if completed and details:
         for key in ("component_path", "component_uuid", "model_json"):
             if details.get(key):
@@ -800,6 +815,7 @@ def _remote_status(task_id: str, client_uuid: str, wait_seconds: int) -> dict[st
     必须带原 uuid：实测换新 uuid 查同一个 job，无论它还在跑还是已完成，EDI 一律回
     ``modeling job not found``。
     """
+    # status 是短查询：至少给 5s（避免太激进），最多 15s（再久就该回 MODELING_BUSY）
     timeout = int(min(max(5, wait_seconds or 0), 15))
     result = call_grpc(
         ecserver_pb2.MODELING, {"action": "status", "job_id": task_id},
@@ -877,10 +893,11 @@ def modeling_status(task_id: str, wait_seconds: int = 0) -> dict[str, Any]:
     task_id, err = require_nonempty(task_id, label="task_id")
     if err:
         return err
+    # 可选阻塞等待：wait_seconds>0 时短轮询本地任务表直到终态/超时（内部 clamp 到 [0,120]）
     bounded_wait(task_id, wait_seconds, _get_snapshot,
                  is_done=lambda s: s is None or _task_completed(s))
     task = _get_snapshot(task_id)
-    if task is None:
+    if task is None:   # 本地内存没有 → 可能服务重启过，落盘索引里找 client_uuid 去 EDI 接回
         entry = _load_job_index().get(task_id)
         client_uuid = (entry or {}).get("client_uuid")
         if not client_uuid:
@@ -898,7 +915,7 @@ def modeling_status(task_id: str, wait_seconds: int = 0) -> dict[str, Any]:
 
 @mcp.tool()
 def modeling_list_tasks(status: str = "") -> dict[str, Any]:
-    """列出本进程的建模任务（状态/进度/模型名），可选按状态过滤；列表在内存里，服务重启即清空。
+    """列出当前进程内的建模任务。可按状态过滤；返回状态、进度、模型名。注意：任务列表仅存于内存，服务重启即清空。
 
     用法："现在有几个建模任务在跑"、"列出失败的建模任务"
 
@@ -941,7 +958,7 @@ def modeling_list_tasks(status: str = "") -> dict[str, Any]:
 
 @mcp.tool()
 def modeling_cancel(task_id: str) -> dict[str, Any]:
-    """取消建模任务，用发起 run 时的 client_uuid 发请求。
+    """取消一个建模任务。需使用发起 modeling_run 时的 client_uuid 发起请求。
 
     用法："把刚才那个建模停掉"
 
@@ -1009,14 +1026,15 @@ def modeling_cancel(task_id: str) -> dict[str, Any]:
                 "dedupe_window_seconds": _DEDUPE_WINDOW_SECONDS,
             }
         previous_requested_at = requested_at
-        task["cancel_requested_at"] = time.time()   # 占位：这次取消由我下发
+        task["cancel_requested_at"] = time.time()  # 占位：这次取消由我下发
 
+    # 真正发取消（独立 channel、绕过 _EDA_LOCK，否则 run 持锁期间 cancel 排不进去）
     outcome = _cancel_via_grpc(client_uuid, task_id)
-    if not outcome.get("ok"):
+    if not outcome.get("ok"):   # EDI 拒绝/不可达：回滚占位，让 30s 窗口内的重试还能再发
         with _modeling_lock:
             current = _modeling_tasks.get(task_id)
             if current is not None:
-                current["cancel_requested_at"] = previous_requested_at   # 回滚占位，允许重试
+                current["cancel_requested_at"] = previous_requested_at  # 回滚占位，允许重试
         return error_response(
             "MODELING_CANCEL_FAILED",
             f"取消失败：{outcome.get('message', '未知原因')}",
@@ -1033,7 +1051,7 @@ def modeling_cancel(task_id: str) -> dict[str, Any]:
             return {
                 "success": True,
                 "completed": True,
-                "deduplicated": False,      # 这次是真下发；统一每个返回路径都带该键
+                "deduplicated": False,  # 这次是真下发；统一每个返回路径都带该键
                 "task_id": task_id,
                 "status": "CANCELLED",
                 "message": "已取消（EDI 侧 modeling cancelled）",
