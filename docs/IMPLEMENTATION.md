@@ -1080,7 +1080,7 @@ Resource 是**只读上下文/参考资料**，客户端通过 `resources/list` 
 ### 3. `edi://projects` — 工作区工程目录
 
 - **用途**：让 LLM 无需翻文件系统就知道「工作区有哪些工程」。
-- **干什么**：返回 `workspace` + `projects_dir` + `count` + 精简 `projects` 列表（每工程只有 name/path/size）。
+- **干什么**：返回 `workspace` + `projects_dir` + `total` + 精简 `projects` 列表（每工程只有 name/path/size）。
 - **怎么实现**：`_current_workspace()` 调 `GET_CURRENT_WORKSPACE` 拿目录，再 `list_epp_projects` 扫描——不本地猜测路径，接口返回什么就用什么。失败时返回空清单 + `warning`。
 
 ### 4. `edi://reference/simulation-components` — 仿真器件参数参考

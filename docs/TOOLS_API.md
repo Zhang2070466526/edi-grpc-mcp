@@ -160,27 +160,24 @@ list_schematic_components(project_path: str, timeout_seconds: int = 60, summary_
 | `limit` | int | 否 | 50 | 每页条数；0 = 全部 |
 | `offset` | int | 否 | 0 | 从第几个器件开始返回，配合 limit 翻页 |
 
-返回（gRPC 统一结构，业务字段在 `details` 中）：
+返回（2026-11-30 起：列表与分页字段都在**顶层**，`details` 不再承担业务数据）：
 ```python
 {
     "success": True,
     "status": "SUCCEEDED",
-    "details": {
-        "component_count": 5, "total": 5, "offset": 0, "limit": 50,
-        "returned": 5, "truncated": False,
-        "components": [
-            {"instance_name": "R1", "component_type": "R",
-             "general_type": "", "sub_type": "",
-             "active_state": 0, "state": "NORMAL",
-             "uuid": "...", "component_uuid": "",
-             "position": {"x": 1125, "y": 412.5},
-             "rotation_deg": 90,
-             "mirrored_horizontal": False, "mirrored_vertical": False,
-             "pins": [{"index": 0, "local_position": {"x": 0, "y": 0},
-                       "position": {"x": 1125, "y": 412.5}, "uuid": "..."}],
-             "parameters": {...}}
-        ]
-    }
+    "total": 5, "offset": 0, "limit": 50, "returned": 5, "truncated": False,
+    "components": [
+        {"instance_name": "R1", "component_type": "R",
+         "general_type": "", "sub_type": "",
+         "active_state": 0, "state": "NORMAL",
+         "uuid": "...", "component_uuid": "",
+         "position": {"x": 1125, "y": 412.5},
+         "rotation_deg": 90,
+         "mirrored_horizontal": False, "mirrored_vertical": False,
+         "pins": [{"index": 0, "local_position": {"x": 0, "y": 0},
+                   "position": {"x": 1125, "y": 412.5}, "uuid": "..."}],
+         "parameters": {...}}
+    ]
 }
 ```
 
@@ -204,25 +201,22 @@ get_schematic_component_info(project_path: str, instance_name: str | list[str], 
 | `instance_name` | str \| list[str] | 是 | — | 器件实例名（如 "R1"）或实例名列表，取自 list_schematic_components 返回 |
 | `timeout_seconds` | int | 否 | 60 | 最长等待秒数 |
 
-返回（gRPC 统一结构，业务字段在 `details` 中）：
+返回（2026-11-30 起业务字段在**顶层**，`details` 不再承载）：
 ```python
 {
     "success": True,
     "status": "SUCCEEDED",
-    "details": {
-        "instance_name": "R1",
-        "component": {
-            "instance_name": "R1", "component_type": "R",
-            "general_type": "", "sub_type": "",
-            "active_state": 0, "state": "NORMAL", "parameters": {...},
-            "position": {"x": 100, "y": 200}, "rotation_deg": 0,
-            "mirrored_horizontal": false, "mirrored_vertical": false, "pins": [...]
-        }
+    "component": {
+        "instance_name": "R1", "component_type": "R",
+        "general_type": "", "sub_type": "",
+        "active_state": 0, "state": "NORMAL", "parameters": {...},
+        "position": {"x": 100, "y": 200}, "rotation_deg": 0,
+        "mirrored_horizontal": false, "mirrored_vertical": false, "pins": [...]
     }
 }
 ```
 
-传 `instance_name` 为列表时，`details` 含 `component_count` + `components`（元素结构与 `component` 一致，结果与请求顺序一致）；**任一实例不存在则整批失败**（`message` 会指出是哪个实例）。批量没有分页，每器件约 1.2 KB，一次建议不超过 10–20 个，全量请用 `list_schematic_components` 分页。
+传 `instance_name` 为列表时返回 `{"components": [...], "total": N}`（元素结构与 `component` 一致，结果与请求顺序一致）；**任一实例不存在则整批失败**（`message` 会指出是哪个实例）。批量没有分页，每器件约 1.2 KB，一次建议不超过 10–20 个，全量请用 `list_schematic_components` 分页。
 
 ---
 
@@ -332,7 +326,7 @@ get_project_summary(
 {
     "success": True,
     "project": {"project_id": "...", "name": "demo", "project_dir_name": "demo", "author": ""},
-    "schematics": {"count": 1, "paths": ["D:/.../schematics/main/schematic.ep"]},
+    "schematics": {"total": 1, "paths": ["D:/.../schematics/main/schematic.ep"]},
     "latest_result": {"path": "D:/.../result.raw", "exists": True, "size": 2048},
     "warnings": []
 }
@@ -1062,7 +1056,7 @@ update_schematic_components_transform(project_path: str, components: list[dict],
 | `components` | list | 是 | — | 非空数组，每项 `{uuid?, instance_name?, position?, rotation_deg?, mirrored_horizontal?, mirrored_vertical?}`；每项至少提供 `uuid` 或 `instance_name`，且至少一个变换字段 |
 | `timeout_seconds` | int | 否 | 120 | 最长等待秒数 |
 
-返回：gRPC 统一返回结构，成功时 `details` 含 `project_path` / `component_count` / `components`（本批器件更新后完整信息，含引脚坐标）。
+返回：`{"success": true, "project_path": "...", "components": [...], "total": N}`（2026-11-30 ENV-1：业务数据在顶层，`details` 不再承载）。
 
 ---
 
@@ -2918,6 +2912,8 @@ response = await svc.chat(session_id="abc123", message="打开第一个工程")
 > | `laspcem_task_list` | `tasks` | `total` |
 >
 > 新工具必须照这个口径走（顶层复数 + `total`），别再新增第二套。
+>
+> **失败响应不动**：`success=false` 时 `details` 原样保留 —— 里面是诊断（`failures` / `log_tail` / 原始事件），不再搬任何字段到顶层（否则会被误读成"0 条成功"）。
 
 所有 gRPC 工具（19 个）的返回结构统一如下（完整字段）：
 
