@@ -15,7 +15,10 @@ def _fmt_task(t: dict[str, Any]) -> dict[str, Any]:
     now = time.time()
     started = t.get("started_at") or t.get("created_at")
     elapsed = round(max(0.0, (t.get("finished_at") or now) - started), 1)
-    return {
+    # 任务体正常 return 了 success=False 的结果时，runner 仍记 SUCCEEDED（只表示「函数没抛异常」），
+    # 这里按 result 的真实结论纠偏，并透出错误码/重试信号（与 laspcem_task_list 口径一致）。
+    result = t.get("result")
+    item = {
         "task_id": t["task_id"],
         "status": t["status"],
         "op": meta.get("operation", ""),
@@ -25,6 +28,12 @@ def _fmt_task(t: dict[str, Any]) -> dict[str, Any]:
         "started_at": t.get("started_at"),
         "elapsed_seconds": elapsed,
     }
+    if isinstance(result, dict) and result.get("success") is False:
+        item["status"] = "FAILED"
+        item["error_code"] = result.get("error_code")
+        item["message"] = result.get("message")
+        item["retryable"] = result.get("retryable")
+    return item
 
 
 @mcp.tool()

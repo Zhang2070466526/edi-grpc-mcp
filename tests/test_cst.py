@@ -778,6 +778,22 @@ class TestCstTaskListAliases:
         assert r["total"] == len(r["tasks"]) == 1
         assert r["tasks"][0]["task_id"] == "a"
 
+    def test_task_list_reports_failed_for_business_failure(self, monkeypatch):
+        """任务体 return 了 success=False 的结果时，runner 仍记 SUCCEEDED，列表要纠偏成 FAILED 并透出错误码。"""
+        from servers.cst import tasks as cst_tasks
+        monkeypatch.setattr(cst_tasks.cst_runner, "list", lambda: [{
+            "task_id": "b", "status": "SUCCEEDED",
+            "created_at": 1.0, "started_at": 1.0, "finished_at": 2.0,
+            "error": None, "metadata": {"op": "solve", "model_path": "C:/m.cst"},
+            "result": {"success": False, "error_code": "CST_SOLVE_FAILED",
+                       "message": "求解失败", "retryable": True}}])
+        r = cst_tasks.cst_task_list()
+        item = r["tasks"][0]
+        assert item["status"] == "FAILED"
+        assert item["error_code"] == "CST_SOLVE_FAILED"
+        assert item["message"] == "求解失败"
+        assert item["retryable"] is True
+
 
 class TestCstExportArtifactLinks:
     """P2-8：CST 导出要回 artifacts + 可点链接（与其余产物类工具同口径，2026-11-30）。"""
