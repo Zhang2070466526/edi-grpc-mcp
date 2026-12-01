@@ -25,3 +25,4 @@ echo   Close this window or press Ctrl+C to stop.
 echo ====================================================
 echo.
 edi_mcp_server.exe --host 0.0.0.0
+if errorlevel 1 pause

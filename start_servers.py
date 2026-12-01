@@ -391,6 +391,8 @@ def _run_http_server(port: int, host: str = "127.0.0.1") -> None:
     print(f"  Ready: http://{_print_host}:{port}/ready")
     print(f"  Tools: {len(tools)} loaded")
     print(f"  gRPC:  {_grpc_cfg_addr} [{'ONLINE' if _grpc_ok else 'OFFLINE'}]")
+    print()
+    print(f"  ★ 找工具 / 查参数：先调 describe_tool（别猜，照它的 example 填）")
     if remote_mode:
         print(f"  Bind:  {host}:{port}  <- 接受局域网/远程访问")
         for _ip in [h for h in local_host_names()
@@ -433,7 +435,18 @@ def _run_http_server(port: int, host: str = "127.0.0.1") -> None:
     _log_cfg["formatters"]["default"]["datefmt"] = "%Y-%m-%d %H:%M:%S"
     _log_cfg["formatters"]["access"]["fmt"] = '[%(asctime)s] %(levelprefix)s %(client_addr)s - "%(request_line)s" %(status_code)s'
     _log_cfg["formatters"]["access"]["datefmt"] = "%Y-%m-%d %H:%M:%S"
-    uvicorn.run(starlette_app, host=host, port=port, log_level="info", log_config=_log_cfg)
+    try:
+        uvicorn.run(starlette_app, host=host, port=port, log_level="info", log_config=_log_cfg)
+    except OSError as exc:
+        # 端口被占用 / 权限不足（WinError 10048/10013）：double-click exe 时窗口一闪就关，
+        # 用户看不到 uvicorn 的原始报错，这里给一句人话，别让「服务已在运行」变成「闪退」。
+        msg = str(exc)
+        if exc.errno in (10048, 10013) or "in use" in msg.lower() or "address" in msg.lower():
+            print(f"\n[启动失败] 端口 {port} 已被占用（可能服务已经在运行）。")
+            print(f"  先关掉占用 {port} 的进程，或用 --port 换一个端口。\n")
+            _lifecycle_log("MCP_BIND_FAILED", port=port, errno=exc.errno)
+            sys.exit(1)
+        raise
 
     # 正常退出
     _lifecycle_log("MCP_STOPPED")
