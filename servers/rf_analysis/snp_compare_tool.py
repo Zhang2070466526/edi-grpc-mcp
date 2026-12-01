@@ -22,6 +22,54 @@ from servers.snp_compare import align_freqs, parse_touchstone, read_laspcem_z0, 
 from servers.utils import build_file_link, error_response, result_dir
 
 
+def _robust_ylim(series: list[np.ndarray], pad_ratio: float = 0.08) -> tuple[float, float] | None:
+    """按分位数裁掉离群点，返回该子图的 (下限, 上限)。
+
+    实测场景：LASPCEM 的 s2p 在 1 MHz 首点 S21 会掉到 −160 dB，自动缩放会把整个 S21 面板
+    拉到 −160…0，五条相距 1 dB 的曲线全挤成一条直线（图不可读）。这里取 0.5%/99.5% 分位
+    再外扩一点，把这种离群点排除在显示范围外（数据本身不动，CSV 照旧是全部点）。
+    """
+    vals = [np.asarray(s, dtype=float).ravel() for s in series if s is not None]
+    vals = [v[np.isfinite(v)] for v in vals]
+    vals = [v for v in vals if v.size]
+    if not vals:
+        return None
+    arr = np.concatenate(vals)
+    lo, hi = np.percentile(arr, [0.5, 99.5])
+    if not (np.isfinite(lo) and np.isfinite(hi)):
+        return None
+    span = max(float(hi - lo), 1.0)
+    return float(lo - span * pad_ratio), float(hi + span * pad_ratio)
+
+
+def _apply_ylim(ax, series: list[np.ndarray], ylim_db: list[float] | None,
+                auto_ylim: bool, floor_zero: bool = False) -> list[float] | None:
+    """给一个子图设纵轴：显式 `ylim_db` 优先，否则按分位数自动裁；返回实际用到的范围。
+
+    `floor_zero`：自动裁剪时把下限抬到 0（用于 |ΔS| 这类恒非负的量 —— 分位数裁剪会算出
+    −2.6 这种负下限，图上就多一块无意义的空白）。显式 `ylim_db` 不受影响，调用方要负轴就给负轴。
+    """
+    if ylim_db:
+        if len(ylim_db) != 2 or not all(isinstance(v, (int, float)) for v in ylim_db):
+            return None
+        lo, hi = float(ylim_db[0]), float(ylim_db[1])
+        if lo >= hi:
+            return None
+        ax.set_ylim(lo, hi)
+        return [lo, hi]
+    if auto_ylim:
+        lim = _robust_ylim(series)
+        if lim:
+            lo, hi = lim
+            if floor_zero:
+                lo = 0.0
+                if hi <= lo:          # 两条完全重合（|ΔS| 全 0）时别退化成零高度
+                    hi = 1.0
+            ax.set_ylim(lo, hi)
+            return [round(lo, 3), round(hi, 3)]
+    return None
+
+
 def _default_out() -> Path:
     """在默认产物目录下生成并创建带时间戳的 compare_snp 输出目录，返回其 Path。"""
     d = Path(result_dir()) / f"compare_snp_{time.strftime('%Y%m%d_%H%M%S')}"
@@ -53,6 +101,8 @@ def compare_snp(
     output_dir: str = "",
     title: str = "",
     show_phase: bool = False,
+    ylim_db: list[float] | None = None,
+    auto_ylim: bool = True,
 ) -> dict[str, Any]:
     """把多个 sNp 文件对齐到同一频率网格，按端口数出全部 S(i,j) 对比曲线与 CSV（可选重归一化）。
 
@@ -76,6 +126,10 @@ def compare_snp(
         title: 图标题，缺省自动生成。
         show_phase: 是否额外输出相位对比图（compare_snp_phase.png），默认 False。
             差异图（compare_snp_diff.png）总是输出：每个 Sij 一条 |ΔS|，基准是第一个文件。
+        ylim_db: 幅值纵轴范围 [下限, 上限]（dB），同时作用于对比图与差值图；给定时优先于自动裁剪。
+            混用不同量级的面板（如 S21 挤在 −4…0、S11 到 −60）时建议不传，靠 auto_ylim 逐面板裁。
+        auto_ylim: 默认 True —— 每个面板按 0.5%/99.5% 分位自动裁掉离群点（实测 1 MHz 首点
+            −160 dB 会把 S21 面板压成一条直线）。设 False 回到 matplotlib 自动缩放的老行为。
 
     Returns:
         {"success": true, "png_path": "...", "csv_path": "...", "points": 91,
@@ -186,6 +240,8 @@ def compare_snp(
     plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
     plt.rcParams["axes.unicode_minus"] = False
     colors = ["#1f5abe", "#c83c2d", "#2e8b57", "#8b5a2b", "#7a3fb5"]
+    ylim_used: dict[str, list[float]] = {}
+    ylim_used_diff: dict[str, list[float]] = {}
     fig, axes = plt.subplots(nports, nports, figsize=(3.2 * nports + 1.5, 2.6 * nports + 2),
                              dpi=130, squeeze=False)
     for i in range(nports):
@@ -194,6 +250,10 @@ def compare_snp(
             for pi, p in enumerate(parsed):
                 ax.plot(grid, curves[(i, j)][pi], color=colors[pi % len(colors)],
                         lw=1.4, label=p["label"])
+            lim = _apply_ylim(ax, [curves[(i, j)][pi] for pi in range(len(parsed))],
+                              ylim_db, auto_ylim)
+            if lim:
+                ylim_used[f"S{i + 1}{j + 1}"] = lim
             ax.set_title(f"S{i + 1}{j + 1}", fontsize=10)
             ax.grid(True, alpha=0.3)
             ax.tick_params(labelsize=8)
@@ -219,6 +279,11 @@ def compare_snp(
                 ax.plot(grid, np.abs(curves[(i, j)][pi] - base),
                         color=colors[pi % len(colors)], lw=1.4,
                         label=f"|Δ| vs {parsed[pi]['label']}")
+            lim_d = _apply_ylim(ax, [np.abs(curves[(i, j)][pi] - base)
+                                     for pi in range(1, len(parsed))],
+                                ylim_db, auto_ylim, floor_zero=True)
+            if lim_d:
+                ylim_used_diff[f"|ΔS{i + 1}{j + 1}|"] = lim_d
             ax.set_title(f"|ΔS{i + 1}{j + 1}|", fontsize=10)
             ax.grid(True, alpha=0.3)
             ax.tick_params(labelsize=8)
@@ -287,6 +352,10 @@ def compare_snp(
                    "renormalized_from": p["renorm_from"]} for p in parsed],
         "baseline": parsed[0]["label"],
         "diff": diff,
+        "ylim_db": [float(v) for v in ylim_db] if ylim_db else None,
+        "auto_ylim": bool(auto_ylim),
+        "ylim_applied": ylim_used,
+        "ylim_applied_diff": ylim_used_diff,
         "warnings": warnings,
         "message": f"已对比 {len(parsed)} 个文件（{nports} 端口 × {grid.size} 点），图: {png_path.name}",
     }

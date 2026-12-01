@@ -185,3 +185,47 @@ def test_compare_snp_z0_csv_miss_warns(tmp_path):
                     z0_csv=str(csv), output_dir=str(tmp_path / "out3"))
     assert any("未用 z0_csv" in w and "laspcem" in w for w in r["warnings"]), r["warnings"]
     assert r["files"][1]["renormalized_from"] is None
+
+
+
+def test_robust_ylim_clips_outlier_and_keeps_data():
+    """1 MHz 那种 −160 dB 的离群点不能主导纵轴；正常数据范围要保住。"""
+    from servers.rf_analysis.snp_compare_tool import _robust_ylim
+
+    normal = np.linspace(-4.0, -0.1, 400)
+    with_spike = np.concatenate([[-160.0], normal])
+    lo, hi = _robust_ylim([with_spike])
+    assert lo > -10 and hi < 0.5          # 离群点被裁在显示范围外
+    assert lo <= float(normal.min()) <= hi  # 正常数据仍完整可见
+
+
+def test_apply_ylim_floor_zero_for_diff():
+    """|ΔS| 恒非负 ⇒ 自动裁剪的下限要抬到 0（实测曾算出 −2.6 这种无意义下限）。"""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from servers.rf_analysis.snp_compare_tool import _apply_ylim
+
+    fig, ax = plt.subplots()
+    data = np.concatenate([[0.4, 0.5], np.full(400, 3.0), [146.0]])   # 一个尖峰 + 主体
+    lo, hi = _apply_ylim(ax, [data], None, True, floor_zero=True)
+    assert lo == 0.0 and hi < 10.0            # 下限归零、尖峰被裁
+    # 两条完全重合时不能退化成零高度
+    lo2, hi2 = _apply_ylim(ax, [np.zeros(10)], None, True, floor_zero=True)
+    assert lo2 == 0.0 and hi2 > 0.0
+    plt.close(fig)
+
+
+def test_apply_ylim_prefers_explicit():
+    """显式 ylim_db 优先于自动裁剪，并回传实际范围。"""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from servers.rf_analysis.snp_compare_tool import _apply_ylim
+
+    fig, ax = plt.subplots()
+    lim = _apply_ylim(ax, [np.array([-160.0, -2.0, -1.0])], [-6.0, 0.5], True)
+    assert lim == [-6.0, 0.5] and ax.get_ylim() == (-6.0, 0.5)
+    # 非法范围（下限 >= 上限）不接受，回退到自动/默认
+    assert _apply_ylim(ax, [np.array([-2.0, -1.0])], [0.0, -5.0], False) is None
+    plt.close(fig)
