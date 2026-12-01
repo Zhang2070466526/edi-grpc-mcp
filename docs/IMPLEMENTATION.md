@@ -56,7 +56,8 @@
   - `4.9` 图片 / 文档
   - `4.10` 独立仿真工具（固定目录 exe）
   - `4.11` 微波计算（本地纯计算）
-  - `4.12` 工具设计动机与数据依赖
+  - `4.12` 建模（MODELING=70）
+  - `4.13` 工具设计动机与数据依赖
 
 - **[五、Resources（13 个）](#五resources13-个)** —— 只读上下文/参考资料逐条详解
   - `edi://service/overview` — 服务概览
@@ -781,6 +782,10 @@ Chat 层拦截 → 保存 `PendingAction` → 展示操作摘要 → 用户明�
 
 ### 4.2 仿真器件（协议 v3）
 
+> **数据源区分**：`get_simulation_component_schema` 读**本地磁盘**（catalog，EDI 未保存的改动不反映）；
+> 其余工具走 **gRPC 实时**（操作 EDI 内存态，改完要在 EDI 里保存才落盘）。
+> 原则：「看器件有哪些参数/内部名」用磁盘读，「实时操作 EDI 里的器件」用 gRPC。
+
 | 工具 | EventType | 关键实现 |
 |---|---|---|
 | `update_components_from_schematic` | UPDATE(15) | **三路类型推断**（见下），无条件执行完整校验 + wire 转换 |
@@ -808,6 +813,10 @@ elif explicit_type:                   # 磁盘没有，用户提供（如 EDI �
 else:                                 # 两者都没有
     return COMPONENT_TYPE_REQUIRED
 ```
+
+**典型流程**：① `list_schematic_components`（gRPC 实时，拿实例名+参数）→ ② `get_simulation_component_schema`（查可写参数/权限）→ ③ `update_components_from_schematic`（改参数）→ ④ `list_schematic_components` / `get_schematic_component_info`（确认）→ ⑤ 在 EDI 里保存。
+
+**一句话选型**：实时读器件参数 → `list_schematic_components`；查参数 Schema/权限 → `get_simulation_component_schema`；实时看 EDI 状态 → `list_schematic_components` / `get_schematic_component_info`；改/删器件 → `update_components_from_schematic` / `delete_component_from_schematic`。
 
 ### 4.3 仿真
 
@@ -938,7 +947,21 @@ else:                                 # 两者都没有
 | `calculate_rf_dynamic_range` | 本地 | 灵敏度 S（NF + 带宽 + 要求 SNR）与压缩受限动态范围 DR（S 到 P1dB 的区间） |
 | `analyze_mixer_spur` | 本地 | 枚举 m×源 ± n×LO（m+n≤max_order），与目标输出频带（接收=IF、发射=RF）重叠即碰撞；多路 Mixer 支持全通过 / 任一通过 |
 
-### 4.12 工具设计动机与数据依赖
+### 4.12 建模（MODELING=70）
+
+性能模型拟合/建模：给定器件型号 + 测量数据文件（.sNp / .csv），EDI 端拟合出可用的本地性能模型（落到 `library_path/cmp/<uuid>/`）。全部走 `MODELING=70` gRPC，payload 里带 `action` 区分操作（capabilities / get / input_spec / run / status / cancel）。`run` 是长任务（默认 3600s），走后台线程 + 任务注册表；job 按 `client_uuid` 隔离（status / cancel 都要用发起 run 的那个 uuid）。
+
+| 工具 | 通信 | 关键实现 |
+|---|---|---|
+| `modeling_capabilities` | gRPC(MODELING) | 返回器件总类/子类、模型类型（fitting/parametric）、参数 schema；默认裁掉 67KB 的 parameter_schema |
+| `modeling_get` | gRPC(MODELING) | 查器件型号建模属性（default_symbol_uuid、参数结构 Name/Unit/Value） |
+| `modeling_get_input_spec` | gRPC(MODELING) | 查建模需要哪些数据文件（available_data）与约束 |
+| `modeling_run` | gRPC(MODELING) + 内存 | 异步提交建模（长任务）；防抖指纹 + client_uuid 落盘索引 |
+| `modeling_status` | 内存 + gRPC | 查进度（progress/log_tail）；本地没有时用落盘索引里的 client_uuid 去 EDI 接回 |
+| `modeling_list_tasks` | 内存 | 列出本进程建模任务，按状态过滤 |
+| `modeling_cancel` | gRPC(MODELING) | 用发起 run 的 client_uuid 发 action=cancel（绕过全局串行锁） |
+
+### 4.13 工具设计动机与数据依赖
 
 从「为什么需要这个工具」的视角说明每个工具的设计动机、解决的问题、与其它工具的数据依赖（谁提供输入、输出供谁）。
 
@@ -1029,7 +1052,7 @@ else:                                 # 两者都没有
 | `turbocharts_convert` | RAW → 曲线图/CSV | list_result_curves（曲线名） | 报告 |
 | `compare_simulation_results` | 对比多个仿真的同一条曲线 | list_result_curves + 多个 result.raw | — |
 
-### 4.7 ANSYS HFSS 与 CST
+#### ANSYS HFSS / CST / LASPCEM
 
 | 工具 | 动机 | 依赖（输入来自） | 被依赖（输出供） |
 |---|---|---|---|
@@ -1056,6 +1079,28 @@ else:                                 # 两者都没有
 | `show_image` | 把本地图片返回客户端渲染 | — | 查看截图 |
 | `analyze_image` | 让视觉模型理解图片 | —（图片路径） | 分析截图 |
 | `open_document` | PDF/DOCX 需要预览/系统打开 | 报告 | LLM 查看报告 |
+
+#### 建模
+
+| 工具 | 动机 | 依赖（输入来自） | 被依赖（输出供） |
+|---|---|---|---|
+| `modeling_capabilities` | AI 不知道能建哪些器件/模型类型 | — | modeling_get / input_spec / run 前置 |
+| `modeling_get` | 查器件型号建模属性（默认符号等） | general_type / sub_type | modeling_run（symbol_uuid / parameters） |
+| `modeling_get_input_spec` | 查建模要哪些数据文件 | general_type / sub_type | modeling_run（modeling_config） |
+| `modeling_run` | 把测量数据拟合成模型 | capabilities/get/input_spec 的输出 | modeling_status |
+| `modeling_status` | 查建模进度/结果（含拟合误差） | run（task_id） | LLM 判断结果 |
+| `modeling_list_tasks` | 看有哪些建模任务在跑 | — | LLM 判断状态 |
+| `modeling_cancel` | 取消长建模 | run（task_id） | — |
+
+#### 微波 / 射频计算
+
+| 工具 | 动机 | 依赖（输入来自） | 被依赖（输出供） |
+|---|---|---|---|
+| `calculate_transline` | 传输线阻抗 ↔ 线宽互算 | 基板参数 | design_wilkinson |
+| `design_wilkinson` / `design_matching_network` | 功分器尺寸 / L 型匹配合成 | h/er/f0 或 阻抗+频率 | — |
+| `filter_order_lowpass` / `_highpass` / `_bandpass` / `_bandstop` | 评估滤波器需要几阶 | 频率 + 抑制指标 | — |
+| `wilkinson_marchand_order` | 估计功分器/巴伦节数 | 频率比 + 隔离度 | — |
+| `calculate_cascade` / `calculate_rf_dynamic_range` / `analyze_mixer_spur` | 链路级联/动态范围/杂散分析 | 链路参数 | — |
 
 ---
 

@@ -1673,11 +1673,20 @@ run_laspcem_solve(sem_path: str, setup_name: str = "", timeout_seconds: int = 72
 
 返回：`{"success": true, "solved": true, "saw_solver": true, "solver_seconds": 216.9, "solver_processes": [...], "sem_size_before": 260979, "sem_size_after": 6169622, "orphan_solvers": [], "script_log": "...", "message": "..."}`
 
-失败码：`SETUP_NOT_FOUND`（显式传的 setup_name 在 .sem 里不存在，调用前就拦下）、`SOLVE_NOT_TRIGGERED`（脚本跑完但没出现求解器；`skipped_likely=true` 表示工程已有解、大概率被 LASPCEM 跳过）、`SOLVE_INCOMPLETE`（求解器跑完但 `Design_*.log` 里没有 `successfully finished`，可能不收敛/中途失败）、`SOLVE_NOT_SAVED`（求解跑完、补了 SaveAs 后顶层 .sem 仍无解记录）、`SOLVE_TIMEOUT`、`PROJECT_IN_USE`（该 .sem 已被别的实例打开）、`INVALID_PATH`。
+失败码：`SETUP_NAME_UNKNOWN`（`.sem` 里探测不到 setup 名、已退用 `"Setup1"` 且没跑出求解器 —— 根因通常是名字不对导致静默空转；返回体带 `setup_name` / `setup_name_source=fallback_default`，请显式传 setup_name）、`SETUP_NOT_FOUND`（显式传的 setup_name 在 .sem 里不存在，调用前就拦下）、`SOLVE_NOT_TRIGGERED`（脚本跑完但没出现求解器；`skipped_likely=true` 表示工程已有解、大概率被 LASPCEM 跳过）、`SOLVE_INCOMPLETE`（求解器跑完但 `Design_*.log` 里没有 `successfully finished`，可能不收敛/中途失败）、`SOLVER_EXITED_EARLY`（**求解器在自适应阶段被提前终止**：停在 `port_adaptive_2d`/`adaptive_3d`、`Design_POST` 为空、只跑了十几到几十秒；`retryable=true`，异步链会自动重跑一次）、`SOLVE_NOT_SAVED`（求解跑完、补了 SaveAs 后顶层 .sem 仍无解记录）、`SOLVE_TIMEOUT`、`PROJECT_IN_USE`（该 .sem 已被别的实例打开）、`INVALID_PATH`。
 
-证据字段：`saw_solver`、`solver_seconds`、`solver_processes`、`sem_size_before/after`、`solve_log`（最新 `Design_*.log` 路径）、`solve_log_finished`（True/False/null）、`persist`（补保存的结果，`null` 表示 GUI 自己写回了）、`stale_lock_removed`、`orphan_solvers`。
+证据字段：`setup_name` + `setup_name_source`（`explicit` / `detected` / `fallback_default`）、`saw_solver`、`solver_seconds`、`solver_processes`、`sem_size_before/after`、`solve_log`（最新 `Design_*.log` 路径）、`solve_log_finished`（True/False/null）、`persist`（补保存的结果，`null` 表示 GUI 自己写回了）、`stale_lock_removed`、`orphan_solvers`。
+
+阶段诊断（失败时全在**顶层**）：`stage`（`port_adaptive_2d`/`adaptive_3d`/`mesh_build`/`freq_sweep`/`unknown`；`mesh_build` 对应 `laspcem /background … Design_MESH.py` 那种启动形态）、`early_exit`、`last_solver_cmdline`、`adapt_2d_iterations`、`adapt_3d_iterations`、`post_dir_files`（**本次**新增/改写的产物数，早退判据用它）、`post_dir_files_total`（目录里全部文件数，含老工程遗留）、`post_has_design_net`、`post_has_fresh_design_net`。
+> `stage="unknown"` 的兜底：cmdline 没有任何特征、2D/3D 轮数都还是 0、且求解日志没能确认
+> `successfully finished` 时，也按早退处理（`SOLVER_EXITED_EARLY`，会重试）—— 否则这类
+> "求解器刚起来就崩"的运行会落 `SOLVE_NOT_SAVED` 且不重试。
+>
+> 注意 `post_dir_files` 是**增量**口径：已求解的工程本来就有 8 个 `Design_POST` 文件，若按总数算，"自适应阶段被掐"会被误判成"跑完没保存"从而不重试（实测三个工程都是 8）。
 
 落盘细节：`cem.FEMAnalyze` 的结果有时只写进 `<工程名>/1_Result/` 的工作副本，顶层 `.sem` 仍是求解前状态。工具在 `is_solved` 仍为 false 时会自动补一次 `app.Open + app.SaveAs` 把结果合并回去（约 5 s），合并后仍无解才报 `SOLVE_NOT_SAVED`。
+
+**失败回滚**：补保存前会先留 `.sem` 的字节快照；合并后仍判"无解"就把快照写回（`persist.rolled_back=true`），避免早退那次的半成品网格污染原工程（实测会把 337 KB 写成 395 KB 且仍无解，下次还得 Redo Mesh）。
 
 ### 异步求解（大模型用这组）
 
@@ -1794,6 +1803,10 @@ export_laspcem_snp(sem_path: str, output_path: str = "", setup_name: str = "", s
 要点与失败码：
 - **产物按端口数命名**：请求 `x.sNp`，2 端口工程落地 `x.s2p`；`output_path` 给实际文件，`requested_output_path` 保留请求原样。
 - **旧文件不算数**：导出前给已有同名产物拍指纹，只认被本次改写过的文件（否则错解名也会"秒成功"）。
+- **解名运行时核对**：脚本先调 `report.GetAllSolution()` 拿 LASPCEM 的真实解名；推测名（`算法_<setup基名>`）
+  不在其中就自动改用返回的第一个并在日志里写 `SOLUTION_FALLBACK`，返回体的 `solution_name` /
+  `solution_candidates` 也以它为准 —— 由此避免「setup 叫 `RF` 而拿 `FEM_Setup1` 去导」这类静默失败。
+- **`EXPORT_NO_SOLUTION`**：`GetAllSolution()` 返回空（工程没有可用解）时立即失败，不再白等满 `timeout_seconds`。
 - `SOLVE_REQUIRED`（工程未求解；返回体带 `suggested` = 建议的求解任务参数、`running_solve_task` = 该工程已在跑的任务 id）、`EXPORT_EMPTY`（产物只有表头、0 行数值）、`EXPORT_NO_OUTPUT`、`PROJECT_IN_USE`、`SETUP_NOT_FOUND`。
 - **结果目录审计**：成功/失败返回体都带 `results_dir_before` / `results_dir_after`（`{exists, files, bytes}`）与 `results_dir_changed`，可据此判断“这次调用有没有动结果目录”。
 - **结果失效快速失败**：`is_solved=True` 但结果目录为空时，等待窗口自动缩到 **30 s**（默认 600 s），返回 `EXPORT_NO_OUTPUT` 并指出"疑似结果已失效（GUI Message 面板实测 error 892，旧版报 167）"，实测 32 s 返回（原 92 s）。
@@ -1848,7 +1861,8 @@ from servers.laspcem.launcher import import_aedt_as_sem
 import_aedt_as_sem(aedt_path: str, output_dir: str = "", ansys_version: str = "2020.2",
                     with_geometry_parameters: bool = True, delete_operand_parts: bool = True,
                     delete_coordinate_systems: bool = False, background: bool = True,
-                    compatible: bool = True, timeout_seconds: int = 900) -> dict
+                    compatible: bool = True, timeout_seconds: int = 900,
+                    settle_seconds: int = 8, expected_designs: int = 0) -> dict
 ```
 
 把 ANSYS HFSS `.aedt` 导入 LASPCEM 并生成 `.sem` 工程（等价 GUI 的 Import）。脚本照抄录制：`app.New(0)` → 关掉空的 `Untitled 0` → `aedt.Import({...})`。
@@ -1864,6 +1878,18 @@ import_aedt_as_sem(aedt_path: str, output_dir: str = "", ansys_version: str = "2
 | `background` | bool | 否 | True | 后台导入（异步） |
 | `compatible` | bool | 否 | True | 兼容模式 |
 | `timeout_seconds` | int | 否 | 900 | 等 `.sem` 出现的最长秒数 |
+| `expected_designs` | int | 否 | 0 | 该 `.aedt` 有几个 design；0 = 自动从 `.aedt` 里扫（启发式：数 `DesignName=`，二进制文件靠 ASCII 串，可能数错）。确认过个数就直接传，返回体 `design_count_source` 标明用的是 `caller` 还是 `aedt_scan` |
+| `settle_seconds` | int | 否 | 8 | 收尾稳定窗口：凑齐 design 数后，连续这么多秒没有新 `.sem` 落地才算导完。单设计自动降到 2 s。返回体里 `settle_window_used` 是**实际生效**的窗口（multi-design 时 `min(settle,2)`），`settle_stall_timeout_seconds` 是"凑不齐就放弃"的停滞阈值（`max(4×settle,30)`） |
+
+> **一个 aedt 里有多个 design 时，一次 Import 会把它们全部导成各自的 `.sem`**
+> （实测 5 个 design 在 8 秒内连出 `-ATT0dB.sem` … `-ATT4dB.sem`）。
+> 全部产物在 `sem_paths`（`sem_count` 为个数），`sem_path` 是第一个。
+> 数量对账：`expected_designs`（从 `.aedt` 里数出的 design 数）/ `received_designs`（实收 `.sem` 数）。
+> 收工按**数量**判：expected 已知时没凑够不会按 settle 收手（避免慢 design 落地间隔 >8 s 被 `_terminate` 掐掉），
+> 但仍受 `timeout_seconds` 与"长时间无新文件（≥max(4×settle,30)s）"兜底；少收时返回体带
+> `warning`（"只收到 N 个 .sem"），不再静默。
+> `setup_candidates` / `setup_name` 在 `.sem` 里锚不到 setup 名（名字不叫 `Setup*`，如 `RF`）时
+> 会回源 `.aedt` 的 SolveSetups 块名。
 
 要点：
 - `background=True` 时导入是**异步**的 —— 工具轮询 `output_dir` 里**新出现/被改写**的 `.sem`，拿到文件后关闭 GUI，不按输入文件名硬推（`CPWG-1.aedt` 实测产出 `CPWG-1-HFSSDesign1.sem`，名字来自 aedt 内的 design 名）。
@@ -1886,6 +1912,14 @@ get_laspcem_setup(sem_path: str) -> dict
 ```
 
 读取 .sem 工程当前配置的求解设置参数（cem.EditSolution 那套键，约 64 个），直接从二进制文件提取，无需打开 LASPCEM。double 型字段（扫频 RangeStart/RangeEnd/RangeStep、Frequency）在 .sem 记录里只有引用序号、无数值，值为 null 并列入 `unresolved_double_keys`。
+
+补充两个可用的替代口径（都是落盘事实）：
+- `setup_name` / `setup_candidates`：`.sem` 里能锚定就用锚定值；setup 名不叫 `Setup*`（实测 `RF`）时回落到
+  结果目录的 `1_Result/RecordID.log`（`RF:*:FEM:*:1`）。
+- `sweep`：实测扫频概况 —— `sweep_total` / `sweep_done` / `sweep_first_mhz` / `sweep_last_completed_mhz`（最后**已完成**频点）/ `sweep_end_mhz`（扫频上界，只有 `sweep_range_complete=true` 时才给值）/ `sweep_range_complete`，
+  来源 `1_Result/Design_POST/Design.net`（求解前退化为 `samplepoints_*.spt` 的点数）。
+  这里**只放 `sweep*` 字段**：`post_dir_files` 属求解失败诊断（且是"本次增量"口径），放进 sweep 会被误读。
+  实测 407 点 / 0.001–20 GHz，弥补 RangeStart/End/Step 读不出的缺口。
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
@@ -1925,7 +1959,7 @@ LASPCEM `D:\LASPCEM_2026\bin\laspcem.exe`。
 提交 LASPCEM 求解任务（异步，立即返回 task_id）
 
 ```python
-run_laspcem_solve_async(sem_path: string, setup_name: string = "", timeout_seconds: integer = 7200, stall_seconds: integer = 900, then_export: boolean = false, then_report: boolean = false, export_path: string = "", report_name: string = "Sparameter_1", port_count: integer = 0) -> dict
+run_laspcem_solve_async(sem_path: string, setup_name: string = "", timeout_seconds: integer = 7200, stall_seconds: integer = 900, then_export: boolean = false, then_report: boolean = false, export_path: string = "", report_name: string = "Sparameter_1", port_count: integer = 0, retry_on_early_exit: boolean = true, retry_attempts: integer = 2) -> dict
 ```
 
 | 参数 | 类型 | 必填 | 说明 |
@@ -1939,8 +1973,10 @@ run_laspcem_solve_async(sem_path: string, setup_name: string = "", timeout_secon
 | `export_path` | string | 否 | 指定 sNp 输出路径；留空落到默认产物目录（`<result_dir>/export_laspcem_snp_<时间戳>.sNp`，实际后缀按端口数 .s2p/.s4p）。 |
 | `report_name` | string | 否 | 报告名，默认 Sparameter_1。 |
 | `port_count` | integer | 否 | 报告曲线端口数；0 = 自动（按 sNp 后缀推断，兜底 2）。 |
+| `retry_on_early_exit` | boolean | 否 | 求解器在自适应阶段被提前终止（`SOLVER_EXITED_EARLY`）时自动重跑，默认 `true`。 |
+| `retry_attempts` | integer | 否 | 最多重跑几次，默认 `2`（合计最多 3 次）。实测同一工程可能连续失败两次（ATT1dB 13:38 失败 → 13:39 重试又失败 → 14:00 第三次才过），别设成 1。返回体 `solve_attempts` = 实际次数，`solve_result.attempts_history` = 每次失败的摘要（`attempt` / `stage` / 轮数 / `post_dir_files` / `last_solver_cmdline`）。 |
 
-example: `{"sem_path": "<string>"}`
+example: `{"sem_path": "<string>", "then_export": true}`
 
 ### `laspcem_solve_query`
 
@@ -1953,8 +1989,13 @@ laspcem_solve_query(task_id: string) -> dict
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `task_id` | string | 是 | run_laspcem_solve_async 返回的 task_id。 |
+| `wait_seconds` | int | 否 | 阻塞等待上限（秒），0 = 立即返回；clamp 到 [0, 120]。 |
 
-example: `{"task_id": "<string>"}`
+example: `{"task_id": "<string>", "wait_seconds": 60}`
+
+运行中除 `phase` / `elapsed_seconds` / `adapt_iterations` / `last_log_line` 外，还会带**扫频进度**
+（来自 `1_Result/Design_POST/Design.net`，扫频阶段 `Prog.log` 不再前进，只有它还在长）：
+`sweep_total` / `sweep_done` / `sweep_percent` / `sweep_first_mhz` / `sweep_last_completed_mhz` / `sweep_end_mhz` / `sweep_range_complete` / `sweep_source`。
 
 ### `laspcem_task_list`
 
@@ -1963,6 +2004,11 @@ example: `{"task_id": "<string>"}`
 ```python
 laspcem_task_list() -> dict
 ```
+
+`status` 是**按 steps 聚合的业务状态**，`runner_status` 才是任务体自身的执行态：
+求解/导出失败时 `runner_status` 仍可能是 `SUCCEEDED`（任务体正常 return 了一个 `success=false` 的结果），
+此时 `status=FAILED` 并额外带 `error_code` / `message`。
+内存 state 被查询回收后，steps 从任务体返回值还原，不再退化成 `UNKNOWN → SUCCEEDED`。
 
 ### `laspcem_task_cancel`
 
@@ -2285,7 +2331,8 @@ from servers.rf_analysis.snp_compare_tool import compare_snp
 
 compare_snp(paths: list, labels: list | None = None, renormalize_to: float = 0.0,
             ref_impedance: list | None = None, z0_csv: str | None = None,
-            output_dir: str = "", title: str = "") -> dict
+            output_dir: str = "", title: str = "", show_phase: bool = False,
+            ylim_db: list[float] | None = None, auto_ylim: bool = True) -> dict
 ```
 
 把多个 Touchstone（.sNp/.s2p/…）对齐到同一频率网格，**按端口数 N 出全部 N² 个 S(i,j) 对比曲线**（N×N 子图）+ CSV + 差值统计。自动识别 MA/RI/DB 三种格式与频率单位；可选重归一化参考阻抗（HFSS 是 50 Ω，LASPCEM 按端口自身阻抗，直接比会假偏差 4–7 dB）。
@@ -2299,8 +2346,11 @@ compare_snp(paths: list, labels: list | None = None, renormalize_to: float = 0.0
 | `z0_csv` | str | 否 | null | LASPCEM 的 S_result.csv 路径，自动读端口阻抗并命中「文件名含 laspcem」的文件 |
 | `output_dir` | str | 否 | 默认产物目录 | 输出目录 |
 | `title` | str | 否 | 自动 | 图标题 |
+| `show_phase` | bool | 否 | False | 额外输出相位对比图 `compare_snp_phase.png`（差值图恒出） |
+| `ylim_db` | list[float] | 否 | null | 幅值纵轴 `[下限, 上限]`（dB），同时作用于对比图与差值图；给了就优先于自动裁剪 |
+| `auto_ylim` | bool | 否 | True | 每个面板按 **0.5%/99.5% 分位**自动裁掉离群点。实测 LASPCEM 的 s2p 在 1 MHz 首点 S21 会掉到 −160 dB，自动缩放会把整个 S21 面板压成一条直线；设 False 回到老行为。差值图（|ΔS| 恒非负）的自动下限会抬到 **0**；想强制负轴请用 `ylim_db` |
 
-返回：`{"success", "png_path", "csv_path", "points", "freq_range", "files[{path,label,nports,fmt,z0,renormalized_from}]", "diff"{S11,S12,…: {label:{mean_db,max_db}}}, "warnings"}`。
+返回：`{"success", "png_path", "csv_path", "points", "freq_range", "files[{path,label,nports,fmt,z0,renormalized_from}]", "diff"{S11,S12,…: {label:{mean_db,max_db}}}, "ylim_db", "auto_ylim", "ylim_applied"{Sij:[lo,hi]}, "ylim_applied_diff", "warnings"}`。
 
 ---
 
