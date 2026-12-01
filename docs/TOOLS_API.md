@@ -792,7 +792,7 @@ modeling_run(model_type: str, library_path: str, name: str, version: str,
              general_type: int, sub_type: int,
              modeling_config: dict | None = None, symbol_uuid: str = "",
              parameters: dict | None = None, snp_networks: list | None = None,
-             timeout_seconds: int = 3600) -> dict
+             timeout_seconds: int = 3600, project_name: str = "") -> dict
 ```
 
 提交建模任务（异步），立即返回 `task_id`。`fitting` 必须给非空 `modeling_config`（实测缺它 EDI 直接回 `fitting requires modeling_config`）；参数化/理想件可省略。
@@ -809,6 +809,7 @@ modeling_run(model_type: str, library_path: str, name: str, version: str,
 | `parameters` | dict | 否 | — | `{"min_freq": {"Value": "1", "Unit": "GHz"}}` |
 | `snp_networks` | list | 否 | — | 仅参数化的可选 SNP 子网络 |
 | `timeout_seconds` | int | 否 | 3600 | 1–86400 |
+| `project_name` | str | 否 | "" | 可选的工程名（透传给 EDI；为空不传） |
 
 返回：`{"success": True, "task_id": "...", "status": "QUEUED", "hint": "poll", "deduplicated": False}`
 
@@ -1261,6 +1262,8 @@ export_hfss_snp(project_path, design_name, setup_name, sweep_name="Sweep",
 "port_count_source": "content", "solution": "Setup1 : Sweep", "result_verified": true,
 "solution_mtime": 1795678493.3, "solution_age_seconds": 12.4}`
 
+产物统一口径：成功时还带 `artifacts` + `build_file_link` 的 `file_uri` / `download_url` / `markdown_link`（远程可直接下载，与 CST 导出同口径）。
+
 - `overwrite=False`（默认）：显式给的 `output_path` 已存在 → `OUTPUT_ALREADY_EXISTS` + `suggested_path`；
   不传 `output_path` 时默认落 MCP_RESULT_DIR（`<result_dir>/export_hfss_snp_<时间戳>.sNp`，自带时间戳不会撞名）。
   2026-11-26 之前是**静默覆盖**。
@@ -1465,6 +1468,21 @@ cst_get_model_info(model_path: string) -> dict
 | `model_path` | string | 是 | .cst 模型文件绝对路径。 |
 
 example: `{"model_path": "<string>"}`
+
+### `cst_scan_folder`
+
+批量体检 .cst 模型（传目录扫全部，或传单个文件只扫那一个；只读、不解算、不开会话），一次返回求解/端口/监视器状态。
+
+```python
+cst_scan_folder(folder_path: string, timeout_seconds: integer = 120) -> dict
+```
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `folder_path` | string | 是 | 要扫描的目录绝对路径，或单个 .cst 文件绝对路径。 |
+| `timeout_seconds` | integer | 否 | 单模型体检超时（秒），默认 120。 |
+
+example: `{"folder_path": "<string>"}`
 
 ### `cst_list_results`
 
@@ -1768,7 +1786,8 @@ export_laspcem_snp(sem_path: str, output_path: str = "", setup_name: str = "", s
 | `sweeping_parameters` | dict | 否 | 自动抽变量 | `{变量: ['nominal', ...]}` |
 | `timeout_seconds` | int | 否 | 600 | **导出阶段**最长等待秒数 |
 
-返回：`{"success": true, "output_path": "...s2p", "requested_output_path": "...sNp", "exported": true, "setup_name": "Setup1(FEM)", "solution_name": "FEM_Setup1", "solved_first": bool, "elapsed_seconds": 5.1, "exit_code": 1, "script_log": "...", "message": "..."}`
+返回：`{"success": true, "output_path": "...s2p", "requested_output_path": "...sNp", "exported": true,
+"artifacts": [{"type": "snp", "path": "...s2p", "generated_by": "export_laspcem_snp"}], "file_uri": "file:///...", "download_url": "...", "markdown_link": "...", "setup_name": "Setup1(FEM)", "solution_name": "FEM_Setup1", "solved_first": bool, "elapsed_seconds": 5.1, "exit_code": 1, "script_log": "...", "message": "..."}`
 
 > `exit_code` 是脚本宿主的进程返回码，`app.Exit()` 后**恒为 1**，不代表成败（见上文说明）。
 
@@ -1806,7 +1825,9 @@ build_laspcem_report(sem_path: str, setup_name: str = "", report_name: str = "Sp
 | `timeout_seconds` | int | 否 | 600 | 建报告阶段最长等待秒数 |
 | `port_count` | int | 否 | 0（自动） | 端口数 → 决定画哪些 S(i,j)；自动时看同目录 Touchstone 后缀，兜底 2 |
 
-返回：`{"success": true, "report_name": "Sparameter_1", "verified": true, "elapsed_seconds": 3.1, "exit_code": 1, "script_log": "...", "message": "..."}`
+返回：`{"success": true, "report_name": "Sparameter_1", "verified": true, "elapsed_seconds": 3.1, "exit_code": 1,
+"artifacts": [{"type": "report", "path": "<.sem 工程>", "generated_by": "build_laspcem_report"}], "file_uri": "file:///...", "download_url": "...", "markdown_link": "...", "script_log": "...", "message": "..."}`
+> 报告没有独立文件（建在 .sem 工程内部），产物挂在 `.sem` 上（可下载后用 LASPCEM 打开看报告）。
 `verified=true` 表示工程确实被 `SaveAs` 改写过（报告已落盘），不代表报告内容已校验。
 
 > ⚠️ **`success` / `verified=true` 只说明「报告对象已写进工程」，不代表工程里有可用的仿真结果**。
@@ -2612,7 +2633,7 @@ load_schematic_from_file(project_path: str, schematic_path: str, timeout_seconds
 
 ## Resources & Prompts
 
-除了 Tool（启动时动态统计，当前 112 个），服务还注册了只读 Resource 和可复用 Prompt 工作流模板。
+除了 Tool（启动时动态统计，当前 113 个），服务还注册了只读 Resource 和可复用 Prompt 工作流模板。
 
 ### Resources（13 个）
 
