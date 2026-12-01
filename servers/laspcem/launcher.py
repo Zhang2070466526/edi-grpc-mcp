@@ -160,8 +160,18 @@ def open_laspcem_project(sem_path: str, laspcem_path: str = "",
     try:
         child = subprocess.Popen([exe, resolved], cwd=str(Path(exe).parent),
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # 只按 spawn 报成功会误导：实测有实例起来 12 s 就自己退了（锁/工程问题），工具却已回 success。
+        # 这里等 3 s 再看一眼，进程没了就如实报错。
+        time.sleep(3)
     except OSError as exc:
         return error_response("LAUNCH_FAILED", f"无法启动 laspcem.exe: {exc}")
+    if child.poll() is not None:
+        return error_response(
+            "LAUNCH_EXITED",
+            f"LASPCEM 实例启动后 3 s 内就退出了（exit_code={child.returncode}），工程大概率没打开",
+            hint=("先用 close_laspcem_project（必要时带 include_script_sessions=True）关掉该工程"
+                  "其他实例再试；再不行看 GUI 是否提示缺文件/锁冲突/版本不匹配"),
+            pid=child.pid, exit_code=child.returncode)
 
     existing = ", ".join(str(p["pid"]) for p in procs) or "无"
     return {
@@ -171,6 +181,7 @@ def open_laspcem_project(sem_path: str, laspcem_path: str = "",
         "reused_existing": False,
         "new_instance": True,
         "pid": child.pid,
+        "alive_after_3s": True,          # 只证明"起来后 3 s 还活着"，之后自退工具看不到
         "running_instances": [p["pid"] for p in procs] + [child.pid],
         "message": (f"LASPCEM 无进程间打开接口，已新起实例 PID {child.pid} 打开 {resolved}"
                     f"（此前已有实例：{existing}）"),
@@ -1125,14 +1136,18 @@ def _script_log_failed(log_path: str) -> bool:
     去掉 `app.Exit()` 后 GUI 不再自己退出，等待循环失去 `proc.poll()`
     这个提前结束信号 ⇒ 失败路径会白等满 timeout（实测 report 撞无效工程 600 s，
     并把单 worker 占死，后续异步任务全部排队）。
+
+    实现只剩一条路：直接复用 `_read_export_state`（它一次读盘同时给 failed / 解名 / 无解），
+    别再维护第二套 Traceback 判定 —— 两套判据分叉过一次（导入侧还认 `Import AEDT file failed`）。
     """
-    return _text_has_failure(_read_text(log_path))
+    return bool(_read_export_state(log_path)["failed"])
 
 
 def _wait_for_artifact(out: str, proc: subprocess.Popen | None, timeout_seconds: int,
                        before_sig: tuple[int, float] | None = None,
                        poll: float = 1.0, log_path: str = "",
-                       settle: float = 1.5) -> str | None:
+                       settle: float = 1.5, stall_seconds: float = 60.0,
+                       reason: dict[str, str] | None = None) -> str | None:
     """等导出产物**真的被本次导出改写且写稳**（不能把上一次遗留的同名文件当成功）。
 
     实测坑①：目录里已有 `x.s2p` 时，直接 `_resolve_snp_output()` 会立刻返回旧文件 ⇒
@@ -1141,12 +1156,28 @@ def _wait_for_artifact(out: str, proc: subprocess.Popen | None, timeout_seconds:
     半截处收手，`_snp_data_rows` 数到 0 行 ⇒ 假 `EXPORT_EMPTY`（实测 7.3 s 返回 0 行，
     再等一会儿同一文件就是 407 行）。因此要求**大小在 `settle` 秒内保持不变**才认。
     也不能等进程退出：ExportSnpFile 完成后 GUI 常常很久不退。
+
+    另外实测坑③：GUI 弹出模态框（例如输出目录不存在导致导出失败）时，脚本既不打 Traceback
+    也不退出，旧逻辑会一路等到 `timeout_seconds`（默认曾是 600 s，比调用方超时还长）⇒ 调用方
+    只看到超时、拿不到任何诊断。所以加了停滞判定：脚本日志 `stall_seconds` 内没有新增且无产物
+    就立刻收手。`reason["code"]` 回填收手原因（`no_output`/`script_failed`/`exited`/`stalled`/
+    `timeout`），供调用方给精确错误码。
     """
     t0 = time.time()
     # settle 不能吃掉整个等待窗口（小 timeout 的调用/单测否则永远等不到"写稳"）
     settle = max(0.05, min(float(settle), max(0.05, timeout_seconds / 2.0)))
     last: tuple[int, float] | None = None
     stable_since = 0.0
+    log_sig: int | None = None
+    log_changed_at = time.time()
+    # 停滞阈值也必须跟窗口缩放：wait_seconds 可能被缩到 30 s（结果失效快速失败），也可能被调用方
+    # 设成 20 s —— 固定 60 s 在这种窗口里永远轮不到，等于死逻辑。
+    eff_stall = 0.0 if not stall_seconds else max(
+        1.0, min(float(stall_seconds), max(1.0, timeout_seconds * 0.5)))
+
+    def _done(code: str) -> None:
+        if reason is not None:
+            reason["code"] = code
     while True:
         actual = _resolve_snp_output(out)
         if actual:
@@ -1160,14 +1191,32 @@ def _wait_for_artifact(out: str, proc: subprocess.Popen | None, timeout_seconds:
             time.sleep(2)
             actual = _resolve_snp_output(out)
             sig = _file_sig(actual) if actual else None
-            return actual if sig is not None and sig != before_sig and sig[0] > 0 else None
+            if sig is not None and sig != before_sig and sig[0] > 0:
+                return actual
+            _done("exited")
+            return None
         if log_path:
             # 脚本异常 / 判定"工程里没有解" ⇒ 不会再有产物，立刻收手（别再等满 timeout）。
             # 一次读盘拿两个信号，别每轮读两遍同一个文件。
             st = _read_export_state(log_path)
-            if st["failed"] or st["no_solution"]:
+            if st["failed"]:
+                _done("script_failed")
+                return None
+            if st["no_solution"]:
+                _done("no_output")
+                return None
+            # 停滞判定：GUI 卡在模态框时脚本既不打 Traceback、进程也不退，只能靠日志不长来判断
+            try:
+                size = Path(log_path).stat().st_size
+            except OSError:
+                size = log_sig or 0
+            if size != log_sig:
+                log_sig, log_changed_at = size, time.time()
+            elif eff_stall and (time.time() - log_changed_at) >= eff_stall:
+                _done("stalled")
                 return None
         if time.time() - t0 > timeout_seconds:
+            _done("timeout")
             return None
         time.sleep(poll)
 
@@ -1529,7 +1578,7 @@ def export_laspcem_snp(
     setup_name: str = "",
     solution_name: str = "",
     sweeping_parameters: dict | None = None,
-    timeout_seconds: int = 600,
+    timeout_seconds: int = 120,
 ) -> dict[str, Any]:
     """导出 .sem 工程的 S 参数为 Touchstone 文件（.sNp 会按端口数落成 .s<N>p）。
 
@@ -1548,7 +1597,8 @@ def export_laspcem_snp(
         setup_name: setup 名；默认从 .sem 探测（求解过的是 Setup1(FEM) 这种，带算法后缀）。
         solution_name: 解名称；默认 = 算法_<setup 基名>（如 FEM_Setup1）。
         sweeping_parameters: 扫参变量 {变量名: ['nominal',...]}，默认按工程变量取标称值。
-        timeout_seconds: 导出阶段最长等待秒数，默认 600。
+        timeout_seconds: 导出阶段最长等待秒数，默认 120（正常 8–11 s；旧默认 600 与 MCP 客户端
+            超时同值，会让调用方先超时、拿不到工具自己的错误码）。
 
     Returns:
         {"success": True, "output_path": "...s2p", "requested_output_path": "...sNp",
@@ -1584,6 +1634,20 @@ def export_laspcem_snp(
         return _registry_busy_response(busy, "导出")
     locks_removed = [p for p in [_clear_stale_lock(resolved)] if p]
     out = output_path.strip() or default_result_path("export_laspcem_snp", ".sNp")
+    if output_path.strip():
+        # 实测坑：目录不存在时不报错，LASPCEM 弹模态框等人 ⇒ 一路等到超时、调用方零诊断。
+        # 先建父目录并确认可写，坏路径绝不启动 GUI。
+        out_dir = Path(out).parent
+        try:
+            out_dir.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            return error_response(
+                "INVALID_PATH", f"输出目录无法创建：{out_dir}（{exc}）",
+                hint="传一个可写目录下的文件名，例如 C:/Users/<你>/Desktop/x.sNp")
+        if not os.access(out_dir, os.W_OK):
+            return error_response(
+                "INVALID_PATH", f"输出目录不可写：{out_dir}",
+                hint="换一个可写目录（桌面/临时目录），或先修权限")
     sn, candidates = _resolve_solution_name(resolved, setup, solution_name)
     # ⚠️ 判「是否已求解」必须以 is_solved()（SolutionId 记录）为准，不能用解 id 候选是否非空：
     # 未求解的工程里也会残留 FEM_1/FEM_2 这类旧字符串（实测：is_solved=False 但
@@ -1647,12 +1711,14 @@ def export_laspcem_snp(
         wait_seconds = min(int(timeout_seconds), 30)
         results_invalid_suspect = True
     t0 = time.time()
+    wait_reason: dict[str, str] = {}
     try:
-        actual = _wait_for_artifact(out, proc, wait_seconds, before_sig=before_sig, log_path=log)
+        actual = _wait_for_artifact(out, proc, wait_seconds, before_sig=before_sig,
+                                    log_path=log, reason=wait_reason)
     finally:
         _terminate(proc)
         after_lock = _clear_stale_lock(resolved)
-        if after_lock:
+        if after_lock and after_lock not in locks_removed:   # 开头可能已清过同一个锁，别重复上报
             locks_removed.append(after_lock)
     results_dir_after = _dir_stat(_results_dir(resolved))
     elapsed = round(time.time() - t0, 1)
@@ -1662,6 +1728,7 @@ def export_laspcem_snp(
     # 否则脚本异常栈被摘要覆盖，script_log_tail 里只剩摘要
     script_output = _read_script_log(log)
     runtime = _read_export_solutions(log)
+    candidates_source = "runtime" if runtime["solutions"] else "sem"   # 真解名 vs .sem 推断
     if runtime["solutions"]:
         # LASPCEM 报回来的才是真解名：推测名不在其中说明 setup 名与工程约定不一致，
         # 脚本已经自动切到它给的那个解，这里把结论落到返回体里（别谎报推测名）
@@ -1709,6 +1776,7 @@ def export_laspcem_snp(
             "setup_name": setup,
             "solution_name": sn,
             "solution_candidates": candidates,
+            "solution_candidates_source": candidates_source,
             "sweeping_variables": sorted(sweeping_parameters),
             "sweeping_parameters_auto": sweeping_auto,
             "solved_first": solved_first,
@@ -1744,22 +1812,31 @@ def export_laspcem_snp(
         )
         return resp
 
+    stalled = wait_reason.get("code") == "stalled"
     resp = error_response(
-        "EXPORT_NO_OUTPUT",
-        (f"{wait_seconds}s 内没有产生 Touchstone 文件（请求 {out}，也未找到同名 .s<N>p）"
-         + ("；工程有解记录但结果目录为空，疑似结果已失效（GUI Message 面板实测 error 892，旧版 167）"
-            if results_invalid_suspect else "")),
-        hint=(("工程有解记录但结果目录为空，GUI Message 面板实测 error 892（旧版 167，结果已失效）；"
-               "此时 GUI 会弹「Do you want to exit the program?」模态框，工具等 30 s 后强杀。"
-               "重新求解一次（模型真的变化才会重算：改变量/几何），或从源 .aedt 重新导入；"
-               "本工具不做强制重解。")
-              if results_invalid_suspect else
-              (f"setup={setup}, solution={sn}, 是否先求解={solved_first}, elapsed={elapsed}s；"
-               "看 script_log_tail 与 GUI 的 Message 面板")),
+        "EXPORT_STALLED" if stalled else "EXPORT_NO_OUTPUT",
+        ("导出停摆：脚本日志长时间没有新增、也没有任何产物（GUI 大概率卡在模态框 —— "
+         "输出路径无权限/磁盘满/路径非法，或 LASPCEM Message 面板有报错等人确认）"
+         if stalled else
+         (f"{wait_seconds}s 内没有产生 Touchstone 文件（请求 {out}，也未找到同名 .s<N>p）"
+          + ("；工程有解记录但结果目录为空，疑似结果已失效（GUI Message 面板实测 error 892，旧版 167）"
+             if results_invalid_suspect else ""))),
+        hint=(("先看 GUI 的 Message 面板有没有弹窗/报错；确认输出目录可写、磁盘有空间；"
+               "同样参数重试一次通常就能过（停摆多由模态框或瞬时占用引起）")
+              if stalled else
+              (("工程有解记录但结果目录为空，GUI Message 面板实测 error 892（旧版 167，结果已失效）；"
+                "此时 GUI 会弹「Do you want to exit the program?」模态框，工具等 30 s 后强杀。"
+                "重新求解一次（模型真的变化才会重算：改变量/几何），或从源 .aedt 重新导入；"
+                "本工具不做强制重解。")
+               if results_invalid_suspect else
+               (f"setup={setup}, solution={sn}, 是否先求解={solved_first}, elapsed={elapsed}s；"
+                "看 script_log_tail 与 GUI 的 Message 面板"))),
         script_log=log,
         script_log_tail=_read_script_log(log),
         solution_candidates=candidates,
+        solution_candidates_source=candidates_source,   # 成功/失败体同一个契约，别只在一半里有
     )
+    resp["wait_reason"] = wait_reason.get("code", "")
     resp["results_present_before"] = results_present
     resp["results_dir_before"] = results_dir_before
     resp["results_dir_after"] = results_dir_after
@@ -1796,7 +1873,9 @@ def build_laspcem_report(
         {"success": True, "sem_path": "...", "report_name": "...", "setup_name": "Setup1(FEM)",
          "solution_name": "FEM_Setup1", "solution_candidates": ["FEM_1", "FEM_2"],
          "solved_first": bool, "verified": False, "message": "..."}
-        solution_candidates 是 .sem 里的内部结果 id，仅供排查，不是 report API 的解名。
+        solution_candidates 是 .sem 里的内部结果 id（`FEM_1`/`FEM_2` 这种），仅供排查，
+            不是 report API 的解名 —— 与 export_laspcem_snp 返回的运行时解名（`FEM_RF`）不是同一类，
+            所以本工具额外带 `solution_candidates_source="sem"`。
     """
     report_name, name_err = require_nonempty(report_name, label="report_name")
     if name_err:
@@ -1873,7 +1952,7 @@ def build_laspcem_report(
     finally:
         _terminate(proc)
         after_lock = _clear_stale_lock(resolved)
-        if after_lock:
+        if after_lock and after_lock not in locks_removed:   # 开头可能已清过同一个锁，别重复上报
             locks_removed.append(after_lock)
     elapsed = round(time.time() - t0, 1)
     rc = proc.returncode if proc is not None else None
@@ -1920,13 +1999,15 @@ def build_laspcem_report(
         "stale_lock_removed": locks_removed,
         "solution_name": sn,
         "solution_candidates": candidates,
+        "solution_candidates_source": "sem",   # .sem 里的内部结果 id，与 export 的运行时解名不是一类
         "solved_first": solved_first,
         "script_path": script_path,
         "script_log": log,
         "script_log_tail": _read_script_log(log),
         "script_output": script_output,
         "artifacts": [build_artifact("report", resolved, "build_laspcem_report")],
-        "message": (f"已在 LASPCEM 中创建报告 {report_name}"
+        "message": (f"已在 LASPCEM 中创建报告 {report_name}（注意：本工具会 SaveAs 改写该 .sem，"
+                    f"文件会变大）"
                     f"（verified={verified}：{'工程已被 SaveAs 改写' if verified else '未见工程改写，请到 GUI 确认'}）"),
         **build_file_link(resolved, "打开报告"),
     }

@@ -414,6 +414,18 @@ def test_text_has_failure_markers():
                               extra=("Import AEDT file failed",)) is True
 
 
+def test_solve_chain_tolerates_null_retry_attempts(monkeypatch):
+    """retry_attempts 传 None 不该抛 TypeError（schema 是 integer，但防御下）。"""
+    def _solve(*a, **k):
+        return {"success": False, "error_code": "SOLVER_EXITED_EARLY", "post_dir_files": 0}
+
+    monkeypatch.setattr(A, "run_laspcem_solve", _solve)
+    steps = [{"name": "solve", "status": "PENDING"}]
+    out = A._run_solve_chain("C:/p/P.sem", state={"steps": steps}, retry_attempts=None)
+    assert out["success"] is False
+    assert out["solve_attempts"] == 1
+
+
 def test_solve_chain_no_retry_when_disabled(monkeypatch):
     monkeypatch.setattr(A, "run_laspcem_solve",
                         lambda *a, **k: {"success": False, "error_code": "SOLVER_EXITED_EARLY",

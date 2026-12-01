@@ -343,7 +343,11 @@ def _run_solve_chain(
     # 早退（求解器在自适应阶段被掐）自动重跑：模型/设置没有任何报错，重跑通常能过。
     # 实测同一工程可能连续失败两次（ATT1dB：13:38 失败、13:39 重试又失败、14:00 第三次才过），
     # 所以默认给 2 次重试（合计最多 3 次），每次失败都留档到 attempts_history。
-    max_attempts = 1 + max(0, int(retry_attempts))
+    try:                                  # schema 是 integer，但显式传 null/字符串不该炸
+        extra_attempts = max(0, int(retry_attempts or 0))
+    except (TypeError, ValueError):
+        extra_attempts = 0
+    max_attempts = 1 + extra_attempts
     while (retry_on_early_exit and _should_retry_solve(solve_r)
            and attempts < max_attempts):
         history.append({**_solve_attempt_summary(solve_r), "attempt": attempts})

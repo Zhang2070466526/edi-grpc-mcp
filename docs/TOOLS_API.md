@@ -1623,7 +1623,9 @@ open_laspcem_project(project_path: str, laspcem_path: str = "", force_new_instan
 | `laspcem_path` | str | 否 | 自动检测 | laspcem.exe 路径 |
 | `force_new_instance` | bool | 否 | False | 该工程已打开时也强制再起新实例 |
 
-返回：`{"success": true, "exe": "...", "project": "...", "reused_existing": bool, "new_instance": bool, "pid": int|null, "running_instances": [pid,...], "message": "..."}`。
+返回：`{"success": true, "exe": "...", "project": "...", "reused_existing": bool, "new_instance": bool, "pid": int|null, "alive_after_3s": true, "running_instances": [pid,...], "message": "..."}`。
+
+> 新起实例后会等 **3 s** 复查存活：进程已退出 ⇒ `LAUNCH_EXITED`（带 `pid`/`exit_code`），不再"起了就当打开了"。这个校验只覆盖 3 s，之后自退仍无感知。
 
 ### `close_laspcem_project`
 
@@ -1781,7 +1783,7 @@ from servers.laspcem.launcher import export_laspcem_snp
 
 export_laspcem_snp(sem_path: str, output_path: str = "", setup_name: str = "", solution_name: str = "",
                    sweeping_parameters: dict | None = None,
-                   timeout_seconds: int = 600) -> dict
+                   timeout_seconds: int = 120) -> dict
 ```
 
 导出 S 参数为 Touchstone 文件。**没有解记录就先自动求解**（等求解器真跑完）再导出；已经有解就直接导出。
@@ -1793,7 +1795,7 @@ export_laspcem_snp(sem_path: str, output_path: str = "", setup_name: str = "", s
 | `setup_name` | str | 否 | 自动探测 | setup 名（显示名） |
 | `solution_name` | str | 否 | `算法_<setup基名>` | 解名，如 `FEM_Setup1`（不是 `.sem` 里的内部 id `FEM_1`） |
 | `sweeping_parameters` | dict | 否 | 自动抽变量 | `{变量: ['nominal', ...]}` |
-| `timeout_seconds` | int | 否 | 600 | **导出阶段**最长等待秒数 |
+| `timeout_seconds` | int | 否 | 120 | **导出阶段**最长等待秒数（正常 8–11 s；旧默认 600 与 MCP 客户端超时同值，会让调用方先超时、拿不到工具自己的错误码） |
 
 返回：`{"success": true, "output_path": "...s2p", "requested_output_path": "...sNp", "exported": true,
 "artifacts": [{"type": "snp", "path": "...s2p", "generated_by": "export_laspcem_snp"}], "file_uri": "file:///...", "download_url": "...", "markdown_link": "...", "setup_name": "Setup1(FEM)", "solution_name": "FEM_Setup1", "solved_first": bool, "elapsed_seconds": 5.1, "exit_code": 1, "script_log": "...", "message": "..."}`
@@ -1808,6 +1810,8 @@ export_laspcem_snp(sem_path: str, output_path: str = "", setup_name: str = "", s
   `solution_candidates` 也以它为准 —— 由此避免「setup 叫 `RF` 而拿 `FEM_Setup1` 去导」这类静默失败。
 - **`EXPORT_NO_SOLUTION`**：`GetAllSolution()` 返回空（工程没有可用解）时立即失败，不再白等满 `timeout_seconds`。
 - `SOLVE_REQUIRED`（工程未求解；返回体带 `suggested` = 建议的求解任务参数、`running_solve_task` = 该工程已在跑的任务 id）、`EXPORT_EMPTY`（产物只有表头、0 行数值）、`EXPORT_NO_OUTPUT`、`PROJECT_IN_USE`、`SETUP_NOT_FOUND`。
+- **`EXPORT_STALLED`**：脚本日志长时间无新增、也没有产物 ⇒ 判定 GUI 卡在模态框（实测：输出目录不存在时 LASPCEM 弹窗等人，旧版会白等到超时，调用方只看到 MCP 超时）。停滞阈值取 `min(60 s, timeout_seconds/2)`（窗口被缩到 30 s 时也能触发）。返回体带 `wait_reason`（`no_output`/`script_failed`/`exited`/`stalled`/`timeout`）。
+- **输出目录自动创建**：`output_path` 的父目录不存在时会先 `mkdir -p`；建不出来/不可写直接 `INVALID_PATH`，**不启动 GUI**（这是上面那次挂死的根因）。
 - **结果目录审计**：成功/失败返回体都带 `results_dir_before` / `results_dir_after`（`{exists, files, bytes}`）与 `results_dir_changed`，可据此判断“这次调用有没有动结果目录”。
 - **结果失效快速失败**：`is_solved=True` 但结果目录为空时，等待窗口自动缩到 **30 s**（默认 600 s），返回 `EXPORT_NO_OUTPUT` 并指出"疑似结果已失效（GUI Message 面板实测 error 892，旧版报 167）"，实测 32 s 返回（原 92 s）。
 - **结果目录（`<工程名>/1_Result`）不是硬门槛**：实测 BGA 工程把结果目录删掉后仍能导出（`.sem` 自带结果数据，打开工程时目录会被重建，4.2 s 出 91 行）。所以只在返回里记 `results_present_before`，真正导不出来由 `EXPORT_NO_OUTPUT` 兜底。

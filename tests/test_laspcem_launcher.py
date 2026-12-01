@@ -339,7 +339,7 @@ def test_export_uses_port_suffixed_artifact(tmp_path, monkeypatch):
     monkeypatch.setattr(L, "_results_present", lambda p: True)      # 结果目录不在本用例范围
     art = tmp_path / "p.s2p"
     art.write_text("! touchstone\n1.0 2.0 3.0\n", encoding="utf-8")
-    monkeypatch.setattr(L, "_wait_for_artifact", lambda out, proc, t, before_sig=None, log_path="": str(art))
+    monkeypatch.setattr(L, "_wait_for_artifact", lambda out, proc, t, before_sig=None, log_path="", **k: str(art))
     r = L.export_laspcem_snp(str(sem))
     assert r["success"] is True
     assert r["output_path"].endswith("p.s2p")
@@ -499,7 +499,7 @@ def test_export_empty_artifact_rejected(tmp_path, monkeypatch):
     monkeypatch.setattr(L, "_project_in_use", lambda p: [])
     monkeypatch.setattr(L, "_results_present", lambda p: True)
     monkeypatch.setattr(L, "_spawn_script", lambda e, s: (None, "t.py", None))
-    monkeypatch.setattr(L, "_wait_for_artifact", lambda o, p, t, before_sig=None, log_path="": str(art))
+    monkeypatch.setattr(L, "_wait_for_artifact", lambda o, p, t, before_sig=None, log_path="", **k: str(art))
     r = L.export_laspcem_snp(str(sem))
     assert r["success"] is False
     assert r["error_code"] == "EXPORT_EMPTY"
@@ -894,7 +894,7 @@ def test_export_proceeds_even_if_results_dir_missing(tmp_path, monkeypatch):
         spawned["n"] += 1
         return _P(), "s.py", None
 
-    def fake_wait(out, proc, timeout, before_sig=None, poll=1.0, log_path=""):
+    def fake_wait(out, proc, timeout, before_sig=None, poll=1.0, log_path="", **kw):
         art.write_text("! header\n1.0 2.0 3.0\n", encoding="utf-8")
         return str(art)
 
@@ -936,12 +936,14 @@ def test_export_reports_no_output(tmp_path, monkeypatch):
     sem.write_bytes(b"SolutionId FEM_1 Setup1(FEM)")
     monkeypatch.setattr(L, "_resolve_exe", lambda p: (r"D:\fake\laspcem.exe", None))
     monkeypatch.setattr(L, "_spawn_script", lambda exe, s: (None, "tmp.py", None))
-    monkeypatch.setattr(L, "_wait_for_artifact", lambda out, proc, t, before_sig=None, log_path="": None)
+    monkeypatch.setattr(L, "_wait_for_artifact", lambda out, proc, t, before_sig=None, log_path="", **k: None)
     monkeypatch.setattr(L, "_results_present", lambda p: True)
     r = L.export_laspcem_snp(str(sem))
     assert r["success"] is False
     assert r["error_code"] == "EXPORT_NO_OUTPUT"
     assert "script_log" in r.get("details", {})
+    # 成功体有 solution_candidates_source，失败体也必须有（同一个工具的契约不能只在一半里）
+    assert r["details"]["solution_candidates_source"] in ("runtime", "sem")
 
 
 def test_export_rejects_directory_output_path(tmp_path):
@@ -1196,6 +1198,10 @@ def test_open_laspcem_project_starts_new_instance_for_unopened_project(tmp_path,
 
     class _Child:
         pid = 7777
+        returncode = None
+
+        def poll(self):
+            return None
 
     monkeypatch.setattr(L, "_resolve_exe", lambda p: (r"D:\fake\laspcem.exe", None))
     monkeypatch.setattr(L, "find_laspcem_processes", lambda: [
@@ -1221,6 +1227,10 @@ def test_open_laspcem_project_force_new_instance(tmp_path, monkeypatch):
 
     class _Child:
         pid = 8888
+        returncode = None
+
+        def poll(self):
+            return None
 
     monkeypatch.setattr(L, "_resolve_exe", lambda p: (r"D:\fake\laspcem.exe", None))
     monkeypatch.setattr(L, "find_laspcem_processes", lambda: [
@@ -1438,7 +1448,7 @@ def test_export_short_waits_when_results_missing(tmp_path, monkeypatch):
     sem.write_bytes(b"SolutionId FEM_1 Setup1(FEM)")
     seen = {}
 
-    def fake_wait(out, proc, timeout, before_sig=None, poll=1.0, log_path=""):
+    def fake_wait(out, proc, timeout, before_sig=None, poll=1.0, log_path="", **kw):
         seen["timeout"] = timeout
 
     monkeypatch.setattr(L, "_resolve_exe", lambda p: ("x", None))
@@ -1463,7 +1473,7 @@ def test_export_uses_full_timeout_when_results_present(tmp_path, monkeypatch):
     sem.write_bytes(b"SolutionId FEM_1 Setup1(FEM)")
     seen = {}
 
-    def fake_wait(out, proc, timeout, before_sig=None, poll=1.0, log_path=""):
+    def fake_wait(out, proc, timeout, before_sig=None, poll=1.0, log_path="", **kw):
         seen["timeout"] = timeout
 
     monkeypatch.setattr(L, "_resolve_exe", lambda p: ("x", None))
@@ -1601,3 +1611,119 @@ def test_import_waits_when_script_log_clean(tmp_path):
     got = L._wait_for_new_sems(str(out), {}, None, 0.3, poll=0.01, script_log=str(log))
     assert got == []
     assert _t.time() - t0 >= 0.3
+
+
+
+# --------------------------------------------------------------------------
+# 全量检查发现的问题回归：导出目录不存在 / 等待停摆 / open 假成功
+# --------------------------------------------------------------------------
+def test_export_creates_missing_output_dir(tmp_path, monkeypatch):
+    """输出目录不存在时要自动创建（旧版不建 ⇒ LASPCEM 弹模态框、白等到超时）。"""
+    import servers.laspcem.launcher as L
+
+    sem = tmp_path / "p.sem"
+    sem.write_bytes(b"SolutionId FEM_1 Setup1(FEM)")
+    missing = tmp_path / "deep" / "nested"
+    assert not missing.exists()
+
+    monkeypatch.setattr(L, "_resolve_exe", lambda p: (r"D:\fake\laspcem.exe", None))
+    monkeypatch.setattr(L, "_spawn_script", lambda exe, s: (None, "tmp.py", None))
+    monkeypatch.setattr(L, "_results_present", lambda p: True)
+    art = tmp_path / "p.s2p"
+    art.write_text("! touchstone\n1.0 2.0 3.0\n", encoding="utf-8")
+    monkeypatch.setattr(L, "_wait_for_artifact",
+                        lambda out, proc, t, before_sig=None, log_path="", **k: str(art))
+
+    r = L.export_laspcem_snp(str(sem), output_path=str(missing / "x.sNp"))
+    assert r["success"] is True, r
+    assert missing.is_dir()
+
+
+def test_export_rejects_uncreatable_dir(tmp_path, monkeypatch):
+    """父级是文件、目录建不出来 ⇒ 立刻 INVALID_PATH，不启动 GUI。"""
+    import servers.laspcem.launcher as L
+
+    sem = tmp_path / "p.sem"
+    sem.write_bytes(b"SolutionId FEM_1 Setup1(FEM)")
+    blocker = tmp_path / "blocker"
+    blocker.write_text("i am a file", encoding="utf-8")
+
+    monkeypatch.setattr(L, "_resolve_exe", lambda p: (r"D:\fake\laspcem.exe", None))
+
+    def _no_spawn(*a, **k):
+        raise AssertionError("坏路径不该启动 GUI")
+
+    monkeypatch.setattr(L, "_spawn_script", _no_spawn)
+    monkeypatch.setattr(L, "_results_present", lambda p: True)
+
+    r = L.export_laspcem_snp(str(sem), output_path=str(blocker / "sub" / "x.sNp"))
+    assert r["success"] is False
+    assert r["error_code"] == "INVALID_PATH"
+
+
+def test_wait_artifact_stall_scales_with_timeout(tmp_path):
+    """timeout 只有 2 s 时，stall 阈值也要缩下来（固定 60 s 就成了死逻辑）。"""
+    import time as _t
+
+    import servers.laspcem.launcher as L
+
+    log = tmp_path / "s.log"
+    log.write_text("BEGIN export-snp\n", encoding="utf-8")
+    reason: dict[str, str] = {}
+    t0 = _t.time()
+    got = L._wait_for_artifact(str(tmp_path / "x.sNp"), None, 2, poll=0.05,
+                               log_path=str(log), settle=0.05, stall_seconds=60,
+                               reason=reason)
+    assert got is None and reason.get("code") == "stalled"
+    assert _t.time() - t0 < 1.8          # 在 timeout 之前就收手了
+
+
+def test_script_log_failed_agrees_with_state(tmp_path):
+    """日志失败判定只有一条实现（_script_log_failed 复用 _read_export_state）。"""
+    import servers.laspcem.launcher as L
+
+    ok = tmp_path / "ok.log"
+    ok.write_text("BEGIN export-snp\nOK export-snp\n", encoding="utf-8")
+    bad = tmp_path / "bad.log"
+    bad.write_text("BEGIN export-snp\nTraceback (most recent call last):\n", encoding="utf-8")
+    assert L._script_log_failed(str(ok)) is False
+    assert L._script_log_failed(str(bad)) is True
+    assert L._script_log_failed(str(bad)) == L._read_export_state(str(bad))["failed"]
+
+
+def test_wait_for_artifact_reports_stall(tmp_path):
+    """GUI 卡在模态框：日志不增长且无产物 ⇒ 立刻按 stalled 收手，别等到 timeout。"""
+    import servers.laspcem.launcher as L
+
+    log = tmp_path / "s.log"
+    log.write_text("BEGIN export-snp\n", encoding="utf-8")   # 之后永不增长
+    reason: dict[str, str] = {}
+    got = L._wait_for_artifact(str(tmp_path / "x.sNp"), None, 30, poll=0.02,
+                               log_path=str(log), settle=0.05, stall_seconds=0.3,
+                               reason=reason)
+    assert got is None
+    assert reason.get("code") == "stalled"
+
+
+def test_open_project_reports_exited_instance(tmp_path, monkeypatch):
+    """实例起来 3 s 内就退 ⇒ 不能报 success（实测有实例自退而工具回了成功）。"""
+    import servers.laspcem.launcher as L
+
+    sem = tmp_path / "p.sem"
+    sem.write_bytes(b"SolutionId FEM_1 Setup1(FEM)")
+
+    class _Dead:
+        pid = 4321
+        returncode = 7
+
+        def poll(self):
+            return 7
+
+    monkeypatch.setattr(L, "_resolve_exe", lambda p: (r"D:\fake\laspcem.exe", None))
+    monkeypatch.setattr(L, "find_laspcem_processes", lambda: [])
+    monkeypatch.setattr(L.subprocess, "Popen", lambda *a, **k: _Dead())
+    monkeypatch.setattr(L.time, "sleep", lambda s: None)
+
+    r = L.open_laspcem_project(str(sem))
+    assert r["success"] is False
+    assert r["error_code"] == "LAUNCH_EXITED"
