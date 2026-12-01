@@ -13,6 +13,7 @@ unresolved_double_keys —— 早前按 string 布局硬解 double 会解出 1.9
 
 from __future__ import annotations
 
+import bisect
 import re
 from pathlib import Path
 from typing import Any
@@ -259,17 +260,154 @@ def detect_setup_names(sem_path: str) -> list[str]:
 
     实测：CPW_SL 工程求解后 .sem 里 `Setup1(FEM)` 出现 67 次，裸 `Setup1` 只有 3 次（且都是
     `Setup1(FEM)` 的子串）⇒ 直接传 `Setup1` 给 cem.FEMAnalyze 会找不到 setup、静默空转。
+
+    名字不叫 `Setup*` 的工程（实测 `RF` / `S11`）在 `.sem` 里没有可锚定的字面量形态，
+    此时回落到结果目录的 `1_Result/RecordID.log`（求解后由 LASPCEM 写入，
+    格式 `<setup>:*:<算法>:*:<序号>`，如 `RF:*:FEM:*:1`）。
     """
     data = Path(sem_path).read_bytes()
     counts: dict[str, int] = {}
     for m in _SETUP_RE.finditer(data):
         name = m.group(1).decode("ascii", "ignore")
         counts[name] = counts.get(name, 0) + 1
-    return [n for n, _ in sorted(counts.items(), key=lambda kv: ("(" in kv[0], kv[1]), reverse=True)]
+    names = [n for n, _ in sorted(counts.items(), key=lambda kv: ("(" in kv[0], kv[1]), reverse=True)]
+    if names:
+        return names
+    rec = record_id_setup(sem_path)
+    return [rec] if rec else []
+
+
+def record_id_setup(sem_path: str) -> str:
+    """从 `<stem>/1_Result/RecordID.log` 取 setup 名（求解后才有），读不到返回空串。
+
+    实测格式：`RF:*:FEM:*:1` —— 第一段 setup 名、第三段算法。未求解的工程没有这个文件。
+    """
+    p = Path(sem_path)
+    base = p.with_suffix("") if p.suffix.lower() == ".sem" else p
+    try:
+        text = (base / "1_Result" / "RecordID.log").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    parts = text.strip().split(":")
+    name = parts[0].strip() if parts else ""
+    return name if _IDENT_RE.match(name) else ""
+
+
+#: .aedt 里的块起始：`$begin '<名字>'`
+_AEDT_BEGIN_RE = re.compile(r"\$begin\s+'(?P<name>[^']+)'")
+
+#: setup 块的判别锚点（HFSS 的 SolveSetups 布局里每个 setup 都有）
+_AEDT_SETUP_ANCHOR_RE = re.compile(r"SetupType\s*=")
+
+
+def detect_setup_names_from_aedt(aedt_path: str) -> list[str]:
+    """从源 `.aedt` 文本里读 setup 名（导入后 `.sem` 里叫 `RF` 这类非常规名字时最可靠的来源）。
+
+    HFSS 的 SolveSetups 布局：
+        $begin 'RF'
+            ID=0
+            SetupType='HfssDriven'
+            $begin 'MeshLink' … $end 'MeshLink'
+            $begin 'Sweeps'   … $end 'Sweeps'
+        $end 'RF'
+
+    ⚠️ setup 块**不是叶子块**（里面还嵌 MeshLink/Sweeps），所以不能按「块内无 $begin」认。
+    做法：以每个 `SetupType=` 为锚点，往上找**最近的、且尚未闭合**的 `$begin` —— 那个名字就是 setup 名。
+    """
+    try:
+        text = Path(aedt_path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    begins = [(m.start(), m.group("name")) for m in _AEDT_BEGIN_RE.finditer(text)]
+    if not begins:
+        return []
+    starts = [b[0] for b in begins]
+    names: list[str] = []
+    for m in _AEDT_SETUP_ANCHOR_RE.finditer(text):
+        pos = m.start()
+        idx = bisect.bisect_right(starts, pos) - 1
+        while idx >= 0:
+            start, name = begins[idx]
+            # 该块必须还没结束（`$end '<名字>'` 第一次出现要在锚点之后）
+            if text.find(f"$end '{name}'", start) > pos:
+                if name and name not in names:
+                    names.append(name)
+                break
+            idx -= 1
+    return names
+
+
+def read_sweep_info(sem_path: str) -> dict[str, Any]:
+    """读该工程的频率扫描概况（求解过才有数据），读不到返回空 dict。
+
+    数据源优先级（都是落盘事实，不需要开 GUI）：
+      1. `<stem>/1_Result/Design_POST/Design.net` —— 首行 `S <总点数> <nport> <nport>`，
+         之后**只有一个数值的行**就是已完成频点；能给出总点数/已完成/频率范围。
+      2. `<stem>/1_Result/samplepoints_*.spt` —— 求解前就有的采样点文件，只能给点数。
+    """
+    p = Path(sem_path)
+    base = p.with_suffix("") if p.suffix.lower() == ".sem" else p
+    net = base / "1_Result" / "Design_POST" / "Design.net"
+    if net.is_file():
+        try:
+            lines = net.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            lines = []
+        total, freqs = 0, []
+        if lines:
+            head = lines[0].split()
+            if len(head) >= 2 and head[0].upper() == "S" and head[1].isdigit():
+                total = int(head[1])
+        for ln in lines[1:]:
+            tok = ln.split()
+            if len(tok) == 1:
+                try:
+                    freqs.append(float(tok[0]))
+                except ValueError:
+                    continue
+        if total or freqs:
+            done = len(freqs)
+            complete = bool(total and done >= total)
+            return {
+                "sweep_source": "Design_POST/Design.net",
+                "sweep_total": total or None,
+                "sweep_done": done,
+                "sweep_first_mhz": freqs[0] if freqs else None,
+                # ⚠️ 只是「最后一个**已完成**频点」，不是扫频上界：跑到一半时它是中间值
+                # （实测 ATT0dB 43.3% 时报 12800 MHz，而上限是 30000）。
+                "sweep_last_completed_mhz": freqs[-1] if freqs else None,
+                # 只有跑满才能确定上界；没跑满一律 None，别用已完成点冒充
+                "sweep_end_mhz": freqs[-1] if (complete and freqs) else None,
+                "sweep_range_complete": complete,
+            }
+    spt = sorted((base / "1_Result").glob("samplepoints_*.spt")) if (base / "1_Result").is_dir() else []
+    counts = []
+    for f in spt:
+        try:
+            counts.append(max(0, len(f.read_text(encoding="utf-8", errors="replace").splitlines()) - 1))
+        except OSError:
+            continue
+    if counts:
+        return {
+            "sweep_source": "1_Result/samplepoints_*.spt",
+            "sweep_total": sum(counts),
+            "sweep_done": None,
+            "sweep_point_counts": counts,
+            # 求解前还没有已完成点/上界（.spt 只给点数，给不出频率范围）
+            "sweep_last_completed_mhz": None,
+            "sweep_end_mhz": None,
+            "sweep_range_complete": False,
+        }
+    return {}
 
 
 def detect_setup_name(sem_path: str) -> str:
-    """探测该传给 cem.FEMAnalyze 的 setup 名（带算法后缀的那个）。找不到返回空串。"""
+    """探测该传给 cem.FEMAnalyze 的 setup 名。找不到返回空串。
+
+    常规工程返回带算法后缀的那个（`Setup1(FEM)`）；`.sem` 里锚不到 `Setup*` 形态时
+    用 `1_Result/RecordID.log` 兜底，此时返回**裸名**（如 `RF`）——`split_setup_name("RF")`
+    会按 FEM 处理得到 `FEM_RF`，正是真解名。
+    """
     names = detect_setup_names(sem_path)
     return names[0] if names else ""
 

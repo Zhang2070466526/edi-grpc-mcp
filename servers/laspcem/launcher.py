@@ -37,10 +37,12 @@ from servers.laspcem.setup_reader import (
     detect_port_count,
     detect_setup_name,
     detect_setup_names,
+    detect_setup_names_from_aedt,
     detect_solution_names,
     extract_design_variables,
     is_solved,
     read_setup_report,
+    read_sweep_info,
     split_setup_name,
 )
 from servers.utils import (
@@ -248,7 +250,9 @@ def close_laspcem_project(sem_path: str, force: bool = False,
         "closed": closed,
         "remaining": remaining,
         "message": (f"已关闭 {len(closed)} 个打开该工程的实例（PID {closed}）" if closed
-                    else "没有实例在打开该工程（可能已关闭）"),
+                    else "没有实例在打开该工程（可能已关闭）；若这是任务被打断留下的 "
+                         "`laspcem.exe /session <脚本>` 实例，传 include_script_sessions=True 再关，"
+                         "或直接用 laspcem_cleanup_orphans"),
     }
     if failed:
         resp["details"] = {"failed": failed}
@@ -307,10 +311,19 @@ def _solve_hint(setup: str, script_log: str, sem_path: str) -> str:
         return ("等待超时：求解器进程还在跑或一直没退出。看 scheduler 负载，或加大 timeout_seconds；"
                 f"本次 setup={setup}。")
     if "saw_solver=False" in log:
+        cands = detect_setup_names(sem_path)[:3]
+        extra = ""
+        if not cands:
+            # setup 名不叫 Setup*（实测 `RF`）时 .sem 里锚不到；这时必须让调用方显式传名，
+            # 否则默认的 Setup1 一定空转
+            extra = (".sem 里探测不到 setup 名（名字不叫 Setup* 的工程，如 RF/S11）："
+                     "请显式传 setup_name —— 值可从 import_aedt_as_sem 返回的 setup_candidates 拿，"
+                     "或看源 .aedt 的 SolveSetups 块名。")
         return ("脚本执行了但整个等待期都没出现 mpiexec/phofem ⇒ 求解没被触发。"
-                f"重点查 setup 名（本次用 {setup}，.sem 里的候选 "
-                f"{detect_setup_names(sem_path)[:3]}，传给 API 必须用显示名去掉括号）、"
-                "工程是否需要先在 GUI 里 Check/Redo Mesh，以及 GUI 的 Message 面板有没有弹窗报错。")
+                f"重点查 setup 名（本次用 {setup}，.sem 里的候选 {cands}，"
+                "传给 API 必须用显示名去掉括号）、"
+                "工程是否需要先在 GUI 里 Check/Redo Mesh，以及 GUI 的 Message 面板有没有弹窗报错。"
+                + extra)
     return f"见 script_log_tail（脚本路径与进程信息都在里面）；setup={setup}。"
 
 
@@ -439,14 +452,172 @@ def solve_progress(sem_path: str, since: float = 0.0) -> dict[str, Any]:
             max_passes = (read_setup_report(str(Path(sem_path))).get("setup") or {}).get("MaxNumberOfPass")
         except Exception:  # noqa: BLE001 — 进度展示失败不影响求解
             max_passes = None
+    # 扫频阶段 Prog.log 不再前进（末行常年停在 "Iter6: FEM solver finished"），
+    # 真正在动的是 1_Result/Design_POST/Design.net：首行 `S <总点数> <p> <p>`，
+    # 每算完一个频点就多一行「只有一个数值」的行 ⇒ 用它给扫频进度。
+    sweep: dict[str, Any] = {}
+    try:
+        sweep = read_sweep_info(str(Path(sem_path)))
+    except Exception:  # noqa: BLE001
+        sweep = {}
+    if sweep.get("sweep_total") and sweep.get("sweep_done") is not None:
+        sweep["sweep_percent"] = round(100.0 * sweep["sweep_done"] / sweep["sweep_total"], 1)
     return {
         "adapt_iterations": iters,
         "log_bytes": log_bytes,
         "last_log_line": last_line[:200],
         "max_passes": max_passes,
+        **sweep,
         "progress_note": ("adapt_iterations 是 Hofem_adapt_itr*.log 计数，实测会超过 MaxNumberOfPass"
                           "（同一 pass 可产出多份），只能当粗略进度"),
     }
+
+
+def _design_post_snapshot(sem_path: str) -> dict[str, tuple[int, float]]:
+    """求解前给 `<stem>/1_Result/Design_POST` 拍个快照（文件名 → 大小+mtime）。
+
+    为什么要它：`_solve_stage` 原本数 `Design_POST` 里**全部**文件，而已求解的工程本来就有
+    `Design.net` 等 8 个文件（实测三个工程都是 8）⇒ 再求解时若在自适应阶段被掐，产物数
+    照样非 0，`_is_early_exit` 判 False、落 `SOLVE_NOT_SAVED` 且**不重试** —— 恰好把最该
+    重试的场景漏掉。有了快照就能只数"本次新增/被改写"的文件。
+    """
+    post = Path(sem_path).with_suffix("") / "1_Result" / "Design_POST"
+    out: dict[str, tuple[int, float]] = {}
+    try:
+        for f in post.iterdir():
+            if f.is_file():
+                try:
+                    st = f.stat()
+                except OSError:
+                    continue
+                out[f.name] = (st.st_size, st.st_mtime)
+    except OSError:
+        pass
+    return out
+
+
+def _solve_stage(sem_path: str,
+                 post_before: dict[str, tuple[int, float]] | None = None) -> dict[str, Any]:
+    """求解停在哪一阶段的落盘证据（供 SOLVE_NOT_SAVED / SOLVER_EXITED_EARLY 定位）。
+
+    `post_before`：求解前用 `_design_post_snapshot()` 拍的快照。给了就只把**本次新增/改写**的
+    产物算进 `post_dir_files`（早退判据用它，避免已求解工程的老 `Design_POST` 让"被掐"看起来像
+    "跑完了"）；不给则退化为"数全部"，此时 `post_dir_files == post_dir_files_total`。
+    两种口径下 `post_dir_files_total` 都是目录里的全部文件数。
+
+    只读 `<stem>/1_Result` 下的文件，不看 GUI：
+      * `Design_ADAPT/adapt_2D.log` —— 端口(2D)自适应，`[Goal#1>Iter#N>` 行数
+      * `Design_ADAPT/adapt.log`    —— 3D 自适应，同一套行格式
+      * `Design_POST/`              —— 扫频产物（`Design.net` 在长大 ⇒ 扫频在算）
+    实测：求解器被中断时 2D 会跑完、3D 可能连第一轮都没起，而 `Prog.log` 的最后一行
+    仍停在上一阶段的 "FEM solver finished"，光看日志末行根本分不清卡在哪。
+    """
+    base = Path(sem_path).with_suffix("")
+    res = base / "1_Result"
+
+    def _max_iter(path: Path) -> int:
+        """该日志里出现过的最大自适应轮次（读不到算 0）。"""
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return 0
+        nums = [int(n) for n in re.findall(r"Iter#(\d+)\s*>", text)]
+        return max(nums) if nums else 0
+
+    post = res / "Design_POST"
+    post_files = 0
+    post_files_total = 0
+    post_has_net = False
+    post_fresh_net = False
+    if post.is_dir():
+        try:
+            for f in post.iterdir():
+                if not f.is_file():
+                    continue
+                post_files_total += 1
+                try:
+                    st = f.stat()
+                    sig = (st.st_size, st.st_mtime)
+                except OSError:
+                    sig = None
+                fresh = (post_before is None
+                         or post_before.get(f.name) != sig)     # 未见过的名字或内容变了
+                if fresh:
+                    post_files += 1
+                    if f.name == "Design.net":
+                        post_fresh_net = True
+                if f.name == "Design.net":
+                    post_has_net = True
+        except OSError:
+            pass
+    info: dict[str, Any] = {
+        "adapt_2d_iterations": _max_iter(res / "Design_ADAPT" / "adapt_2D.log"),
+        "adapt_3d_iterations": _max_iter(res / "Design_ADAPT" / "adapt.log"),
+        # post_dir_files = **本次**新增/改写的产物数（早退判据用它）；
+        # post_dir_files_total = 目录里全部文件数（老工程本来就有的，供诊断）
+        "post_dir_files": post_files,
+        "post_dir_files_total": post_files_total,
+        "post_has_design_net": post_has_net,
+        "post_has_fresh_design_net": post_fresh_net,
+    }
+    try:
+        info.update(read_sweep_info(str(Path(sem_path))))
+    except Exception:  # noqa: BLE001 — 只做诊断，读不到不影响主流程
+        pass
+    return info
+
+
+#: 早退判定：求解器在自适应/建网格阶段就没了，且没有任何扫频产物
+#: （`mesh_build` 是 LASPCEM 另一种启动形态，见 _classify_solve_stage 注释）
+_EARLY_EXIT_STAGES = ("port_adaptive_2d", "adaptive_3d", "mesh_build")
+
+
+def _classify_solve_stage(stage: dict[str, Any], cmdlines: str = "") -> str:
+    """把「停在哪一阶段」从落盘证据里判出来。
+
+    顺序按命令行（最直接）→ 产物推断，避免只看 `Prog.log` 末行（它永远停在上一阶段的
+    "FEM solver finished"）。
+    """
+    if "FREQ-SWEEP" in cmdlines:
+        return "freq_sweep"
+    if "ADAPTIVE-MESH-2D" in cmdlines:
+        return "port_adaptive_2d"
+    if "ADAPTIVE-MESH" in cmdlines:
+        return "adaptive_3d"
+    # 实测第二种形态：`mpiexec -n 4 … laspcem /background …/Design_MESH.py`
+    # 命令行里没有 ADAPTIVE-MESH 字样，只能靠 Design_MESH 认成"在搭/自适应网格"；
+    # 否则 2D/3D 轮数都为 0 时会落到 unknown → 不算早退 → 不重试。
+    if "Design_MESH" in cmdlines:
+        return "mesh_build"
+    if stage.get("adapt_3d_iterations"):
+        return "adaptive_3d"
+    if stage.get("adapt_2d_iterations"):
+        return "port_adaptive_2d"
+    return "unknown"
+
+
+def _is_early_exit(stage_name: str, stage: dict[str, Any],
+                   log_finished: bool | None = None) -> bool:
+    """求解器是不是「早退」（被掐/崩）而不是正常跑完没保存。
+
+    判据（前提都是"本次没有新增/改写的 `Design_POST` 产物"，`post_dir_files == 0`）：
+      ①停在自适应/建网格阶段（`port_adaptive_2d`/`adaptive_3d`/`mesh_build`）；
+      ②或者阶段认不出（`unknown`，cmdline 无特征且 2D/3D 轮数都为 0）而求解日志**没能确认**
+        正常结束（`log_finished` 不是 True）—— 覆盖"求解器刚起来就崩、日志来不及写轮次"。
+
+    **不看跑了多久**：慢模型光自适应就要几分钟，被掐时 `solver_seconds` 很容易 >120 s，
+    拿时长当门槛会把这种情况误判成 `SOLVE_NOT_SAVED` 从而不重跑；而正常跑完的工程
+    一定有 `Design_POST` 或有效解（结果只落工作副本时 `post_dir_files > 0`，也进不了这个分支）。
+    时长只写进 message，供人判断。
+    """
+    if int(stage.get("post_dir_files") or 0) != 0:
+        return False                                   # 本次有扫频产物 ⇒ 不是早退
+    if stage_name in _EARLY_EXIT_STAGES:
+        return True
+    # 兜底：阶段认不出（cmdline 没有任何特征、2D/3D 轮数都还是 0 —— 例如求解器刚起来就崩、
+    # 日志来不及写轮次），只要求解日志**没能确认**正常结束，也按早退处理；
+    # 否则这种运行会落 SOLVE_NOT_SAVED 且不重试，正好漏掉最该重试的一类。
+    return stage_name == "unknown" and log_finished is not True
 
 
 def _running_solve_task_for(sem_path: str) -> str | None:
@@ -892,6 +1063,61 @@ def _busy_response(held: list[dict[str, Any]], action: str) -> dict[str, Any]:
     )
 
 
+def _read_text(path: str) -> str:
+    """读小日志文件（读不到返回空串）。导出/求解的等待循环每轮都要看日志，统一走这里。"""
+    try:
+        return Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def _parse_export_solutions(text: str) -> dict[str, Any]:
+    """从导出脚本日志文本里取 LASPCEM 回报的真实解名。
+
+    脚本首步会写 `solutions=[...]`（`report.GetAllSolution()` 的原样返回）；
+    如果推测名不在里面，还会写 `SOLUTION_FALLBACK want=… picked=…`。
+    返回 `{"solutions": [...] | None, "picked": str, "no_solution": bool}`。
+    """
+    out: dict[str, Any] = {"solutions": None, "picked": "", "no_solution": False}
+    m = re.search(r"^solutions=(.*)$", text, re.M)
+    if m:
+        raw = m.group(1).strip()
+        if raw.startswith("[") and raw.endswith("]"):
+            out["solutions"] = [s.strip().strip("'\"") for s in raw[1:-1].split(",") if s.strip()]
+        elif raw in ("None", ""):
+            out["solutions"] = None
+    m = re.search(r"SOLUTION_FALLBACK want='?([^'\s]+)'?\s+picked='?([^'\s]+)'?", text)
+    if m:
+        out["picked"] = m.group(2)
+    out["no_solution"] = "NO_SOLUTION" in text
+    return out
+
+
+def _read_export_solutions(log_path: str) -> dict[str, Any]:
+    """读日志文件并解析解名（对外保持不变）。"""
+    return _parse_export_solutions(_read_text(log_path))
+
+
+def _read_export_state(log_path: str) -> dict[str, Any]:
+    """一次读盘拿到等待循环要的全部信号：脚本是否异常 + 解名/无解。
+
+    原来每轮 poll 分别调 `_script_log_failed` 和 `_read_export_solutions`，同一文件读两遍。
+    """
+    text = _read_text(log_path)
+    state = _parse_export_solutions(text)
+    state["failed"] = _text_has_failure(text)
+    return state
+
+
+#: 脚本/日志里能确认"已经失败"的痕迹（导入侧还会多认 LASPCEM 自己的报错串）
+_FAILURE_MARKERS: tuple[str, ...] = ("Traceback (most recent call last)",)
+
+
+def _text_has_failure(text: str, extra: tuple[str, ...] = ()) -> bool:
+    """日志文本里有没有失败痕迹。三处等待循环（导入/导出/求解）共用这一份判据。"""
+    return any(m in text for m in _FAILURE_MARKERS) or any(m in text for m in extra)
+
+
 def _script_log_failed(log_path: str) -> bool:
     """脚本日志里已有失败痕迹（traceback）⇒ 不必再等 GUI 退出或等满 timeout。
 
@@ -900,37 +1126,47 @@ def _script_log_failed(log_path: str) -> bool:
     这个提前结束信号 ⇒ 失败路径会白等满 timeout（实测 report 撞无效工程 600 s，
     并把单 worker 占死，后续异步任务全部排队）。
     """
-    try:
-        text = Path(log_path).read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return False
-    return "Traceback (most recent call last)" in text
+    return _text_has_failure(_read_text(log_path))
 
 
 def _wait_for_artifact(out: str, proc: subprocess.Popen | None, timeout_seconds: int,
                        before_sig: tuple[int, float] | None = None,
-                       poll: float = 1.0, log_path: str = "") -> str | None:
-    """等导出产物**真的被本次导出改写**（不能把上一次遗留的同名文件当成功）。
+                       poll: float = 1.0, log_path: str = "",
+                       settle: float = 1.5) -> str | None:
+    """等导出产物**真的被本次导出改写且写稳**（不能把上一次遗留的同名文件当成功）。
 
-    实测坑：目录里已有 `x.s2p` 时，直接 `_resolve_snp_output()` 会立刻返回旧文件 ⇒
+    实测坑①：目录里已有 `x.s2p` 时，直接 `_resolve_snp_output()` 会立刻返回旧文件 ⇒
     错解名也能 0.1 s 报 success（假成功）。所以要求文件指纹（大小+mtime）与导出前不同。
+    实测坑②：LASPCEM 先建文件写表头、随后才灌数据行 —— 只看「文件变了」就返回会在
+    半截处收手，`_snp_data_rows` 数到 0 行 ⇒ 假 `EXPORT_EMPTY`（实测 7.3 s 返回 0 行，
+    再等一会儿同一文件就是 407 行）。因此要求**大小在 `settle` 秒内保持不变**才认。
     也不能等进程退出：ExportSnpFile 完成后 GUI 常常很久不退。
     """
     t0 = time.time()
+    # settle 不能吃掉整个等待窗口（小 timeout 的调用/单测否则永远等不到"写稳"）
+    settle = max(0.05, min(float(settle), max(0.05, timeout_seconds / 2.0)))
+    last: tuple[int, float] | None = None
+    stable_since = 0.0
     while True:
         actual = _resolve_snp_output(out)
         if actual:
             sig = _file_sig(actual)
             if sig is not None and sig != before_sig and sig[0] > 0:
-                return actual
+                if sig != last:                    # 还在写 ⇒ 重新计时
+                    last, stable_since = sig, time.time()
+                elif time.time() - stable_since >= settle:
+                    return actual
         if proc is not None and proc.poll() is not None:
             time.sleep(2)
             actual = _resolve_snp_output(out)
             sig = _file_sig(actual) if actual else None
             return actual if sig is not None and sig != before_sig and sig[0] > 0 else None
-        if log_path and _script_log_failed(log_path):
-            # 脚本已抛异常 ⇒ 不会再有产物，立刻收手（别再等满 timeout）
-            return None
+        if log_path:
+            # 脚本异常 / 判定"工程里没有解" ⇒ 不会再有产物，立刻收手（别再等满 timeout）。
+            # 一次读盘拿两个信号，别每轮读两遍同一个文件。
+            st = _read_export_state(log_path)
+            if st["failed"] or st["no_solution"]:
+                return None
         if time.time() - t0 > timeout_seconds:
             return None
         time.sleep(poll)
@@ -984,7 +1220,7 @@ def run_laspcem_solve(
     bad_setup = _check_explicit_setup(resolved, setup_name)
     if bad_setup:
         return bad_setup
-    setup = _resolve_setup_name(resolved, setup_name)
+    setup, setup_source = _resolve_setup_name_ex(resolved, setup_name)
     held = _project_in_use(resolved)
     if held:
         return _busy_response(held, "求解")
@@ -993,6 +1229,9 @@ def run_laspcem_solve(
     before = detect_solution_names(resolved)
     size_before = Path(resolved).stat().st_size
     results_dir_before = _dir_stat(_results_dir(resolved))
+    # 早退判定只认"本次新增/改写的产物"：已求解工程本来就有 8 个 Design_POST 文件，
+    # 直接数全部会把"自适应阶段被掐"误判成"跑完了没存"
+    post_before = _design_post_snapshot(resolved)
     log = default_log_path("solve")
 
     proc, script_path, spawn_err = _spawn_script(
@@ -1038,7 +1277,19 @@ def run_laspcem_solve(
     # 结果常常只落在 <stem>/1_Result 的工作副本里 ⇒ 补一次 Open+SaveAs 合并回顶层 .sem
     persist = None
     if wait["saw_solver"] and not wait.get("cancelled") and not is_solved(resolved):
+        # ⚠️ 早退的工程补 SaveAs 只会把半成品网格写进原 .sem（实测 337 KB → 395 KB 仍无解，
+        # 下次还得 Redo Mesh 重算、工程越写越大）⇒ 先留字节快照，补保存后仍"无解"就回滚。
+        try:
+            sem_backup: bytes | None = Path(resolved).read_bytes()
+        except OSError:
+            sem_backup = None
         persist = _persist_solution(resolved, exe)
+        if sem_backup is not None and not is_solved(resolved):
+            try:
+                Path(resolved).write_bytes(sem_backup)
+                persist["rolled_back"] = True
+            except OSError:
+                persist["rolled_back"] = False
         after = detect_solution_names(resolved)
         size_after = Path(resolved).stat().st_size
     # 求解脚本本身不写日志（包装会抑制异步求解），这里把关键事实落到工具侧日志
@@ -1061,6 +1312,9 @@ def run_laspcem_solve(
     finished, solve_log_path = _solve_log_verdict(resolved)
     evidence = {
         "setup_name": setup,
+        # 名字来源：explicit / detected / fallback_default（兜底那一档最可疑，成功体也要带，
+        # 否则调用方无法判断"这个 RF 是探测到的还是我方硬塞的 Setup1"）
+        "setup_name_source": setup_source,
         "was_solved": was_solved,
         "saw_solver": wait["saw_solver"],
         "solver_seconds": wait["solver_seconds"],
@@ -1126,8 +1380,15 @@ def run_laspcem_solve(
         if before:
             hint += (f"（工程里已有解 {', '.join(before)}：也可能是 LASPCEM 认为结果已是最新而跳过；"
                      "要重算请先让模型发生变化——改变量/几何后它会自己重算）")
+        # setup 名是"探测不到、退用 Setup1"时，本分支的根因很可能就是名字错（静默空转）：
+        # 别让调用方去猜"结果已最新"还是"名字不对"，直接给可操作错误码。
+        code = "SETUP_NAME_UNKNOWN" if setup_source == "fallback_default" else "SOLVE_NOT_TRIGGERED"
+        if code == "SETUP_NAME_UNKNOWN":
+            hint = (f"`.sem` 里探测不到 setup 名，已退用 \"{setup}\"。请显式传 setup_name —— "
+                    "用 get_laspcem_setup 看 `setup_candidates`（未求解工程会从 .aedt 的 SolveSetups 块回源）。"
+                    "实测 setup 名不叫 Setup1 时，传裸 Setup1 会让 cem.FEMAnalyze 静默空转。")
         resp = error_response(
-            "SOLVE_NOT_TRIGGERED",
+            code,
             "脚本执行完毕但没有出现 mpiexec/phofem 求解器进程，判定没有真正求解",
             hint=hint,
         )
@@ -1157,13 +1418,32 @@ def run_laspcem_solve(
         return resp
 
     if not is_solved(resolved):
-        # 求解跑过、也补了 SaveAs，但顶层 .sem 仍无解记录 ⇒ 不能报成功
+        # 求解跑过、也补了 SaveAs，但顶层 .sem 仍无解记录 ⇒ 不能报成功。
+        # 光说「没保存」调用方没法判断下一步，所以把「停在哪一阶段」一起给出来；
+        # 停在自适应且没有任何扫频产物 = 求解器被提前终止（早退），属**可重试**，给独立错误码。
+        stage = _solve_stage(resolved, post_before=post_before)
+        cmds = " | ".join(str(p.get("cmdline", "")) for p in (wait.get("solver_processes") or []))
+        where = _classify_solve_stage(stage, cmds)
+        early = _is_early_exit(where, stage, finished)
+        code = "SOLVER_EXITED_EARLY" if early else "SOLVE_NOT_SAVED"
+        # 诊断字段统一放**顶层**（与 evidence 同层），别一半在 details、一半在顶层让消费方猜：
+        # `stage` 是阶段名字符串，`**stage` 是 _solve_stage() 的 dict（轮数/产物），
+        # 两者都展开进同一个 update；persist 只从 evidence 走，不再单独传给 error_response。
         resp = error_response(
-            "SOLVE_NOT_SAVED",
-            "求解结束（并已补一次 SaveAs），但顶层 .sem 里仍没有解记录",
-            hint=("结果可能只写在工作副本 <stem>/1_Result；看 persist.script_log 与 GUI 的 Message 面板。"),
-            persist=persist,
+            code,
+            (f"求解器只跑了 {round(wait.get('solver_seconds') or 0, 1)}s 就在 {where} 阶段消失，"
+             f"顶层 .sem 无解记录" if early else
+             "求解结束（并已补一次 SaveAs），但顶层 .sem 里仍没有解记录")
+            + (f"（2D 自适应 {stage['adapt_2d_iterations']} 轮 / 3D 自适应 "
+               f"{stage['adapt_3d_iterations']} 轮 / 扫频产物 {stage['post_dir_files']} 个文件）"),
+            hint=("求解器在自适应阶段被提前终止（LASPCEM 侧行为，模型/设置没有任何报错），"
+                  "**重跑通常能过**；工具已回滚那次 SaveAs，原工程没有被半成品污染。"
+                  if early else
+                  "扫频有产物但无解记录 ⇒ 结果只写在工作副本，先看 persist.script_log。"),
+            retryable=bool(early),
         )
+        resp.update({"stage": where, "early_exit": early,
+                     "last_solver_cmdline": cmds[:400], **stage})
         resp.update(evidence)
         return resp
 
@@ -1178,14 +1458,27 @@ def run_laspcem_solve(
     }
 
 
-def _resolve_setup_name(sem_path: str, setup_name: str) -> str:
-    """确定交给 cem.FEMAnalyze 的 setup 名：调用方给的优先，否则从 .sem 探测。
+def _resolve_setup_name_ex(sem_path: str, setup_name: str) -> tuple[str, str]:
+    """确定 setup 名，并说明它的来源。返回 `(名字, 来源)`。
 
-    实测：求解过的工程里 setup 存成 `Setup1(FEM)`；传裸 `Setup1` 会找不到 setup，
-    `cem.FEMAnalyze` 静默空转（3s 返回、无 mpiexec/phofem、无新解）。
+    来源三档：`explicit`（调用方给的）/ `detected`（`.sem` 里探测到）/ `fallback_default`
+    （**探测不到**，退用 `"Setup1"` —— 这一档很可疑：实测 setup 若叫 `RF` 之类，传裸 `Setup1`
+    会让 `cem.FEMAnalyze` 静默空转（3 s 返回、无 mpiexec/phofem、无新解），所以调用方
+    （`run_laspcem_solve`）在这种来源下拿不到求解器时会回 `SETUP_NAME_UNKNOWN` 而不是
+    含糊的 `SOLVE_NOT_TRIGGERED`。
     """
     explicit = (setup_name or "").strip()
-    return explicit or detect_setup_name(sem_path) or "Setup1"
+    if explicit:
+        return explicit, "explicit"
+    detected = detect_setup_name(sem_path)
+    if detected:
+        return detected, "detected"
+    return "Setup1", "fallback_default"
+
+
+def _resolve_setup_name(sem_path: str, setup_name: str) -> str:
+    """只取名字（保留老接口）。"""
+    return _resolve_setup_name_ex(sem_path, setup_name)[0]
 
 
 def _resolve_solution_name(sem_path: str, setup_name: str,
@@ -1368,18 +1661,28 @@ def export_laspcem_snp(
     # 脚本自己会往同一个 log 写 BEGIN/OK/traceback；下面写摘要前先留存原文，
     # 否则脚本异常栈被摘要覆盖，script_log_tail 里只剩摘要
     script_output = _read_script_log(log)
-    Path(log).write_text("\n".join([
-        f"exe={exe}",
-        f"script={script_path}",
-        f"setup={setup}",
-        f"solution={sn}",
-        f"requested={out}",
-        f"artifact={actual}",
-        f"artifact_sig_before={before_sig}",
-        f"stale_lock_removed={locks_removed}",
-        f"elapsed={elapsed}",
-        f"exit_code={rc}",
-    ]) + "\n", encoding="utf-8")
+    runtime = _read_export_solutions(log)
+    if runtime["solutions"]:
+        # LASPCEM 报回来的才是真解名：推测名不在其中说明 setup 名与工程约定不一致，
+        # 脚本已经自动切到它给的那个解，这里把结论落到返回体里（别谎报推测名）
+        candidates = runtime["solutions"]
+        if sn not in candidates:
+            sn = runtime["picked"] or candidates[0]
+    with Path(log).open("a", encoding="utf-8") as fh:
+        fh.write("\n".join([
+            f"exe={exe}",
+            f"script={script_path}",
+            f"setup={setup}",
+            f"solution={sn}",
+            f"runtime_solutions={runtime['solutions']}",
+            f"runtime_picked={runtime['picked']}",
+            f"requested={out}",
+            f"artifact={actual}",
+            f"artifact_sig_before={before_sig}",
+            f"stale_lock_removed={locks_removed}",
+            f"elapsed={elapsed}",
+            f"exit_code={rc}",
+        ]) + "\n")
 
     rows = _snp_data_rows(actual) if actual else 0
     if actual and rows == 0:
@@ -1428,6 +1731,18 @@ def export_laspcem_snp(
         if empty_sweep_warning:
             result["warning"] = empty_sweep_warning
         return result
+
+    if runtime["no_solution"]:
+        resp = error_response(
+            "EXPORT_NO_SOLUTION",
+            "工程里没有任何可用解（report.GetAllSolution() 返回空），导出已跳过",
+            hint=("先求解：run_laspcem_solve_async(sem_path=…, then_export=True)。"
+                  "若工程明明算过，多半是结果已被回滚/替换（.sem 被换掉、1_Result 被清空）——重跑一次求解。"),
+            sem_path=resolved, setup_name=setup, solution_name=sn,
+            script_log=log, script_log_tail=_read_script_log(log),
+            script_output=script_output,
+        )
+        return resp
 
     resp = error_response(
         "EXPORT_NO_OUTPUT",
@@ -1657,47 +1972,82 @@ def _remove_generated_script(sem_path: str, before: dict[str, tuple[int, float]]
         return []
 
 
-def _wait_for_new_sem(output_dir: str, before: dict[str, tuple[int, float]],
-                      proc: subprocess.Popen | None, timeout_seconds: int,
-                      poll: float = 2.0, script_log: str = "") -> str | None:
-    """等 `aedt.Import` 产出新/被改写的 `.sem`（Background=True 时导入是异步的）。
+def _aedt_design_count(aedt_path: str) -> int:
+    """`.aedt` 里的 design 个数（`DesignName='…'` 去重计数；读不到返回 0 = 未知）。"""
+    try:
+        text = Path(aedt_path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return 0
+    return len(set(re.findall(r"DesignName='([^']*)'", text)))
+
+
+def _wait_for_new_sems(output_dir: str, before: dict[str, tuple[int, float]],
+                       proc: subprocess.Popen | None, timeout_seconds: int,
+                       poll: float = 2.0, script_log: str = "",
+                       settle_seconds: float = 8.0, expected: int = 0) -> list[str]:
+    """等 `aedt.Import` 把**这个 .aedt 里的所有 design** 都导完，返回新/被改写的 `.sem` 列表。
 
     产物文件名由 aedt 内的 design 名决定（`CPWG-1.aedt` → `CPWG-1-HFSSDesign1.sem`），
-    所以这里靠"目录里哪个 .sem 是新的/变过的"来认定，不按输入文件名硬推。
+    所以靠"目录里哪些 .sem 是新的/变过的"来认定，不按输入文件名硬推。
 
-    `script_log` 给了就顺便盯脚本日志：**出现 Traceback/Import failed 立刻返回 None**。
-    实测：导入失败时脚本抛 `Exception: Import AEDT file failed`，但 GUI 没有
-    Exit 会一直活着 ⇒ 只看进程/超时要白等 600 s，看日志 10 s 就结束。
+    ⚠️ 一次 Import 会**按 design 逐个**产出 `.sem`：实测 5 个 design 在 8 秒内连出 5 份
+    （每份间隔 ~2 s），全部导完才算完成。原实现取第一个就返回，紧接着 `_terminate(proc)`
+    关掉 GUI ⇒ 后面 4 个 design 直接被掐掉（表现为「多设计只导出一个」）。
+    因此这里改成「出现过新 .sem 后，连续 `settle_seconds` 没有新文件/大小变化」才收工。
+
+    `expected`（= `.aedt` 里的 design 数，未知传 0）给了就按数量收工：**没凑够不按 settle 收手**，
+    继续等（靠 GUI 退出 / 脚本报错 / 总超时兜底）。起因是异构 `.aedt`（小衰减器 + 大天线阵）
+    慢 design 落地间隔可能 >8 s，纯 settle 判据会提前收工、紧接着 `_terminate(proc)` 把后面
+    的 design 掐掉且**毫无提示**。凑不够时最后仍会返回已收到的部分，由调用方给 warning。
+
+    `script_log` 给了就顺便盯脚本日志：**出现 Traceback/Import failed 立刻收手**。
+    实测：导入失败时脚本抛 `Exception: Import AEDT file failed`，但 GUI 没有 Exit 会一直活着
+    ⇒ 只看进程/超时要白等 600 s，看日志 10 s 就结束。
     """
     directory = Path(output_dir)
     t0 = time.time()
+    collected: dict[str, tuple[int, float]] = {}
+    last_change = 0.0
 
-    def _pick() -> str | None:
-        """从目录快照里挑出新产生/被改写的 .sem（取 mtime 最新），没有则 None。"""
+    def _snapshot_changed() -> dict[str, tuple[int, float]]:
+        """新产生或被改写的 .sem（大小+mtime 与导入前不同的）。"""
         now = _sem_snapshot(directory)
-        changed = [p for p, sig in now.items() if before.get(p) != sig and sig[0] > 0]
-        return max(changed, key=lambda p: now[p][1]) if changed else None
+        return {p: sig for p, sig in now.items() if before.get(p) != sig and sig[0] > 0}
 
     def _script_failed() -> bool:
-        """脚本日志是否已有失败痕迹（Traceback / Import failed）。"""
+        """脚本日志是否已有失败痕迹（Traceback / LASPCEM 的 Import failed）。"""
         if not script_log:
             return False
         text = _read_script_log(script_log) or ""
-        return ("Traceback (most recent call last)" in text
-                or "Import AEDT file failed" in text)
+        return _text_has_failure(text, extra=("Import AEDT file failed",))
+
+    def _done() -> list[str]:
+        now = _sem_snapshot(directory)
+        return sorted(collected, key=lambda p: now.get(p, (0, 0))[1])
 
     while True:
-        got = _pick()
-        if got:
-            return got
+        changed = _snapshot_changed()
+        if changed != collected:
+            collected = changed
+            last_change = time.time()
+        if collected:
+            short = expected > 0 and len(collected) < expected          # 还差几个 design
+            # 收齐了（或无法预知该收几个）⇒ 再等一小段确认落盘稳定
+            window = min(settle_seconds, 2.0) if expected > 0 else settle_seconds
+            if not short and (time.time() - last_change) >= window:
+                return _done()
+            # 明明知道该收几个却长时间没新文件（导入失败/该 design 导不出）⇒ 别死等，
+            # 返回已收到的部分，缺几个由调用方在 warning 里说清楚
+            if short and (time.time() - last_change) >= max(settle_seconds * 4, 30.0):
+                return _done()
         if _script_failed():
             time.sleep(2)          # 给宿主留一点落盘时间，再确认一次
-            return _pick()
+            return _done()
         if proc is not None and proc.poll() is not None:
             time.sleep(2)          # 给宿主流盘留点时间
-            return _pick()
+            return _done()
         if time.time() - t0 > timeout_seconds:
-            return None
+            return _done()
         time.sleep(poll)
 
 
@@ -1712,6 +2062,8 @@ def import_aedt_as_sem(
     background: bool = True,
     compatible: bool = True,
     timeout_seconds: int = 900,
+    settle_seconds: int = 8,
+    expected_designs: int = 0,
 ) -> dict[str, Any]:
     """把 ANSYS HFSS `.aedt` 导入 LASPCEM 并生成 `.sem` 工程（等价于 GUI 的 Import）。
 
@@ -1733,11 +2085,25 @@ def import_aedt_as_sem(
         background: 后台导入（异步，默认 True）。
         compatible: 兼容模式（默认 True）。
         timeout_seconds: 等 `.sem` 出现的最长秒数，默认 900。
+        settle_seconds: 多设计导出的收尾窗口：出现过 .sem 后连续这么多秒没有新 design 落地才算导完
+            （默认 8 s；单个 design 的 aedt 也可以传 0 求最快返回）。
+        expected_designs: 该 `.aedt` 有几个 design；0 = 自动从 `.aedt` 里扫（启发式，二进制文件靠
+            ASCII 串数 `DesignName`，可能数错）。确认过个数就直接传，返回体 `design_count_source`
+            会标明用的是 `caller` 还是 `aedt_scan`。
+
+    **多设计**：一次 Import 会把 aedt 里**所有 design** 都导成各自的 `.sem`
+    （实测 5 个 design 8 秒内连出 5 份），全部产物在 `sem_paths` 里，`sem_path` 是第一个。
 
     Returns:
-        {"success": True, "sem_path": "...CPWG-1-HFSSDesign1.sem", "output_dir": "...",
-         "elapsed_seconds": 41.2, "is_solved": False, "setup_name": "Setup1",
-         "script_path": "...", "script_log": "...", "message": "..."}
+        {"success": True, "sem_path": "...-HFSSDesign1.sem", "sem_paths": ["...", "..."],
+         "sem_count": 2, "design_count": 2, "expected_designs": 2, "received_designs": 2,
+         "settle_window_used": 2.0, "settle_stall_timeout_seconds": 30.0,
+         "output_dir": "...", "elapsed_seconds": 41.2, "is_solved": False,
+         "setup_name": "Setup1", "setup_candidates": [...], "script_path": "...",
+         "script_log": "...", "message": "...", "warning"?: "只收到 N 个 .sem …"}
+        数量对账：`expected_designs`（`.aedt` 里数出的 design 数）/ `received_designs`（实收 `.sem`）/
+        `sem_count`（= received）。`received < expected` 时必带 `warning`，**不再静默漏设计**；
+        收尾窗口 `settle_window_used` 与"凑不齐就放弃"的 `settle_stall_timeout_seconds` 都是实际生效值。
         失败码：`IMPORT_NO_OUTPUT`（没产出 .sem）、`INVALID_PATH`、`IMPORT_FAILED`（启动失败）。
     """
     try:
@@ -1770,14 +2136,30 @@ def import_aedt_as_sem(
     if spawn_err:
         return error_response("IMPORT_FAILED", spawn_err, script_log=log)
 
+    # 单设计的 aedt 没必要等满 8 s 收尾窗口（实测 2 个 design 用 18.4 s，其中 8 s 纯等待）
+    # design 数以调用方给的为准（启发式在二进制 .aedt 里可能数错，尤其是残留已删 design 名）
+    scanned = _aedt_design_count(resolved)
+    if expected_designs and expected_designs > 0:
+        n_designs, design_source = int(expected_designs), "caller"
+    else:
+        n_designs, design_source = scanned, ("aedt_scan" if scanned else "unknown")
+    settle = min(settle_seconds, 2) if 0 < n_designs <= 1 else settle_seconds
+    # 实际"收齐后确认落盘稳定"的窗口是 min(settle, 2)（见 _wait_for_new_sems），
+    # 和入参不是一回事；凑不齐时的放弃阈值是 max(4×settle, 30)。两个都要如实报。
+    settle_window = min(settle, 2.0) if n_designs > 0 else settle
+    settle_stall = max(settle * 4, 30.0)
     t0 = time.time()
     try:
-        sem_path = _wait_for_new_sem(out_dir, before, proc, timeout_seconds,
-                                     script_log=script_log)
+        sems = _wait_for_new_sems(out_dir, before, proc, timeout_seconds,
+                                  script_log=script_log, settle_seconds=settle,
+                                  expected=n_designs)
     finally:
         _terminate(proc)
-    lock_removed = _clear_stale_lock(sem_path) if sem_path else None   # 导入后清残留锁
-    removed_scripts = _remove_generated_script(sem_path, before_py) if sem_path else []
+    sem_path = sems[0] if sems else None
+    lock_removed = [p for p in (_clear_stale_lock(s) for s in sems) if p]   # 导入后清残留锁
+    removed_scripts: list[str] = []
+    for s in sems:
+        removed_scripts += _remove_generated_script(s, before_py)
     elapsed = round(time.time() - t0, 1)
     rc = proc.returncode if proc is not None else None
 
@@ -1787,13 +2169,15 @@ def import_aedt_as_sem(
         f"source={resolved}",
         f"output_dir={out_dir}",
         f"sem={sem_path}",
+        f"sem_count={len(sems)}",
+        f"sem_paths={sems}",
         f"stale_lock_removed={lock_removed}",
         f"removed_scripts={removed_scripts}",
         f"elapsed={elapsed}",
         f"exit_code={rc}",
     ]) + "\n", encoding="utf-8")
 
-    if not sem_path:
+    if not sems:
         tail = _read_script_log(script_log)
         # LASPCEM 导入失败时会先吐出半成品建模脚本（`<aedt名>-<design>.py`），是重要证据
         partial = [f for f, sig in _snapshot(Path(out_dir), "*.py").items()
@@ -1817,24 +2201,47 @@ def import_aedt_as_sem(
         resp["partial_outputs"] = partial
         return resp
 
-    setups = detect_setup_names(sem_path)
+    # setup 名：.sem 里能锚定就用它；锚不到（名字不叫 `Setup*`，如 `RF`）再回源 .aedt 的
+    # SolveSetups 块 —— aedt 是纯文本，比 .sem 的二进制可靠。
+    setups: list[str] = []
+    for s in sems:
+        for name in detect_setup_names(s):
+            if name not in setups:
+                setups.append(name)
+    if not setups:
+        setups = detect_setup_names_from_aedt(resolved)
     return {
         "success": True,
         "aedt_path": resolved,
         "sem_path": sem_path,
+        "sem_paths": sems,
+        "sem_count": len(sems),
+        "design_count": n_designs,
+        "expected_designs": n_designs or None,
+        "design_count_source": design_source,
+        "received_designs": len(sems),
+        "settle_window_used": settle_window,
+        "settle_stall_timeout_seconds": settle_stall,
         "output_dir": out_dir,
         "sem_size": Path(sem_path).stat().st_size,
         "is_solved": is_solved(sem_path),
-        "setup_name": detect_setup_name(sem_path),
+        "setup_name": setups[0] if setups else "",
         "setup_candidates": setups[:5],
         "elapsed_seconds": elapsed,
         "exit_code": rc,
-        "stale_lock_removed": [lock_removed] if lock_removed else [],
+        "stale_lock_removed": lock_removed,
         "removed_scripts": removed_scripts,
         "script_path": script_path,
         "script_log": script_log,
         "script_log_tail": _read_script_log(script_log),
-        "message": f"已导入生成 {sem_path}（{elapsed}s，未求解={not is_solved(sem_path)}）",
+        "message": (f"已导入生成 {len(sems)} 个 .sem（{elapsed}s，未求解={not is_solved(sem_path)}）："
+                    + "、".join(Path(s).name for s in sems)),
+        # 少收 design 必须显式说出来，别让调用方以为导全了
+        **({"warning": (f".aedt 里有 {n_designs} 个 design，只收到 {len(sems)} 个 .sem："
+                        "慢 design 可能还没落地（可加大 settle_seconds / timeout_seconds 重试），"
+                        "或该 design 转换失败（看 script_log_tail / GUI Message 面板）。"
+                        "以实收的 sem_paths 为准，别按 design 名推断缺哪个")}
+           if n_designs and len(sems) < n_designs else {}),
     }
 
 
@@ -1933,7 +2340,14 @@ def get_laspcem_setup(sem_path: str) -> dict[str, Any]:
 
     Returns:
         {"success": True, "sem_path": "...", "setup": {...}, "count": N, "resolved_count": M,
-         "unresolved_double_keys": [...], "warning"?: "..."}
+         "unresolved_double_keys": [...], "setup_name": "...", "setup_candidates": [...],
+         "sweep": {"sweep_total": 407, "sweep_done": 407, "sweep_first_mhz": 1.0,
+                   "sweep_last_completed_mhz": 20000.0, "sweep_end_mhz": 20000.0,
+                   "sweep_range_complete": True, "sweep_source": "Design_POST/Design.net"},
+         "warning"?: "..."}
+
+    `sweep` 是**实测的**扫频概况（来自结果文件 `Design_POST/Design.net`，
+    求解前则退化为 `samplepoints_*.spt` 的点数）—— 弥补 RangeStart/End/Step 读不出的缺口。
     """
     try:
         resolved = validate_file(sem_path, (".sem",))
@@ -1957,7 +2371,19 @@ def get_laspcem_setup(sem_path: str) -> dict[str, Any]:
     # 工程状态三态 + 结果目录审计（只读）：让调用方动手前就知道该不该先求解
     out.update(_project_state(resolved))
     out["results_dir"] = _dir_stat(_results_dir(resolved))
+    # setup 名 / 扫频概况：RangeStart/End/Step 那些 double 键读不出来，但「到底扫多少点、
+    # 扫到哪个频率」可以从结果文件里拿到实测值，比 null 有用
+    out["setup_candidates"] = detect_setup_names(resolved)[:5]
+    out["setup_name"] = out["setup_candidates"][0] if out["setup_candidates"] else ""
+    sweep = _solve_stage(resolved)
+    # 只放扫频相关字段：`post_dir_files` 在"没有快照"时是**总数**口径，放进 sweep 会被误读成
+    # "本次产物数"（求解失败诊断里那个才是增量口径），所以这里一律不带 post_* 。
+    out["sweep"] = {k: v for k, v in sweep.items() if k.startswith("sweep")}
+    if out["sweep"].get("sweep_total") and out["sweep"].get("sweep_done") is not None:
+        out["sweep"]["sweep_percent"] = round(
+            100.0 * out["sweep"]["sweep_done"] / out["sweep"]["sweep_total"], 1)
     if unresolved:
         out["warning"] = (f"{len(unresolved)} 个 double 型字段在 .sem 记录里只有引用序号、无数值，"
-                          f"已置 null：{', '.join(unresolved)}；真实值以 LASPCEM GUI 的 setup 为准")
+                          f"已置 null：{', '.join(unresolved)}；扫频实际范围与点数见 `sweep`"
+                          "（来自结果文件；求解前退化为 samplepoints 点数）")
     return out

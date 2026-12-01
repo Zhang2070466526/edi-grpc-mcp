@@ -242,13 +242,40 @@ def build_export_snp_script(
     """
     steps = _open_steps(sem_path)
     sn = _solution_name(solution_name, setup_name)
+    # ⚠️ 解名不能盲信推测：setup 名与工程约定不一致时（实测 setup 叫 `RF`、解名是 `FEM_RF`），
+    # 传错解名 LASPCEM 只在 GUI Message 里报 "The calculation result is no longer valid or has
+    # never been calculated!"，脚本仍然是 OK、产物 0 字节 ⇒ 工具白等满 export timeout。
+    # 这里先问 LASPCEM 要真实解名（report.GetAllSolution），对不上就用第一个并存证。
+    steps.append(("solutions", [
+        "_sols = None",
+        "try:",
+        "    _sols = report.GetAllSolution()",
+        "except BaseException:",
+        "    _sols = None",
+        "_w('solutions=%r' % (_sols,))",
+        f"_want = {sn!r}",
+        "_pick = _want",
+        "if _sols:",
+        "    if _want in _sols:",
+        "        _pick = _want",
+        "    else:",
+        "        # 真机返回形如 ['FEMAdapt_RF', 'FEM_RF']：前者是自适应(单频)解，后者才是扫频解",
+        "        _c = [s for s in _sols if 'adapt' not in str(s).lower() and 'eigen' not in str(s).lower()]",
+        "        _pick = (_c or list(_sols))[-1]",
+        "        _w('SOLUTION_FALLBACK want=%r picked=%r all=%r' % (_want, _pick, _sols))",
+        "elif _sols is not None:",
+        "    _w('NO_SOLUTION')",
+    ]))
     steps.append(("export-snp", [
-        "report.ExportSnpFile({",
-        f"    'File Path': {output_path.replace(chr(92), '/')!r},",
-        f"    'Solution Name': {sn!r},",
-        f"    'Sweeping Parameters': {(sweeping_parameters or {})!r},",
-        f"    'Overriding Parameters': {(overriding_parameters or {})!r},",
-        "})",
+        "if _sols is None or _sols:",
+        "    report.ExportSnpFile({",
+        f"        'File Path': {output_path.replace(chr(92), '/')!r},",
+        "        'Solution Name': _pick,",
+        f"        'Sweeping Parameters': {(sweeping_parameters or {})!r},",
+        f"        'Overriding Parameters': {(overriding_parameters or {})!r},",
+        "    })",
+        "else:",
+        "    _w('SKIP export-snp: 工程里没有可用解')",
     ]))
     return render_script(steps, log_path or default_log_path("export"))
 

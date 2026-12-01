@@ -38,7 +38,6 @@ from servers.laspcem.launcher import (
 from servers.laspcem.setup_reader import is_solved
 from servers.task_runner import TaskRunner
 from servers.utils import (
-    MAX_QUERY_WAIT_SECONDS,
     bounded_wait,
     error_response,
     queue_full_response,
@@ -254,6 +253,21 @@ def _mark(steps: list[dict], name: str, status: str) -> None:
 _DONE_STATES = ("SUCCEEDED", "SKIPPED")
 
 
+def _steps_from_result(result: Any) -> list[dict]:
+    """从任务体返回值里还原 steps（内存 state 被回收后的唯一来源）。
+
+    `laspcem_solve_query` 拿到终态时会 `_reap(task_id, snap)` —— 顺手 pop 掉 `_phases`,
+    于是之后 `laspcem_task_list` 读不到 steps，`_aggregate_steps([])` 返回 UNKNOWN，
+    再回退到 runner 的 SUCCEEDED ⇒ **失败任务在列表里显示成功**（实测 SOLVE_NOT_SAVED
+    的任务就是这样被报成 SUCCEEDED 的）。任务体 return 的 dict 里带着 steps，用它兜底。
+    """
+    if isinstance(result, dict):
+        steps = result.get("steps")
+        if isinstance(steps, list):
+            return [s for s in steps if isinstance(s, dict)]
+    return []
+
+
 def _aggregate_steps(steps: list[dict]) -> str:
     """按 steps 聚合任务状态（顶层 runner status 只表示「任务体是否正常返回」，不聚合步骤）。
 
@@ -274,6 +288,27 @@ def _aggregate_steps(steps: list[dict]) -> str:
     return "PENDING"
 
 
+def _should_retry_solve(result: dict) -> bool:
+    """该不该自动重跑一次求解。
+
+    实测（Rect400 / RectGSG8 两个工程）：求解器偶发在自适应阶段被掐断，只跑十几到几十秒，
+    模型与设置都没有任何报错；同一工程重跑一次通常就能一路跑到 FREQ-SWEEP 结束。
+    `run_laspcem_solve` 现在把这种情形判成 `SOLVER_EXITED_EARLY`（retryable），这里只认它。
+    """
+    return str(result.get("error_code") or "") == "SOLVER_EXITED_EARLY"
+
+
+#: 每次尝试要留档的诊断键（提层后都在顶层；`post_dir_files` 是早退的关键信号）
+_ATTEMPT_KEYS = ("error_code", "message", "stage", "solver_seconds",
+                 "adapt_2d_iterations", "adapt_3d_iterations",
+                 "post_dir_files", "last_solver_cmdline")
+
+
+def _solve_attempt_summary(result: dict) -> dict:
+    """把一次失败尝试压成可回溯的摘要（提层后的字段在顶层，直接读）。"""
+    return {k: result.get(k) for k in _ATTEMPT_KEYS}
+
+
 def _run_solve_chain(
     sem_path: str,
     setup_name: str = "",
@@ -285,6 +320,8 @@ def _run_solve_chain(
     report_name: str = "Sparameter_1",
     port_count: int = 0,
     state: dict | None = None,
+    retry_on_early_exit: bool = True,
+    retry_attempts: int = 2,
 ) -> dict[str, Any]:
     """任务体：求解 →（可选）导出 →（可选）建报告。后处理由服务端串，失败不吞前一步结果。"""
     steps = [{"name": "solve", "status": "PENDING"}]
@@ -301,6 +338,23 @@ def _run_solve_chain(
     solve_r = run_laspcem_solve(sem_path, setup_name=setup_name,
                                 timeout_seconds=timeout_seconds, close_gui=True,
                                 stall_seconds=stall_seconds)
+    attempts = 1
+    history: list[dict[str, Any]] = []
+    # 早退（求解器在自适应阶段被掐）自动重跑：模型/设置没有任何报错，重跑通常能过。
+    # 实测同一工程可能连续失败两次（ATT1dB：13:38 失败、13:39 重试又失败、14:00 第三次才过），
+    # 所以默认给 2 次重试（合计最多 3 次），每次失败都留档到 attempts_history。
+    max_attempts = 1 + max(0, int(retry_attempts))
+    while (retry_on_early_exit and _should_retry_solve(solve_r)
+           and attempts < max_attempts):
+        history.append({**_solve_attempt_summary(solve_r), "attempt": attempts})
+        _mark(steps, "solve", "RUNNING")
+        solve_r = run_laspcem_solve(sem_path, setup_name=setup_name,
+                                    timeout_seconds=timeout_seconds, close_gui=True,
+                                    stall_seconds=stall_seconds)
+        attempts += 1
+    if attempts > 1:
+        solve_r["attempts"] = attempts
+        solve_r["attempts_history"] = history
     solved_ok = solve_r.get("success") is True
     if not solved_ok:
         # “本来就已经求解过、被 LASPCEM 跳过”不算失败：工程里的解还在，后处理可以继续
@@ -317,16 +371,23 @@ def _run_solve_chain(
         return {"success": False,
                 "error_code": solve_r.get("error_code") or "LASPECM_SOLVE_FAILED",
                 "message": f"求解失败，后续步骤未执行：{solve_r.get('message')}",
-                "steps": steps, "solve_result": solve_r}
+                "retryable": bool(solve_r.get("retryable")),
+                "steps": steps, "solve_result": solve_r,
+                "solve_attempts": attempts}
 
     out: dict[str, Any] = {"success": True, "steps": steps, "solve_result": solve_r,
+                           "solve_attempts": attempts,
                            "solve_skipped": solve_r.get("success") is not True}
+
+    # 后处理必须用**求解实际用的那个 setup**：求解脚本按 `RF` 跑，导出却按默认 `Setup1`
+    # 拼解名（FEM_Setup1）⇒ LASPCEM 只报 "calculation result is no longer valid"、产物 0 字节
+    used_setup = str(solve_r.get("setup_name") or setup_name or "")
 
     if then_export:
         if state is not None:
             state["phase"] = "exporting"
         _mark(steps, "export", "RUNNING")
-        exp = export_laspcem_snp(sem_path, output_path=export_path)
+        exp = export_laspcem_snp(sem_path, output_path=export_path, setup_name=used_setup)
         out["export_result"] = exp
         if exp.get("success") is not True:
             _mark(steps, "export", "FAILED")
@@ -336,7 +397,8 @@ def _run_solve_chain(
             _mark(steps, "report", "SKIPPED")
             out.update({"success": False,
                         "error_code": exp.get("error_code") or "LASPECM_EXPORT_FAILED",
-                        "message": f"求解已完成，但导出失败：{exp.get('message')}"})
+                        "message": f"求解已完成，但导出失败：{exp.get('message')}",
+                        "retryable": bool(exp.get("retryable"))})
             return out
         _mark(steps, "export", "SUCCEEDED")
 
@@ -344,7 +406,8 @@ def _run_solve_chain(
         if state is not None:
             state["phase"] = "reporting"
         _mark(steps, "report", "RUNNING")
-        rep = build_laspcem_report(sem_path, report_name=report_name, port_count=port_count)
+        rep = build_laspcem_report(sem_path, setup_name=used_setup,
+                                   report_name=report_name, port_count=port_count)
         out["report_result"] = rep
         if rep.get("success") is not True:
             _mark(steps, "report", "FAILED")
@@ -352,7 +415,8 @@ def _run_solve_chain(
                 state["phase"] = "failed"
             out.update({"success": False,
                         "error_code": rep.get("error_code") or "LASPECM_REPORT_FAILED",
-                        "message": f"求解已完成，但建报告失败：{rep.get('message')}"})
+                        "message": f"求解已完成，但建报告失败：{rep.get('message')}",
+                        "retryable": bool(rep.get("retryable"))})
             return out
         _mark(steps, "report", "SUCCEEDED")
 
@@ -372,6 +436,8 @@ def run_laspcem_solve_async(
     export_path: str = "",
     report_name: str = "Sparameter_1",
     port_count: int = 0,
+    retry_on_early_exit: bool = True,
+    retry_attempts: int = 2,
 ) -> dict[str, Any]:
     """提交 LASPCEM 求解任务（异步，立即返回 task_id）。
 
@@ -391,6 +457,11 @@ def run_laspcem_solve_async(
         export_path: 指定 sNp 输出路径；留空落到默认产物目录（<result_dir>/export_laspcem_snp_<时间戳>.sNp，实际后缀按端口数 .s2p/.s4p）。
         report_name: 报告名，默认 Sparameter_1。
         port_count: 报告曲线端口数；0 = 自动（按 sNp 后缀推断，兜底 2）。
+        retry_on_early_exit: 求解器在自适应阶段被提前终止（`SOLVER_EXITED_EARLY`）时自动重跑
+            （默认 True）。实测这类中断模型/设置都没有报错，重跑通常能过。
+        retry_attempts: 最多重跑几次（默认 2，合计最多 3 次）。实测同一工程可能连续失败两次，
+            所以别设成 1。返回体 `solve_attempts` 是实际次数，`solve_result.attempts_history`
+            是触发重试的每次失败摘要（阶段/轮数/产物数/当时命令行；不含最终一次，最终结果见 `solve_result` 本身）。
 
     Returns:
         {"success": True, "task_id": "…", "status": "QUEUED", "steps": ["solve","export"],
@@ -420,6 +491,8 @@ def run_laspcem_solve_async(
         setup_name=setup_name, timeout_seconds=timeout_seconds,
         stall_seconds=stall_seconds, then_export=then_export, then_report=then_report,
         export_path=export_path, report_name=report_name, port_count=port_count,
+        retry_on_early_exit=retry_on_early_exit,
+        retry_attempts=retry_attempts,
     )
     if resp.get("success"):
         resp["setup_name"] = setup_name
@@ -489,7 +562,10 @@ def laspcem_solve_query(task_id: str, wait_seconds: int = 0) -> dict[str, Any]:
         # 顶层 status 按业务结论给 FAILED，原始任务态留在 details 里
         resp["status"] = "FAILED"
         resp["details"]["task_status"] = status
-        for key in ("steps", "solve_result", "export_result", "report_result"):
+        # 失败体也要透出"跑了几次/可不可重试"：只透 steps+各阶段结果的话，
+        # 调用方拿到 SOLVER_EXITED_EARLY 还得再翻 solve_result 才知道重试过几次。
+        for key in ("steps", "solve_result", "export_result", "report_result",
+                    "solve_attempts", "solve_skipped", "retryable"):
             if key in result:
                 resp[key] = result[key]
         # 外层 hint 是错误码词典查的（SOLVE_TIMEOUT → do_not_retry），内层 solve_result
@@ -502,7 +578,8 @@ def laspcem_solve_query(task_id: str, wait_seconds: int = 0) -> dict[str, Any]:
     out = {"success": True, "task_id": task_id, "status": status, "completed": True,
            "phase": "done", "message": "任务完成"}
     if isinstance(result, dict):
-        for key in ("steps", "solve_result", "export_result", "report_result", "solve_skipped"):
+        for key in ("steps", "solve_result", "export_result", "report_result",
+                    "solve_skipped", "solve_attempts"):
             if key in result:
                 out[key] = result[key]
     return out
@@ -561,11 +638,13 @@ def laspcem_task_list() -> dict[str, Any]:
         meta = snap.get("metadata") or {}
         with _events_lock:
             state = dict(_phases.get(snap.get("task_id")) or {})
-        steps_detail = state.get("steps") or []
+        result = snap.get("result")
+        steps_detail = state.get("steps") or _steps_from_result(result)
         status = _aggregate_steps(steps_detail)
-        # 排队/未开始时 steps 还没状态（UNKNOWN/PENDING），回退到 runner 的真实状态（QUEUED/RUNNING）
+        # 排队/未开始时 steps 还没状态（UNKNOWN/PENDING），回退到 runner 的真实状态（QUEUED/RUNNING）；
+        # 但「任务体已返回 success=false」必须报 FAILED —— runner 那条 SUCCEEDED 只代表任务体正常返回
         if status in ("UNKNOWN", "PENDING"):
-            status = snap.get("status")
+            status = "FAILED" if isinstance(result, dict) and result.get("success") is False else snap.get("status")
         item = {
             "task_id": snap.get("task_id"),
             # status = 按 steps 聚合的真实状态（steps 还没状态时回退 runner_status）
@@ -582,7 +661,11 @@ def laspcem_task_list() -> dict[str, Any]:
             "error": snap.get("error"),
         }
         if state.get("phase"):
-            item["phase"] = state["phase"]
+            item["phase"] = state.get("phase")
+        if isinstance(result, dict) and result.get("success") is False:
+            item["error_code"] = result.get("error_code")
+            item["message"] = result.get("message")
+            item["retryable"] = result.get("retryable")
         tasks.append(item)
     return {"success": True, "total": len(tasks), "tasks": tasks,
             "reaped_stale": reaped}

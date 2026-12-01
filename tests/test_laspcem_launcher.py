@@ -86,7 +86,10 @@ def test_build_export_snp_script_no_analyze():
     s = build_export_snp_script(r"C:\proj\CPW.sem", r"C:\proj\CPW.sNp", solution_name="FEM_2")
     assert "report.ExportSnpFile" in s
     assert "cem.FEMAnalyze" not in s
-    assert "'Solution Name': 'FEM_2'" in s
+    # 解名不再写死：先问 LASPCEM 要真实解名，推测名只作为首选（见 export 脚本的 solutions 步）
+    assert "_want = 'FEM_2'" in s
+    assert "'Solution Name': _pick" in s
+    assert "report.GetAllSolution()" in s
     assert "C:/proj/CPW.sNp" in s
     assert "app.Exit" not in s                                     # 不再让脚本自己退（会弹确认框）
 
@@ -102,7 +105,7 @@ def test_build_report_script():
 def test_builders_default_solution_name_is_algo_setup():
     """解名缺省 = 算法_基名（Setup1(FEM) → FEM_Setup1；无括号按 FEM）。"""
     s = build_export_snp_script(r"C:\proj\CPW.sem", r"C:\proj\CPW.sNp", setup_name="Setup2(FEM)")
-    assert "'Solution Name': 'FEM_Setup2'" in s
+    assert "_want = 'FEM_Setup2'" in s
     s2 = build_report_script(r"C:\proj\CPW.sem", setup_name="Setup3")
     assert "'Solution Name': 'FEM_Setup3'" in s2
 
@@ -579,7 +582,7 @@ def test_import_aedt_reports_output(tmp_path, monkeypatch):
 
     monkeypatch.setattr(L, "_resolve_exe", lambda p: ("x", None))
     monkeypatch.setattr(L, "_spawn_script", lambda e, s: (_P(), "t.py", None))
-    monkeypatch.setattr(L, "_wait_for_new_sem", lambda d, b, p, t, **k: str(produced))
+    monkeypatch.setattr(L, "_wait_for_new_sems", lambda d, b, p, t, **k: [str(produced)])
     monkeypatch.setattr(L, "is_solved", lambda p: False)
     r = L.import_aedt_as_sem(str(aedt), str(out))
     assert r["success"] is True
@@ -595,7 +598,7 @@ def test_import_aedt_no_output(tmp_path, monkeypatch):
     aedt.write_bytes(b"x")
     monkeypatch.setattr(L, "_resolve_exe", lambda p: ("x", None))
     monkeypatch.setattr(L, "_spawn_script", lambda e, s: (None, "t.py", None))
-    monkeypatch.setattr(L, "_wait_for_new_sem", lambda d, b, p, t, **k: None)
+    monkeypatch.setattr(L, "_wait_for_new_sems", lambda d, b, p, t, **k: [])
     r = L.import_aedt_as_sem(str(aedt))
     assert r["success"] is False
     assert r["error_code"] == "IMPORT_NO_OUTPUT"
@@ -613,7 +616,7 @@ def test_import_aedt_ignores_preexisting_sem(tmp_path, monkeypatch):
 
     before = L._sem_snapshot(out)
     assert str(out / "old.sem") in before
-    assert L._wait_for_new_sem(str(out), before, None, 0.05, poll=0.01) is None
+    assert L._wait_for_new_sems(str(out), before, None, 0.05, poll=0.01) == []
 
 
 def test_lock_path_and_cleanup(tmp_path, monkeypatch):
@@ -735,7 +738,9 @@ def test_solve_not_saved_when_persist_fails(tmp_path, monkeypatch):
     monkeypatch.setattr(L, "_wait_for_solve", lambda p, t, **k: {
         "saw_solver": True, "timed_out": False, "solver_seconds": 100.0,
         "solver_processes": [], "sem_changed": True})
-    monkeypatch.setattr(L, "_solve_log_verdict", lambda p: (None, ""))
+    # 「跑完了但没保存」：求解日志必须确认成功结束（True）。返回 None（没有日志）现在会被判成
+    # 早退（SOLVER_EXITED_EARLY）并触发重试 —— 那是 test_early_exit_covers_unknown_stage 覆盖的另一条路径。
+    monkeypatch.setattr(L, "_solve_log_verdict", lambda p: (True, ""))
     monkeypatch.setattr(L, "is_solved", lambda p: False)
     monkeypatch.setattr(L, "_persist_solution",
                         lambda path, exe, timeout_seconds=180: {"saved": False})
@@ -808,11 +813,11 @@ def test_import_aedt_removes_generated_py(tmp_path, monkeypatch):
         sem = Path(d) / "m-HFSSDesign1.sem"
         sem.write_bytes(b"Setup1")
         (Path(d) / "m-HFSSDesign1.py").write_text("# generated model script", encoding="utf-8")
-        return str(sem)
+        return [str(sem)]
 
     monkeypatch.setattr(L, "_resolve_exe", lambda p: ("x", None))
     monkeypatch.setattr(L, "_spawn_script", lambda e, s: (_P(), "t.py", None))
-    monkeypatch.setattr(L, "_wait_for_new_sem", fake_wait)
+    monkeypatch.setattr(L, "_wait_for_new_sems", fake_wait)
     monkeypatch.setattr(L, "is_solved", lambda p: False)
 
     r = L.import_aedt_as_sem(str(aedt), str(out))
@@ -848,11 +853,11 @@ def test_import_aedt_keeps_preexisting_user_script(tmp_path, monkeypatch):
     def fake_wait(d, before, proc, timeout, **kw):
         sem = Path(d) / "m-HFSSDesign1.sem"
         sem.write_bytes(b"Setup1")
-        return str(sem)
+        return [str(sem)]
 
     monkeypatch.setattr(L, "_resolve_exe", lambda p: ("x", None))
     monkeypatch.setattr(L, "_spawn_script", lambda e, s: (_P(), "t.py", None))
-    monkeypatch.setattr(L, "_wait_for_new_sem", fake_wait)
+    monkeypatch.setattr(L, "_wait_for_new_sems", fake_wait)
     monkeypatch.setattr(L, "is_solved", lambda p: False)
 
     r = L.import_aedt_as_sem(str(aedt), str(out))
@@ -1575,9 +1580,9 @@ def test_import_fails_fast_when_script_log_has_traceback(tmp_path):
                    "Exception: Import AEDT file failed\n", encoding="utf-8")
 
     t0 = _t.time()
-    got = L._wait_for_new_sem(str(out), {}, None, 60, poll=0.01, script_log=str(log))
+    got = L._wait_for_new_sems(str(out), {}, None, 60, poll=0.01, script_log=str(log))
     elapsed = _t.time() - t0
-    assert got is None
+    assert got == []
     assert elapsed < 10, elapsed          # 立刻失败，不等 60 s
 
 
@@ -1593,6 +1598,6 @@ def test_import_waits_when_script_log_clean(tmp_path):
     log.write_text("BEGIN import\nOK import\n", encoding="utf-8")
 
     t0 = _t.time()
-    got = L._wait_for_new_sem(str(out), {}, None, 0.3, poll=0.01, script_log=str(log))
-    assert got is None
+    got = L._wait_for_new_sems(str(out), {}, None, 0.3, poll=0.01, script_log=str(log))
+    assert got == []
     assert _t.time() - t0 >= 0.3
