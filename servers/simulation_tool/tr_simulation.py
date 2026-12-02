@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,7 @@ from servers import mcp
 from servers.simulation_tool.config import (
     EDI_INSTALL_DIR,
     TR_SIMULATOR_PATH,
+    ExeNeedsElevation,
     convert_ep_numeric,
     detect_ads_path,
     fmt_errors,
@@ -159,7 +161,7 @@ class TrLink(BaseModel):
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise ValueError(f"{info.field_name} 必须是 JSON 数字"
                              "（字符串数字、布尔、NaN、Infinity 均不接受）")
-        if isinstance(value, float) and (value != value or value in (float("inf"), float("-inf"))):
+        if isinstance(value, float) and (math.isnan(value) or math.isinf(value)):
             raise ValueError(f"{info.field_name} 必须是有限数值（不接受 NaN/Infinity）")
         return value
 
@@ -430,6 +432,18 @@ def run_tr_simulation(
     except FileNotFoundError as exc:
         return error_response("EXE_NOT_FOUND", str(exc), tr_simulator_path=TR_SIMULATOR_PATH,
                               hint="确认 EDI 安装目录下 simulation_tool/tr_simulation/TR_Simulator.exe 存在")
+    except OSError as exc:
+        # 740 = exe 清单要求提权。TR_Simulator.exe 当前是 asInvoker（实测 manifest），
+        # 厂商若加 requireAdministrator 就落到这里 —— 给结构化错误，别抛原始 OSError。
+        if getattr(exc, "winerror", None) == 740 or isinstance(exc, ExeNeedsElevation):
+            return error_response(
+                "EXE_NEEDS_ELEVATION",
+                "TR_Simulator.exe 的清单要求管理员权限，而当前 EDI MCP 服务进程不是以管理员身份运行的",
+                exe=TR_SIMULATOR_PATH, winerror=740, retryable=True,
+                hint="以管理员身份重启 EDI MCP 服务后重试；未提权时 Windows 不弹 UAC，会直接拒绝启动")
+        return error_response("EXE_START_FAILED", f"无法启动 TR_Simulator.exe: {exc}",
+                              exe=TR_SIMULATOR_PATH,
+                              hint="检查 exe 是否被占用或权限不足")
 
     # 7. 解析
     data = run["json"]

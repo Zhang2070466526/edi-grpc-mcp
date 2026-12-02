@@ -17,7 +17,8 @@ from pathlib import Path
 from typing import Any
 
 from servers import mcp
-from servers.simulation_tool.config import REPORT_EXPORTER_PATH, fmt_errors, run_exe
+from servers.simulation_tool.config import (ExeNeedsElevation, REPORT_EXPORTER_PATH, fmt_errors,
+                                            run_exe)
 from servers.utils import (build_artifact, build_file_link, error_response, per_tool_mutex,
                            prune_empty_default_dirs, result_subdir)
 
@@ -163,6 +164,18 @@ def export_simulation_report(
         except FileNotFoundError as exc:
             return error_response("EXE_NOT_FOUND", str(exc), report_exporter_path=REPORT_EXPORTER_PATH,
                                   hint="确认 EDI 安装目录下 simulation_tool/simulation_report/Report_Exporter.exe 存在")
+        except OSError as exc:
+            # 740 = exe 清单要求提权。Report_Exporter.exe 当前是 asInvoker（实测 manifest），
+            # 厂商若给它加 requireAdministrator 就会落到这里 —— 给结构化错误，别抛原始 OSError。
+            if getattr(exc, "winerror", None) == 740 or isinstance(exc, ExeNeedsElevation):
+                return error_response(
+                    "EXE_NEEDS_ELEVATION",
+                    "Report_Exporter.exe 的清单要求管理员权限，而当前 EDI MCP 服务进程不是以管理员身份运行的",
+                    exe=REPORT_EXPORTER_PATH, winerror=740, retryable=True,
+                    hint="以管理员身份重启 EDI MCP 服务后重试；未提权时 Windows 不弹 UAC，会直接拒绝启动")
+            return error_response("EXE_START_FAILED", f"无法启动 Report_Exporter.exe: {exc}",
+                                  exe=REPORT_EXPORTER_PATH,
+                                  hint="检查 exe 是否被占用或权限不足")
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
