@@ -154,6 +154,23 @@ r = start_simulation_async("C:/Projects/test/test.epp")
 
 > 每个工具的**详细参数、返回、示例** → **[`docs/TOOLS_API.md`](docs/TOOLS_API.md)**；工具清单由 `scripts/gen_tool_index.py` 自动生成 → [`docs/TOOL_INDEX.md`](docs/TOOL_INDEX.md)。
 
+### 三族电磁仿真引擎工具对照（CST / HFSS / LASPCEM）
+
+三套引擎的「求解 → 查进度 → 列表 → 取消 → 导出」套路是**平行**的，工具名只是前缀不同，一眼看全：
+
+| 能力 | CST | HFSS | LASPCEM |
+|---|---|---|---|
+| 启动引擎 | （无独立启动，打开即起） | `launch_aedt` | `launch_laspcem` |
+| 打开工程 | `cst_open_project` | `open_hfss_project` | `open_laspcem_project` |
+| 求解（异步） | `cst_solve_async` | `start_hfss_analysis_async` | `run_laspcem_solve_async` |
+| 查进度 | `cst_solve_query` | `get_hfss_analysis_status` | `laspcem_solve_query` |
+| 任务列表 | `cst_task_list` | `hfss_task_list` | `laspcem_task_list` |
+| 取消任务 | `cst_task_cancel` | `hfss_task_cancel` | `laspcem_task_cancel` |
+| 导出 S 参数 | `cst_export_snp` | `export_hfss_snp` | `export_laspcem_snp` |
+| 关闭/清理 | （无） | `close_hfss_project` / `quit_aedt` | `close_laspcem_project` / `laspcem_cleanup_orphans` |
+
+> 异步套路统一为「**submit 拿 `task_id` → 轮询 query → 拿结果**」；LASPCEM 的 `laspcem_solve_query` 支持 `wait_seconds` 阻塞等终态（CST/HFSS 的 query/status 同样支持，短任务可一次拿结果）。
+
 ---
 ## 接口设计
 

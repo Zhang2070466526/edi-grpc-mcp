@@ -69,48 +69,11 @@ async def tool_list(request: Request):
 
 #: 工具两级归类（模块前缀 → 一级「引擎/通信方式」、二级「领域/模块」）。
 #: 一级把所有走 EDI gRPC 通信的工具收在一起；新增工具落在这些模块下自动归类，无需手维护。
-_TOOL_CLASSIFY: list[tuple[str, str, str]] = [
-    # ── EDI · gRPC 通信（直接 call_grpc）──
-    ("servers.eda.project_manage", "EDI · gRPC", "工程管理"),
-    ("servers.eda.simulation", "EDI · gRPC", "仿真"),
-    ("servers.eda.simulation_components", "EDI · gRPC", "仿真器件"),
-    ("servers.eda.design_export", "EDI · gRPC", "导出与分析"),
-    ("servers.eda.signal_chain", "EDI · gRPC", "信号链"),
-    ("servers.eda.model_replace", "EDI · gRPC", "模型替换"),
-    ("servers.eda.model_library", "EDI · gRPC", "模型库"),
-    ("servers.eda.soft_ip", "EDI · gRPC", "软 IP"),
-    ("servers.eda.edi_launcher", "EDI · gRPC", "启动/诊断"),
-    ("servers.eda.workspace_ops", "EDI · gRPC", "工作区"),
-    ("servers.eda.schematic_ops", "EDI · gRPC", "原理图扩展"),
-    # ── 独立仿真 exe（subprocess，非直接 gRPC）──
-    ("servers.simulation_tool", "独立仿真工具", "仿真/报告"),
-    # ── 其它引擎 ──
-    ("servers.ansys", "ANSYS HFSS", "ANSYS HFSS"),
-    ("servers.cst", "CST", "CST"),
-    ("servers.laspcem", "LASPCEM", "LASPCEM"),
-    # ── 本地纯计算 ──
-    ("servers.microwave", "本地纯计算", "微波计算"),
-    ("servers.rf_analysis", "本地纯计算", "射频链路"),
-    # ── 图表/图片/文档 ──
-    ("servers.turbocharts", "图表/图片/文档", "图表"),
-    ("servers.multimodal_vision", "图表/图片/文档", "图片/文档"),
-    # ── 自描述 ──
-    ("servers.describe_tool", "自描述", "工具查询"),
-]
-
-#: 一级分组的展示顺序
-_GROUP_ORDER: list[str] = [
-    "EDI · gRPC", "独立仿真工具", "ANSYS HFSS", "CST", "LASPCEM",
-    "本地纯计算", "图表/图片/文档", "自描述",
-]
-
-
-def _classify(module: str) -> tuple[str, str]:
-    """返回 (一级分组, 二级领域)；匹配不到回「其他」。"""
-    for prefix, group, domain in _TOOL_CLASSIFY:
-        if module == prefix or module.startswith(prefix + "."):
-            return group, domain
-    return "其他", "其他"
+from servers.tool_classify import (
+    TOOL_CLASSIFY as _TOOL_CLASSIFY,
+    GROUP_ORDER as _GROUP_ORDER,
+    classify_tool as _classify,
+)
 
 
 async def tool_browser_page(request: Request):

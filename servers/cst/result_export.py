@@ -21,6 +21,7 @@ from servers.cst.cst_api import (
 )
 from servers.task_runner import QueueBusyError
 from servers.utils import (
+    bounded_wait,
     build_artifact,
     build_file_link,
     error_response,
@@ -200,7 +201,7 @@ def cst_export_farfield(model_path: str, output_dir: str = "") -> dict[str, Any]
 
 
 @mcp.tool()
-def cst_export_farfield_query(task_id: str) -> dict[str, Any]:
+def cst_export_farfield_query(task_id: str, wait_seconds: int = 0) -> dict[str, Any]:
     """查询远场导出任务：返回进度，完成时附带 farfield_txts + artifacts 与可点链接。
 
     一次调用同时拿到进度和结果，无需先查 status 再取 result。
@@ -213,7 +214,10 @@ def cst_export_farfield_query(task_id: str) -> dict[str, Any]:
 
     Args:
         task_id: cst_export_farfield 返回的 task_id。
+        wait_seconds: 阻塞等待上限（秒），默认 0 = 立即返回；会被 clamp 到 [0, 120]。
+            短任务（导出）可以一次拿到终态。
     """
+    bounded_wait(task_id, wait_seconds, cst_runner.snapshot)
     result = query_task(
         task_id, cst_runner.snapshot(task_id),
         not_found_msg="CST 远场导出任务不存在、已过期或服务已重启",
@@ -295,14 +299,17 @@ def cst_export_snp_async(
 
 
 @mcp.tool()
-def cst_export_snp_query(task_id: str) -> dict[str, Any]:
+def cst_export_snp_query(task_id: str, wait_seconds: int = 0) -> dict[str, Any]:
     """查询 CST 的 S 参数导出任务进度（配合 cst_export_snp_async 的 task_id）。求解任务用 cst_solve_query。
 
     一次调用同时拿到进度和结果，无需先查 status 再取 result。
 
     Args:
         task_id: cst_export_snp_async 返回的 task_id。
+        wait_seconds: 阻塞等待上限（秒），默认 0 = 立即返回；会被 clamp 到 [0, 120]。
+            短任务（导出）可以一次拿到终态。
     """
+    bounded_wait(task_id, wait_seconds, cst_runner.snapshot)
     return query_task(
         task_id, cst_runner.snapshot(task_id),
         not_found_msg="CST S 参数导出任务不存在、已过期或服务已重启",

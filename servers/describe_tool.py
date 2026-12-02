@@ -516,11 +516,26 @@ def describe_tool(name: str = "") -> dict:
             {"name": n, "summary": (t.description or "").strip().splitlines()[0][:80] if t.description else ""}
             for n, t in sorted(tools.items())
         ]
+        # 按「一级分组 → 二级领域」归类（与 chat 工具浏览器同套口径），让 agent 先定位大类再细看，
+        # 别对着 113 个平铺名一条条扫。
+        from servers.tool_classify import classify_tool
+        grouped: dict[str, dict[str, list[str]]] = {}
+        for n, t in sorted(tools.items()):
+            fn = getattr(t, "fn", None)
+            group, domain = classify_tool(getattr(fn, "__module__", "") or "")
+            grouped.setdefault(group, {}).setdefault(domain, []).append(n)
         return {
             "success": True,
             "count": len(items),
             "tools": items[:_MAX_NAME_LIST],
-            "message": f"共 {len(tools)} 个工具；传入具体 name 查看参数与示例",
+            "categories": [
+                {"group": g, "domains": [
+                    {"domain": d, "count": len(names), "tools": names}
+                    for d, names in sorted(domains.items())
+                ]}
+                for g, domains in sorted(grouped.items())
+            ],
+            "message": f"共 {len(tools)} 个工具；传入具体 name 查看参数与示例，或按 categories 先定位大类",
         }
 
     tool = tools.get(key)
