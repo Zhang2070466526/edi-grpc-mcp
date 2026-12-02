@@ -1,0 +1,262 @@
+{
+  "name": "62-SIPFC-CB-0192X型双通道接收变频模块",
+  "epp": "C:/Users/star/mixer-simulation/mixer_simulation/reference/tests2/1015案例/1015案例/62-SIPFC-CB-0192X型双通道接收变频模块_selected/62-SIPFC-CB-0192X型双通道接收变频模块.epp",
+  "links": [
+    {
+      "in_port": 5,
+      "out_port": 1,
+      "input_freq_ghz": [
+        21.5,
+        22.5,
+        0.1
+      ],
+      "input_power_dbm": -30.0,
+      "switch_bits": [
+        {
+          "instance": "HGC1011",
+          "bits": "10"
+        },
+        {
+          "instance": "HGC1012",
+          "bits": "10"
+        }
+      ],
+      "lo": [
+        {
+          "instance": "NC1718C_1850A_down1",
+          "freq_ghz": [
+            23.8,
+            23.8
+          ],
+          "power_dbm": 4.0,
+          "direction": "down",
+          "mode": "high",
+          "sweep_mode": "fixed",
+          "output_bw_ghz": 1.0
+        }
+      ],
+      "orders": {
+        "FREQ": 5,
+        "LO": 5
+      },
+      "indicators": [
+        {
+          "name": "变频增益"
+        },
+        {
+          "name": "增益平坦度"
+        },
+        {
+          "name": "镜像抑制"
+        },
+        {
+          "name": "本振泄漏"
+        },
+        {
+          "name": "输入P1dB",
+          "input_freq_ghz": 22.0,
+          "input_power_sweep_dbm": {
+            "start": -30.0,
+            "stop": 10.0,
+            "step": 1.0
+          }
+        },
+        {
+          "name": "输出P1dB",
+          "input_freq_ghz": 22.0,
+          "input_power_sweep_dbm": {
+            "start": -30.0,
+            "stop": 10.0,
+            "step": 1.0
+          }
+        },
+        {
+          "name": "Psat",
+          "input_freq_ghz": 22.0,
+          "input_power_sweep_dbm": {
+            "start": -30.0,
+            "stop": 10.0,
+            "step": 1.0
+          }
+        },
+        {
+          "name": "噪声"
+        },
+        {
+          "name": "带内杂散",
+          "output_freq_ghz": [
+            1.3,
+            2.3
+          ]
+        },
+        {
+          "name": "带内杂散抑制"
+        },
+        {
+          "name": "带外杂散",
+          "output_freq_ghz": [
+            1.3,
+            2.3
+          ]
+        },
+        {
+          "name": "带外杂散抑制"
+        },
+        {
+          "name": "通道间隔离度",
+          "victim": {
+            "in_port": 6,
+            "out_port": 3,
+            "switch_bits": [
+              {
+                "instance": "HGC1013",
+                "bits": "10"
+              },
+              {
+                "instance": "HGC1014",
+                "bits": "10"
+              }
+            ],
+            "lo": [
+              {
+                "instance": "NC1718C_1850A_down2"
+              }
+            ]
+          }
+        },
+        {
+          "name": "单通道线性动态范围",
+          "snr_min_db": 0.0
+        }
+      ]
+    },
+    {
+      "in_port": 6,
+      "out_port": 3,
+      "input_freq_ghz": [
+        21.5,
+        22.5,
+        0.1
+      ],
+      "input_power_dbm": -30.0,
+      "switch_bits": [
+        {
+          "instance": "HGC1013",
+          "bits": "10"
+        },
+        {
+          "instance": "HGC1014",
+          "bits": "10"
+        }
+      ],
+      "lo": [
+        {
+          "instance": "NC1718C_1850A_down2",
+          "freq_ghz": [
+            23.8,
+            23.8
+          ],
+          "power_dbm": 4.0,
+          "direction": "down",
+          "mode": "high",
+          "sweep_mode": "fixed",
+          "output_bw_ghz": 1.0
+        }
+      ],
+      "orders": {
+        "FREQ": 5,
+        "LO": 5
+      },
+      "indicators": [
+        {
+          "name": "变频增益"
+        },
+        {
+          "name": "增益平坦度"
+        },
+        {
+          "name": "镜像抑制"
+        },
+        {
+          "name": "本振泄漏"
+        },
+        {
+          "name": "输入P1dB",
+          "input_freq_ghz": 22.0,
+          "input_power_sweep_dbm": {
+            "start": -30.0,
+            "stop": 10.0,
+            "step": 1.0
+          }
+        },
+        {
+          "name": "输出P1dB",
+          "input_freq_ghz": 22.0,
+          "input_power_sweep_dbm": {
+            "start": -30.0,
+            "stop": 10.0,
+            "step": 1.0
+          }
+        },
+        {
+          "name": "Psat",
+          "input_freq_ghz": 22.0,
+          "input_power_sweep_dbm": {
+            "start": -30.0,
+            "stop": 10.0,
+            "step": 1.0
+          }
+        },
+        {
+          "name": "噪声"
+        },
+        {
+          "name": "带内杂散",
+          "output_freq_ghz": [
+            1.3,
+            2.3
+          ]
+        },
+        {
+          "name": "带内杂散抑制"
+        },
+        {
+          "name": "带外杂散",
+          "output_freq_ghz": [
+            1.3,
+            2.3
+          ]
+        },
+        {
+          "name": "带外杂散抑制"
+        },
+        {
+          "name": "通道间隔离度",
+          "victim": {
+            "in_port": 5,
+            "out_port": 1,
+            "switch_bits": [
+              {
+                "instance": "HGC1011",
+                "bits": "10"
+              },
+              {
+                "instance": "HGC1012",
+                "bits": "10"
+              }
+            ],
+            "lo": [
+              {
+                "instance": "NC1718C_1850A_down1"
+              }
+            ]
+          }
+        },
+        {
+          "name": "单通道线性动态范围",
+          "snr_min_db": 0.0
+        }
+      ]
+    }
+  ]
+}

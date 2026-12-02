@@ -1,0 +1,126 @@
+{
+  "status": "ok",
+  "output_dir": "C:\\Users\\JGL\\EDI-Workspace\\projects\\MixerLinkSmoke\\verify_dual3",
+  "condition_count": 2,
+  "results": [
+    {
+      "status": "ok",
+      "condition_id": "0:变频增益:0",
+      "link_index": 0,
+      "indicator": "变频增益",
+      "output_node": "Out1",
+      "workdir": "C:\\Users\\JGL\\EDI-Workspace\\projects\\MixerLinkSmoke\\verify_dual3\\runs\\0_变频增益_0",
+      "netlist_path": "C:\\Users\\JGL\\EDI-Workspace\\projects\\MixerLinkSmoke\\verify_dual3\\runs\\0_变频增益_0\\netlist.log",
+      "raw_path": "C:\\Users\\JGL\\EDI-Workspace\\projects\\MixerLinkSmoke\\verify_dual3\\runs\\0_变频增益_0\\history\\result.raw",
+      "ads_log_path": "C:\\Users\\JGL\\EDI-Workspace\\projects\\MixerLinkSmoke\\verify_dual3\\runs\\0_变频增益_0\\ads_output.log",
+      "postprocess": {
+        "status": "ok",
+        "points": [
+          {
+            "input_freq_ghz": 2.2,
+            "output_freq_ghz": 0.39999999999999986,
+            "input_power_dbm": -30.0,
+            "output_power_dbm": -30.000000000021736,
+            "coordinates": [
+              [
+                1,
+                -1
+              ]
+            ],
+            "gain_db": -2.1735502286901465e-11
+          },
+          {
+            "input_freq_ghz": 2.3,
+            "output_freq_ghz": 0.5000000000000004,
+            "input_power_dbm": -30.0,
+            "output_power_dbm": -30.00000000002173,
+            "coordinates": [
+              [
+                1,
+                -1
+              ]
+            ],
+            "gain_db": -2.1728396859543864e-11
+          },
+          {
+            "input_freq_ghz": 2.4,
+            "output_freq_ghz": 0.5999999999999999,
+            "input_power_dbm": -30.0,
+            "output_power_dbm": -30.00000000002173,
+            "coordinates": [
+              [
+                1,
+                -1
+              ],
+              [
+                -2,
+                3
+              ]
+            ],
+            "gain_db": -2.1728396859543864e-11
+          }
+        ]
+      }
+    },
+    {
+      "status": "ok",
+      "condition_id": "1:变频增益:0",
+      "link_index": 1,
+      "indicator": "变频增益",
+      "output_node": "Out2",
+      "workdir": "C:\\Users\\JGL\\EDI-Workspace\\projects\\MixerLinkSmoke\\verify_dual3\\runs\\1_变频增益_0",
+      "netlist_path": "C:\\Users\\JGL\\EDI-Workspace\\projects\\MixerLinkSmoke\\verify_dual3\\runs\\1_变频增益_0\\netlist.log",
+      "raw_path": "C:\\Users\\JGL\\EDI-Workspace\\projects\\MixerLinkSmoke\\verify_dual3\\runs\\1_变频增益_0\\history\\result.raw",
+      "ads_log_path": "C:\\Users\\JGL\\EDI-Workspace\\projects\\MixerLinkSmoke\\verify_dual3\\runs\\1_变频增益_0\\ads_output.log",
+      "postprocess": {
+        "status": "ok",
+        "points": [
+          {
+            "input_freq_ghz": 2.2,
+            "output_freq_ghz": 0.39999999999999986,
+            "input_power_dbm": -30.0,
+            "output_power_dbm": -20.00000000002173,
+            "coordinates": [
+              [
+                1,
+                -1
+              ]
+            ],
+            "gain_db": 9.999999999978272
+          },
+          {
+            "input_freq_ghz": 2.3,
+            "output_freq_ghz": 0.5000000000000004,
+            "input_power_dbm": -30.0,
+            "output_power_dbm": -20.00000000002173,
+            "coordinates": [
+              [
+                1,
+                -1
+              ]
+            ],
+            "gain_db": 9.999999999978272
+          },
+          {
+            "input_freq_ghz": 2.4,
+            "output_freq_ghz": 0.5999999999999999,
+            "input_power_dbm": -30.0,
+            "output_power_dbm": -20.00000000002173,
+            "coordinates": [
+              [
+                1,
+                -1
+              ],
+              [
+                -2,
+                3
+              ]
+            ],
+            "gain_db": 9.999999999978272
+          }
+        ]
+      }
+    }
+  ],
+  "indicators": []
+}

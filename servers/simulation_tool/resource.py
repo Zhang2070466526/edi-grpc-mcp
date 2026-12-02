@@ -21,7 +21,7 @@ from servers import mcp
 _GUIDES: dict[str, tuple[str, str, str]] = {
     "mixer-simulator": (
         "Mixer_Simulator使用说明.md", "Mixer Simulator Guide",
-        "混频链路仿真参数表：project 的 links/defaults/switch_bits/indicators 结构、15 指标名与逐指标必填字段。"),
+        "混频链路仿真参数表：project 的 links/lo/orders/switch_bits/attenuator_bits 结构、14 指标名与逐指标必填字段。"),
     "tr-simulator": (
         "TR_Simulator使用说明.md", "TR Simulator Guide",
         "TR 收发链路仿真说明：13 个链路字段、23 个指标名与单位。"),
@@ -33,7 +33,7 @@ _GUIDES: dict[str, tuple[str, str, str]] = {
         "报告导出说明：report JSON 字段（components/links/charts/schematic_path）与产物。"),
     "xy-chart": (
         "xy_chart(drawtool)使用说明.md", "XY Chart Guide",
-        "XY 绘图说明：drawtool.exe 的 JSON 配置（series/marks/chart_title/image_path/image_format）。"),
+        "XY 绘图说明：drawtool.exe 的 JSON 配置（chart_type/series/marks/chart_title/image_path/image_format）。"),
 }
 
 

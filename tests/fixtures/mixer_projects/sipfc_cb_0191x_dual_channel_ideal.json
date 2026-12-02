@@ -1,0 +1,222 @@
+{
+  "name": "60-SIPFC-CB-0191X型2-18GHz双通道超宽带接收变频模块_理想",
+  "epp": "C:/Users/star/mixer-simulation/mixer_simulation/reference/tests2/60/60-SIPFC-CB-0191X型2-18GHz双通道超宽带接收变频模块_理想/SIPFC-CB-0191X型2-18GHz双通道超宽带接收变频模块.epp",
+  "links": [
+    {
+      "in_port": 5,
+      "out_port": 2,
+      "input_freq_ghz": [
+        2.0,
+        18.0,
+        0.5
+      ],
+      "input_power_dbm": -30.0,
+      "lo": [
+        {
+          "instance": "MIX1",
+          "freq_ghz": [
+            24.0,
+            40.0
+          ],
+          "power_dbm": 3.5,
+          "direction": "up",
+          "mode": "difference",
+          "sweep_mode": "tracking",
+          "output_bw_ghz": 1.0
+        }
+      ],
+      "orders": {
+        "FREQ": 5,
+        "LO": 5
+      },
+      "indicators": [
+        {
+          "name": "变频增益"
+        },
+        {
+          "name": "增益平坦度"
+        },
+        {
+          "name": "镜像抑制"
+        },
+        {
+          "name": "本振泄漏"
+        },
+        {
+          "name": "输入P1dB",
+          "input_freq_ghz": 10.0,
+          "input_power_sweep_dbm": {
+            "start": -30.0,
+            "stop": 5.0,
+            "step": 1.0
+          }
+        },
+        {
+          "name": "输出P1dB",
+          "input_freq_ghz": 10.0,
+          "input_power_sweep_dbm": {
+            "start": -30.0,
+            "stop": 5.0,
+            "step": 1.0
+          }
+        },
+        {
+          "name": "Psat",
+          "input_freq_ghz": 10.0,
+          "input_power_sweep_dbm": {
+            "start": -30.0,
+            "stop": 5.0,
+            "step": 1.0
+          }
+        },
+        {
+          "name": "噪声"
+        },
+        {
+          "name": "带内杂散",
+          "output_freq_ghz": [
+            21.5,
+            22.5
+          ]
+        },
+        {
+          "name": "带内杂散抑制"
+        },
+        {
+          "name": "带外杂散",
+          "output_freq_ghz": [
+            21.5,
+            22.5
+          ]
+        },
+        {
+          "name": "带外杂散抑制"
+        },
+        {
+          "name": "通道间隔离度",
+          "victim": {
+            "in_port": 6,
+            "out_port": 3,
+            "lo": [
+              {
+                "instance": "MIX2"
+              }
+            ]
+          }
+        },
+        {
+          "name": "单通道线性动态范围",
+          "snr_min_db": 0.0
+        }
+      ]
+    },
+    {
+      "in_port": 6,
+      "out_port": 3,
+      "input_freq_ghz": [
+        2.0,
+        18.0,
+        0.5
+      ],
+      "input_power_dbm": -30.0,
+      "lo": [
+        {
+          "instance": "MIX2",
+          "freq_ghz": [
+            24.0,
+            40.0
+          ],
+          "power_dbm": 3.5,
+          "direction": "up",
+          "mode": "difference",
+          "sweep_mode": "tracking",
+          "output_bw_ghz": 1.0
+        }
+      ],
+      "orders": {
+        "FREQ": 5,
+        "LO": 5
+      },
+      "indicators": [
+        {
+          "name": "变频增益"
+        },
+        {
+          "name": "增益平坦度"
+        },
+        {
+          "name": "镜像抑制"
+        },
+        {
+          "name": "本振泄漏"
+        },
+        {
+          "name": "输入P1dB",
+          "input_freq_ghz": 10.0,
+          "input_power_sweep_dbm": {
+            "start": -30.0,
+            "stop": 5.0,
+            "step": 1.0
+          }
+        },
+        {
+          "name": "输出P1dB",
+          "input_freq_ghz": 10.0,
+          "input_power_sweep_dbm": {
+            "start": -30.0,
+            "stop": 5.0,
+            "step": 1.0
+          }
+        },
+        {
+          "name": "Psat",
+          "input_freq_ghz": 10.0,
+          "input_power_sweep_dbm": {
+            "start": -30.0,
+            "stop": 5.0,
+            "step": 1.0
+          }
+        },
+        {
+          "name": "噪声"
+        },
+        {
+          "name": "带内杂散",
+          "output_freq_ghz": [
+            21.5,
+            22.5
+          ]
+        },
+        {
+          "name": "带内杂散抑制"
+        },
+        {
+          "name": "带外杂散",
+          "output_freq_ghz": [
+            21.5,
+            22.5
+          ]
+        },
+        {
+          "name": "带外杂散抑制"
+        },
+        {
+          "name": "通道间隔离度",
+          "victim": {
+            "in_port": 5,
+            "out_port": 2,
+            "lo": [
+              {
+                "instance": "MIX1"
+              }
+            ]
+          }
+        },
+        {
+          "name": "单通道线性动态范围",
+          "snr_min_db": 0.0
+        }
+      ]
+    }
+  ]
+}

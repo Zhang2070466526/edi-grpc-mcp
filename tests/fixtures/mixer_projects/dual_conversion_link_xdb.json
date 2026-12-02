@@ -1,0 +1,118 @@
+{
+  "name": "Dual Conversion Link XDB",
+  "epp": "C:/Users/star/EDI-Workspace/projects/Dual Conversion Link XDB/Dual Conversion Link XDB.epp",
+  "links": [
+    {
+      "in_port": 1,
+      "out_port": 2,
+      "input_freq_ghz": [
+        1.5,
+        2.5,
+        0.1
+      ],
+      "input_power_dbm": -60,
+      "switch_bits": [
+        {
+          "instance": "NC1628C_1121",
+          "bits": "1"
+        },
+        {
+          "instance": "NC1628C_1122",
+          "bits": "1"
+        }
+      ],
+      "lo": [
+        {
+          "instance": "Mixer21",
+          "freq_ghz": [
+            20,
+            20
+          ],
+          "power_dbm": 10,
+          "direction": "up",
+          "mode": "sum",
+          "sweep_mode": "fixed"
+        },
+        {
+          "instance": "HMC329A1",
+          "freq_ghz": [
+            27.5,
+            27.5
+          ],
+          "power_dbm": 13,
+          "direction": "down",
+          "mode": "high",
+          "sweep_mode": "fixed",
+          "output_bw_ghz": 1.0
+        }
+      ],
+      "orders": {
+        "FREQ": 5,
+        "LO1": 3,
+        "LO2": 3
+      },
+      "indicators": [
+        {
+          "name": "变频增益"
+        },
+        {
+          "name": "增益平坦度"
+        },
+        {
+          "name": "镜像抑制"
+        },
+        {
+          "name": "本振泄漏"
+        },
+        {
+          "name": "输入P1dB",
+          "input_freq_ghz": 2.0,
+          "input_power_sweep_dbm": {
+            "start": -60,
+            "stop": 10,
+            "step": 10
+          }
+        },
+        {
+          "name": "输出P1dB",
+          "input_freq_ghz": 2.0,
+          "input_power_sweep_dbm": {
+            "start": -60,
+            "stop": 10,
+            "step": 10
+          }
+        },
+        {
+          "name": "Psat",
+          "input_freq_ghz": 2.0,
+          "input_power_sweep_dbm": {
+            "start": -60,
+            "stop": 10,
+            "step": 10
+          }
+        },
+        {
+          "name": "噪声"
+        },
+        {
+          "name": "带内杂散",
+          "output_freq_ghz": [
+            5,
+            8
+          ]
+        },
+        {
+          "name": "带外杂散",
+          "output_freq_ghz": [
+            5,
+            8
+          ]
+        },
+        {
+          "name": "单通道线性动态范围",
+          "snr_min_db": 0
+        }
+      ]
+    }
+  ]
+}

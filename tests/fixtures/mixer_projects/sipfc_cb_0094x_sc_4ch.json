@@ -1,0 +1,566 @@
+{
+  "name": "66-SIPFC-CB-0094X型_SC波段四通道接收变频模块",
+  "epp": "C:/Users/star/mixer-simulation/mixer_simulation/66-SIPFC-CB-0094X型 SC波段四通道接收变频模块_selected/66-SIPFC-CB-0094X型 SC波段四通道接收变频模块.epp",
+  "links": [
+    {
+      "in_port": 1,
+      "out_port": 6,
+      "input_freq_ghz": [
+        3.0,
+        4.0,
+        0.1
+      ],
+      "input_power_dbm": -30.0,
+      "switch_bits": [
+        {
+          "instance": "NC16325C_1201",
+          "bits": "1"
+        }
+      ],
+      "attenuator_bits": [
+        {
+          "instance": "BW1633",
+          "bits": "000000"
+        },
+        {
+          "instance": "BW1634",
+          "bits": "000000"
+        }
+      ],
+      "lo": [
+        {
+          "instance": "NC17238C_312_down1",
+          "freq_ghz": [
+            4.1,
+            4.1
+          ],
+          "power_dbm": 3.0,
+          "direction": "down",
+          "mode": "high",
+          "sweep_mode": "fixed",
+          "output_bw_ghz": 1.0
+        }
+      ],
+      "orders": {
+        "FREQ": 5,
+        "LO": 5
+      },
+      "indicators": [
+        {
+          "name": "变频增益"
+        },
+        {
+          "name": "增益平坦度"
+        },
+        {
+          "name": "镜像抑制"
+        },
+        {
+          "name": "本振泄漏"
+        },
+        {
+          "name": "输入P1dB",
+          "input_freq_ghz": 3.5,
+          "input_power_sweep_dbm": {
+            "start": -50.0,
+            "stop": -15.0,
+            "step": 1.0
+          }
+        },
+        {
+          "name": "输出P1dB",
+          "input_freq_ghz": 3.5,
+          "input_power_sweep_dbm": {
+            "start": -50.0,
+            "stop": -15.0,
+            "step": 1.0
+          }
+        },
+        {
+          "name": "Psat",
+          "input_freq_ghz": 3.5,
+          "input_power_sweep_dbm": {
+            "start": -50.0,
+            "stop": -10.0,
+            "step": 1.0
+          }
+        },
+        {
+          "name": "噪声"
+        },
+        {
+          "name": "带内杂散",
+          "output_freq_ghz": [
+            0.1,
+            1.1
+          ]
+        },
+        {
+          "name": "带内杂散抑制"
+        },
+        {
+          "name": "带外杂散",
+          "output_freq_ghz": [
+            0.1,
+            1.1
+          ]
+        },
+        {
+          "name": "带外杂散抑制"
+        },
+        {
+          "name": "通道间隔离度",
+          "victim": {
+            "in_port": 2,
+            "out_port": 7,
+            "switch_bits": [
+              {
+                "instance": "NC16325C_1202",
+                "bits": "1"
+              }
+            ],
+            "attenuator_bits": [
+              {
+                "instance": "BW1637",
+                "bits": "000000"
+              },
+              {
+                "instance": "BW16311",
+                "bits": "000000"
+              }
+            ],
+            "lo": [
+              {
+                "instance": "NC17238C_312_down2"
+              }
+            ]
+          }
+        },
+        {
+          "name": "单通道线性动态范围",
+          "snr_min_db": 0.0
+        }
+      ]
+    },
+    {
+      "in_port": 2,
+      "out_port": 7,
+      "input_freq_ghz": [
+        3.0,
+        4.0,
+        0.1
+      ],
+      "input_power_dbm": -30.0,
+      "switch_bits": [
+        {
+          "instance": "NC16325C_1202",
+          "bits": "1"
+        }
+      ],
+      "attenuator_bits": [
+        {
+          "instance": "BW1637",
+          "bits": "000000"
+        },
+        {
+          "instance": "BW16311",
+          "bits": "000000"
+        }
+      ],
+      "lo": [
+        {
+          "instance": "NC17238C_312_down2",
+          "freq_ghz": [
+            4.1,
+            4.1
+          ],
+          "power_dbm": 3.0,
+          "direction": "down",
+          "mode": "high",
+          "sweep_mode": "fixed",
+          "output_bw_ghz": 1.0
+        }
+      ],
+      "orders": {
+        "FREQ": 5,
+        "LO": 5
+      },
+      "indicators": [
+        {
+          "name": "变频增益"
+        },
+        {
+          "name": "增益平坦度"
+        },
+        {
+          "name": "镜像抑制"
+        },
+        {
+          "name": "本振泄漏"
+        },
+        {
+          "name": "输入P1dB",
+          "input_freq_ghz": 3.5,
+          "input_power_sweep_dbm": {
+            "start": -50.0,
+            "stop": -15.0,
+            "step": 1.0
+          }
+        },
+        {
+          "name": "输出P1dB",
+          "input_freq_ghz": 3.5,
+          "input_power_sweep_dbm": {
+            "start": -50.0,
+            "stop": -15.0,
+            "step": 1.0
+          }
+        },
+        {
+          "name": "Psat",
+          "input_freq_ghz": 3.5,
+          "input_power_sweep_dbm": {
+            "start": -50.0,
+            "stop": -10.0,
+            "step": 1.0
+          }
+        },
+        {
+          "name": "噪声"
+        },
+        {
+          "name": "带内杂散",
+          "output_freq_ghz": [
+            0.1,
+            1.1
+          ]
+        },
+        {
+          "name": "带内杂散抑制"
+        },
+        {
+          "name": "带外杂散",
+          "output_freq_ghz": [
+            0.1,
+            1.1
+          ]
+        },
+        {
+          "name": "带外杂散抑制"
+        },
+        {
+          "name": "通道间隔离度",
+          "victim": {
+            "in_port": 3,
+            "out_port": 8,
+            "switch_bits": [
+              {
+                "instance": "NC16325C_1203",
+                "bits": "1"
+              }
+            ],
+            "attenuator_bits": [
+              {
+                "instance": "BW16315",
+                "bits": "000000"
+              },
+              {
+                "instance": "BW16334",
+                "bits": "000000"
+              }
+            ],
+            "lo": [
+              {
+                "instance": "NC17238C_312_down3"
+              }
+            ]
+          }
+        },
+        {
+          "name": "单通道线性动态范围",
+          "snr_min_db": 0.0
+        }
+      ]
+    },
+    {
+      "in_port": 3,
+      "out_port": 8,
+      "input_freq_ghz": [
+        3.0,
+        4.0,
+        0.1
+      ],
+      "input_power_dbm": -30.0,
+      "switch_bits": [
+        {
+          "instance": "NC16325C_1203",
+          "bits": "1"
+        }
+      ],
+      "attenuator_bits": [
+        {
+          "instance": "BW16315",
+          "bits": "000000"
+        },
+        {
+          "instance": "BW16334",
+          "bits": "000000"
+        }
+      ],
+      "lo": [
+        {
+          "instance": "NC17238C_312_down3",
+          "freq_ghz": [
+            4.1,
+            4.1
+          ],
+          "power_dbm": 3.0,
+          "direction": "down",
+          "mode": "high",
+          "sweep_mode": "fixed",
+          "output_bw_ghz": 1.0
+        }
+      ],
+      "orders": {
+        "FREQ": 5,
+        "LO": 5
+      },
+      "indicators": [
+        {
+          "name": "变频增益"
+        },
+        {
+          "name": "增益平坦度"
+        },
+        {
+          "name": "镜像抑制"
+        },
+        {
+          "name": "本振泄漏"
+        },
+        {
+          "name": "输入P1dB",
+          "input_freq_ghz": 3.5,
+          "input_power_sweep_dbm": {
+            "start": -50.0,
+            "stop": -15.0,
+            "step": 1.0
+          }
+        },
+        {
+          "name": "输出P1dB",
+          "input_freq_ghz": 3.5,
+          "input_power_sweep_dbm": {
+            "start": -50.0,
+            "stop": -15.0,
+            "step": 1.0
+          }
+        },
+        {
+          "name": "Psat",
+          "input_freq_ghz": 3.5,
+          "input_power_sweep_dbm": {
+            "start": -50.0,
+            "stop": -10.0,
+            "step": 1.0
+          }
+        },
+        {
+          "name": "噪声"
+        },
+        {
+          "name": "带内杂散",
+          "output_freq_ghz": [
+            0.1,
+            1.1
+          ]
+        },
+        {
+          "name": "带内杂散抑制"
+        },
+        {
+          "name": "带外杂散",
+          "output_freq_ghz": [
+            0.1,
+            1.1
+          ]
+        },
+        {
+          "name": "带外杂散抑制"
+        },
+        {
+          "name": "通道间隔离度",
+          "victim": {
+            "in_port": 4,
+            "out_port": 9,
+            "switch_bits": [
+              {
+                "instance": "NC16325C_1204",
+                "bits": "1"
+              }
+            ],
+            "attenuator_bits": [
+              {
+                "instance": "BW16336",
+                "bits": "000000"
+              },
+              {
+                "instance": "BW16338",
+                "bits": "000000"
+              }
+            ],
+            "lo": [
+              {
+                "instance": "NC17238C_312_down4"
+              }
+            ]
+          }
+        },
+        {
+          "name": "单通道线性动态范围",
+          "snr_min_db": 0.0
+        }
+      ]
+    },
+    {
+      "in_port": 4,
+      "out_port": 9,
+      "input_freq_ghz": [
+        3.0,
+        4.0,
+        0.1
+      ],
+      "input_power_dbm": -30.0,
+      "switch_bits": [
+        {
+          "instance": "NC16325C_1204",
+          "bits": "1"
+        }
+      ],
+      "attenuator_bits": [
+        {
+          "instance": "BW16336",
+          "bits": "000000"
+        },
+        {
+          "instance": "BW16338",
+          "bits": "000000"
+        }
+      ],
+      "lo": [
+        {
+          "instance": "NC17238C_312_down4",
+          "freq_ghz": [
+            4.1,
+            4.1
+          ],
+          "power_dbm": 3.0,
+          "direction": "down",
+          "mode": "high",
+          "sweep_mode": "fixed",
+          "output_bw_ghz": 1.0
+        }
+      ],
+      "orders": {
+        "FREQ": 5,
+        "LO": 5
+      },
+      "indicators": [
+        {
+          "name": "变频增益"
+        },
+        {
+          "name": "增益平坦度"
+        },
+        {
+          "name": "镜像抑制"
+        },
+        {
+          "name": "本振泄漏"
+        },
+        {
+          "name": "输入P1dB",
+          "input_freq_ghz": 3.5,
+          "input_power_sweep_dbm": {
+            "start": -50.0,
+            "stop": -15.0,
+            "step": 1.0
+          }
+        },
+        {
+          "name": "输出P1dB",
+          "input_freq_ghz": 3.5,
+          "input_power_sweep_dbm": {
+            "start": -50.0,
+            "stop": -15.0,
+            "step": 1.0
+          }
+        },
+        {
+          "name": "Psat",
+          "input_freq_ghz": 3.5,
+          "input_power_sweep_dbm": {
+            "start": -50.0,
+            "stop": -10.0,
+            "step": 1.0
+          }
+        },
+        {
+          "name": "噪声"
+        },
+        {
+          "name": "带内杂散",
+          "output_freq_ghz": [
+            0.1,
+            1.1
+          ]
+        },
+        {
+          "name": "带内杂散抑制"
+        },
+        {
+          "name": "带外杂散",
+          "output_freq_ghz": [
+            0.1,
+            1.1
+          ]
+        },
+        {
+          "name": "带外杂散抑制"
+        },
+        {
+          "name": "通道间隔离度",
+          "victim": {
+            "in_port": 1,
+            "out_port": 6,
+            "switch_bits": [
+              {
+                "instance": "NC16325C_1201",
+                "bits": "1"
+              }
+            ],
+            "attenuator_bits": [
+              {
+                "instance": "BW1633",
+                "bits": "000000"
+              },
+              {
+                "instance": "BW1634",
+                "bits": "000000"
+              }
+            ],
+            "lo": [
+              {
+                "instance": "NC17238C_312_down1"
+              }
+            ]
+          }
+        },
+        {
+          "name": "单通道线性动态范围",
+          "snr_min_db": 0.0
+        }
+      ]
+    }
+  ]
+}

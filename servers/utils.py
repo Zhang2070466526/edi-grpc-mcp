@@ -189,6 +189,7 @@ _DEFAULT_HINTS: dict[str, str] = {
     "TOOL_TIMEOUT": "调大 timeout_seconds（上限见工具说明）后重试；或减少链路/指标数量",
     "UNSUPPORTED_COMPONENT_TYPE": "先查可用器件类型与参数，再重试",
     "OUTPUT_ALREADY_EXISTS": "换一个 output_path，或先删除同名产物",
+    "OUTPUT_MISSING": "工具报成功但产物不在磁盘上：确认目录可写、文件没被杀软隔离，换 image_path / file_stem 后重试",
     "PERMISSION_DENIED": "换可写目录（如 %TEMP% 或工作区内），避开 Program Files 等受保护路径",
     "REPORT_NOT_VERIFIED": "脚本跑了但工程没被改写 ⇒ 报告未必建上：看 script_output / script_log 与 GUI Message 面板，"
                            "核对解名/setup，必要时到 GUI 手工建一次确认",
@@ -248,6 +249,13 @@ _DEFAULT_HINTS: dict[str, str] = {
     "CST_INFO_FAILED": "读 CST 模型信息失败；确认模型已解包（cst_open_project）且 CST 已安装",
     "CST_PLOT_FAILED": "远场 txt 解析/绘图失败；确认 txt 是 cst_export_farfield 产物、cut 格式为 phi=0 或 theta=0",
     "CST_EXPORT_FAILED": "CST 导出失败；先 cst_get_model_info 确认已求解、有对应结果",
+    "CST_VERSION_MISMATCH": "该工程由更高版本 CST 创建（本机 2020 只认 2019/2020 的工程）："
+                            "用本机版本重新打开并另存一份再导出，或改用本机版本建的工程",
+    "S_MATRIX_INCOMPLETE": "结果树里的 S 参数不完整：多为只激励了部分端口 —— 在 CST 里把其余端口也勾上 "
+                           "Excite 后重新求解，再导出（不是导出功能坏了）",
+    "NO_S_PARAMETER_RESULTS": "结果树里没有 S 参数：先 cst_solve_async 解完（并确认求解设置算的是 S 参数）再导出",
+    "CST_JOB_STALLED": "CST 停在模态对话框上（常见 Frequency Range Settings 的 Min/Max 为 0，"
+                       "或「Inconsistent model information」）：到 CST 界面把框处理掉/补上频率范围后重试",
     # ── HFSS/AEDT ──
     "SETUP_NOT_FOUND": "setup 名不存在；用 get_hfss_project_info 查设计，传正确的 setup 名",
     "DESIGN_NOT_FOUND": "设计名不存在；用 get_hfss_project_info 查当前项目的设计列表",
@@ -656,7 +664,12 @@ SIM_REPORT_SUFFIXES = (".pdf", ".docx")
 
 #: 截断时的扩展名价值权重（越小越先保留）：报告 > 图表/CSV > RAW > 日志。
 #: 没有这层权重时，层级浅的 netlist.log 会先把名额占满，把 result.raw 这类成果挤掉。
-_SIM_EXT_WEIGHT = {".pdf": 0, ".docx": 1, ".png": 2, ".jpg": 2, ".csv": 3, ".raw": 4, ".log": 5}
+# 截断前的「产物价值」分层：报告(0) > 结构化结果 json(2) > 图(3) > csv(4) > raw(5) > log(6)。
+# .json 必须在 raw/log 之前：混频工具每个工况都有 netlist.log+ads_output.log+result.raw，
+# 几十个工况就能把 max_artifacts 的名额吃满，把 response.json / condition_matrix.json /
+# run.json（指标数值唯一落点）挤出去（2026-12-02 实测：3 工况时 json 排在最后）。
+_SIM_EXT_WEIGHT = {".pdf": 0, ".docx": 1, ".json": 2, ".png": 3, ".jpg": 3,
+                   ".csv": 4, ".raw": 5, ".log": 6}
 
 
 def collect_simulation_artifacts(sim_path: str, tool_name: str,

@@ -36,21 +36,20 @@ _EXAMPLES: dict[str, Any] = {
             "epp": "C:/Users/<user>/EDI-Workspace/projects/68/68.epp",
             "links": [
                 {
+                    "in_port": 1,
+                    "out_port": 2,
+                    "input_freq_ghz": [33, 37, 0.04],
+                    "input_power_dbm": -30,
+                    "orders": {"FREQ": 5, "LO": 5},
+                    "lo": [{"instance": "<混频器实例名>", "freq_ghz": [29.1, 33.1], "power_dbm": 4,
+                            "direction": "down", "mode": "low", "sweep_mode": "tracking",
+                            "output_bw_ghz": 0.4}],
                     "switch_bits": [{"instance": "<开关实例名>", "bits": "1"}],
-                    "defaults": {
-                        "in_port": 1,
-                        "out_port": 2,
-                        "input_freq_ghz": [33, 37],
-                        "input_power_dbm": -30,
-                        "lo": [{"freq_ghz": [29.1, 33.1], "power_dbm": 4, "output_bw_ghz": 0.4}],
-                    },
                     "indicators": [
-                        {"name": "变频增益", "orders": {"FREQ": 5, "LO": 5}},
-                        {"name": "镜像抑制", "frequency_sweep_ghz": {"start": 33, "stop": 37, "step": 0.04},
-                         "orders": {"FREQ": 5, "LO": 5}},
-                        {"name": "带外杂散", "frequency_sweep_ghz": {"start": 33, "stop": 37, "step": 0.04},
-                         "orders": {"FREQ": 5, "LO": 5}},
-                        {"name": "噪声", "orders": {"FREQ": 5, "LO": 5}}
+                        {"name": "变频增益"},
+                        {"name": "镜像抑制"},
+                        {"name": "带外杂散", "output_freq_ghz": [0.06, 0.08]},
+                        {"name": "噪声"},
                     ],
                 }
             ],

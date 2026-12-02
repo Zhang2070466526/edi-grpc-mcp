@@ -90,3 +90,37 @@ def test_missing_or_empty_path_is_safe(tmp_path):
 def test_report_suffixes_constant_covers_both_formats():
     assert ".pdf" in SIM_REPORT_SUFFIXES
     assert ".docx" in SIM_REPORT_SUFFIXES
+
+
+def test_result_json_survives_truncation(tmp_path):
+    """混频工具每个工况都有 2 个 log + 1 个 raw：几十个工况就能把名额吃满，
+    `response.json` / `condition_matrix.json` / `run.json`（指标数值唯一落点）不能被挤掉。"""
+    root = tmp_path / "sim_json"
+    (root / "runs").mkdir(parents=True)
+    (root / "response.json").write_text("{}", encoding="utf-8")
+    (root / "condition_matrix.json").write_text("{}", encoding="utf-8")
+    for i in range(40):
+        cond = root / "runs" / f"c{i}"
+        (cond / "history").mkdir(parents=True)
+        (cond / "history" / "result.raw").write_bytes(b"raw")
+        (cond / "netlist.log").write_text("n", encoding="utf-8")
+        (cond / "ads_output.log").write_text("log", encoding="utf-8")
+        (cond / "run.json").write_text("{}", encoding="utf-8")
+
+    key_ext = {".json": "json", ".raw": "raw", ".log": "log"}
+    artifacts, _, truncated = collect_simulation_artifacts(
+        str(root), "run_mixer_simulation", key_ext, max_artifacts=20)
+
+    names = [a["name"] for a in artifacts]
+    assert truncated is True
+    assert "response.json" in names and "condition_matrix.json" in names, names
+    # 名额被 JSON 吃满 ⇒ 一条 log/raw 都进不来（证明 JSON 权重在 raw/log 之前）
+    assert "netlist.log" not in names and "result.raw" not in names, names
+
+    # 放宽上限后，顶层主结果仍排在 per-condition 明细之前
+    artifacts, _, _ = collect_simulation_artifacts(
+        str(root), "run_mixer_simulation", key_ext, max_artifacts=120)
+    wide = [a["name"] for a in artifacts]
+    assert wide.index("response.json") < wide.index("result.raw"), wide[:12]
+    assert wide.index("response.json") < wide.index("netlist.log"), wide[:12]
+    assert wide.index("condition_matrix.json") < wide.index("result.raw"), wide[:12]
