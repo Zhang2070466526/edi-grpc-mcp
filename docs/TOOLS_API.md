@@ -573,8 +573,7 @@ export_schematic_components_to_csv(project_path: str, csv_path: str, timeout_sec
 from servers.eda.signal_chain import get_signal_chain
 
 get_signal_chain(project_path: str, start_component: str = "",
-                 direction: str = "forward", max_depth: int = 40,
-                 timeout_seconds: int = 60) -> dict
+                 max_depth: int = 40, timeout_seconds: int = 60) -> dict
 ```
 
 追踪工程原理图的信号链路（节点接力算法，从源到负载）。读取网表，按「节点↔器件交替接力」追踪信号流方向。v1 只返回链路结构（器件序列/角色/分支数），不含增益/插损等规格。
@@ -583,7 +582,6 @@ get_signal_chain(project_path: str, start_component: str = "",
 |---|---|---|---|---|
 | `project_path` | str | 是 | — | `.epp` 文件绝对路径 |
 | `start_component` | str | 否 | "" | 起始器件实例名，留空自动找激励源（无激励源则取第一个端口） |
-| `direction` | str | 否 | "forward" | 追踪方向（forward/backward） |
 | `max_depth` | int | 否 | 40 | 最大追踪深度（防环路死循环） |
 | `timeout_seconds` | int | 否 | 60 | gRPC 网表导出超时 |
 
