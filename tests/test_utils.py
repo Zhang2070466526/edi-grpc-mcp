@@ -48,7 +48,7 @@ class TestToolError:
         from servers.utils import error_response
         assert error_response("CODE", "msg") == {
             "success": False, "error_code": "CODE", "message": "msg",
-            "hint": "do_not_retry",
+            "hint": "do_not_retry", "retryable": False,
         }
 
     def test_retryable(self):

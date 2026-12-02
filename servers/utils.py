@@ -298,16 +298,23 @@ _DEFAULT_HINTS: dict[str, str] = {
 
 
 def error_response(code: str, message: str, retryable: bool = False,
-                   hint: str | None = None, **extra) -> dict[str, Any]:
-    """构建工具统一错误响应。hint 为显式形参，避免被 **extra 吞进 details。"""
+                   hint: str | None = None, suggested: dict[str, Any] | None = None,
+                   **extra) -> dict[str, Any]:
+    """构建工具统一错误响应。hint / suggested 为显式形参（顶层），不被 **extra 吞进 details。
+
+    `suggested` 是「机器可读的下一步」：{"tool": 工具名, "arguments": {...}}，告诉 agent
+    失败后直接调哪个工具、带什么参，省掉从 hint 里推理。有明确补救路径的错误码都该带上它。
+    """
     if hint is None:
         hint = _DEFAULT_HINTS.get(code) or ("retry_safe" if retryable else "do_not_retry")
+    # retryable 是**固定字段**（False 也写出来）：只在可重试时出现的话，消费方每次都要
+    # `r.get("retryable")` 判空 —— 和 task_list 的 error_code/message/retryable 保持一致。
     result: dict[str, Any] = {
         "success": False, "error_code": code, "message": message,
-        "hint": hint,
+        "hint": hint, "retryable": bool(retryable),
     }
-    if retryable:
-        result["retryable"] = True
+    if suggested:
+        result["suggested"] = suggested
     if extra:
         result.setdefault("details", {}).update(extra)
     return result

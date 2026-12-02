@@ -14,6 +14,7 @@ from servers.ansys.config import (
 )
 from servers.task_runner import TaskRunner
 from servers.utils import (
+    bounded_wait,
     build_artifact,
     build_file_link,
     default_result_path,
@@ -165,6 +166,8 @@ def _validate_setups(project_path: str, design_name: str) -> dict:
 
             if project_name not in projects:
                 return error_response("PROJECT_NOT_OPEN", f"工程 {project_name} 未打开",
+                                      suggested={"tool": "open_hfss_project",
+                                                 "arguments": {"project_path": project_path}},
                                       project_name=project_name, open_projects=projects)
 
             project = desktop.SetActiveProject(project_name)
@@ -216,7 +219,9 @@ def start_hfss_analysis_async(
         return error_response("INVALID_PATH", str(exc))
 
     if not aedt_is_running():
-        return error_response("AEDT_NOT_RUNNING", "AEDT 未运行，请先用 open_hfss_project 打开工程")
+        return error_response("AEDT_NOT_RUNNING", "AEDT 未运行，请先用 open_hfss_project 打开工程",
+                              suggested={"tool": "open_hfss_project",
+                                         "arguments": {"project_path": resolved}})
 
     validation = _validate_setups(resolved, design_name)
     if not validation["success"]:
@@ -261,13 +266,17 @@ def start_hfss_analysis_async(
 def get_hfss_analysis_status(
     task_id: str,
     refresh_from_aedt: bool = False,
+    wait_seconds: int = 0,
 ) -> dict[str, Any]:
     """查询 HFSS 异步仿真状态（默认只读本地，不访问 AEDT）。
 
     Args:
         task_id: start_hfss_analysis_async 返回的 task_id。
         refresh_from_aedt: 是否实时访问 AEDT 刷新仿真运行状态，默认 False。
+        wait_seconds: 阻塞等待上限（秒），默认 0 = 立即返回；会被 clamp 到 [0, 120]。
+            短任务（已完成的仿真）可以一次拿到终态；长仿真仍应轮询。
     """
+    bounded_wait(task_id, wait_seconds, hfss_runner.snapshot)
     snap = hfss_runner.snapshot(task_id)
     if snap is None:
         return {
@@ -374,7 +383,9 @@ def export_hfss_snp(
         return error_response("INVALID_PATH", str(exc))
 
     if not aedt_is_running():
-        return error_response("AEDT_NOT_RUNNING", "AEDT 未运行，请先用 open_hfss_project 打开工程")
+        return error_response("AEDT_NOT_RUNNING", "AEDT 未运行，请先用 open_hfss_project 打开工程",
+                              suggested={"tool": "open_hfss_project",
+                                         "arguments": {"project_path": resolved}})
 
     project_name = Path(resolved).stem
     # 预检：没有 Success 1 证据就别白调 ExportNetworkData（它会失败或给出空/旧数据）
