@@ -64,7 +64,7 @@
 - `get_model_category_params` — 获取模型库全部子类及参数列表（search_public_models/search_personal_models 的前置：拿 sub_type 与参数 id）。
 - `get_project_summary` — 获取 .epp 工程概览：元数据、原理图文件路径、最近结果文件路径。注意：该接口只判断有无仿真结果，禁止解析 raw 文件。
 - `get_schematic_component_info` — 按实例名查询器件参数与几何：支持单个名称或名称列表（批量）。
-- `get_service_logs` — 读取 EDI 服务端日志，检查运行异常（含 ERROR/WARN/异常堆栈分析）。
+- `get_service_logs` — 读取日志，检查运行异常（含 ERROR/WARN/异常堆栈分析）。
 - `get_service_status` — 返回 EDI gRPC 通道状态和队列占用信息（只读，不占执行槽位），用于诊断：通道是否健康、是否有任务在排队。
 - `get_signal_chain` — 追踪工程原理图的信号链路（从源到负载）。不确定链路走向时先用，再决定测哪两个端口。
 - `get_simulation_async_result` — 获取异步仿真最终结果，完整仿真日志在 ads_output 字段。运行中返回部分日志，完成后返回完整结果。

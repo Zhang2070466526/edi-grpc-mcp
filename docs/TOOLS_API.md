@@ -29,7 +29,7 @@ from servers.eda.project_manage import list_epp_projects
 - **[启动 / 诊断（3 个）](#启动--诊断3个)**：启动 EDI、服务诊断、日志读取
 - **[ANSYS HFSS（9 个）](#ansys-hfss9个)**：AEDT 工程开关、退出、HFSS 异步仿真、子任务查询与取消
 - **[CST 电磁仿真（13 个）](#cst电磁仿真13个)**：异步求解 .cst、导出 S 参数 / 远场方向图
-- **[LASPCEM 电磁仿真（11 个）](#laspcem电磁仿真11个)**：启动 LASPCEM、打开 .sem 工程、aedt 转 sem、异步求解（可带导出/建报告后处理）、任务查询与取消、同步导出 S 参数 / 建报告、读取求解设置
+- **[LASPCEM 电磁仿真（12 个）](#laspcem电磁仿真12个)**：启动 LASPCEM、打开 .sem 工程、aedt 转 sem、异步求解（可带导出/建报告后处理，支持多 design 批量）、任务查询与取消、同步导出 S 参数 / 建报告、读取求解设置
 - **[图表（3 个）](#图表3个)**：RAW 曲线解析、转图、结果对比
 - **[图片（2 个）](#图片2个)**：显示图片、视觉分析
 - **[仿真器件管理（10 个）](#仿真器件管理10个协议-v3)**：器件 Schema、增删改、状态、网表导入、原理图加载
@@ -1102,16 +1102,21 @@ get_service_status() -> dict
 ```python
 from servers.eda.edi_launcher import get_service_logs
 
-get_service_logs(lines: int = 50, keyword: str = "", level: str = "") -> dict
+get_service_logs(lines: int = 50, keyword: str = "", level: str = "", source: str = "edi") -> dict
 ```
 
-读取 EDI 服务端日志（`logs/eda_YYYY-MM-DD.log`，当天），检查运行异常。支持按关键词/级别过滤，并统计 ERROR / WARN / 异常堆栈。
+读取日志，检查运行异常。支持按关键词/级别过滤，并统计 ERROR / WARN / 异常堆栈。
+
+⚠️ `source` 区分两份**不同**的日志，别混：
+- `edi`（默认）：EDI **软件客户端**日志（`<EDI 根>/logs/{eda,edi}_YYYY-MM-DD.log`），是工作区扫描/建工程/求解这类 GUI 侧记录。
+- `mcp`：**本 MCP 服务进程**日志（`%TEMP%/edi/data/log/edi_mcp_YYYYMM.log`），工具的 ERROR/WARN、启动自检、exe 调用 rc 都在这里 —— 排查"MCP 工具为什么失败"必须用这个。
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `lines` | int | 否 | 50 | 返回最后 N 行（1-500） |
 | `keyword` | str | 否 | "" | 关键词过滤（大小写不敏感） |
 | `level` | str | 否 | "" | 级别过滤（DEBUG/INFO/WARN/ERROR） |
+| `source` | str | 否 | "edi" | `edi` = EDI 客户端日志；`mcp` = MCP 服务日志 |
 
 返回：
 ```python
@@ -1512,36 +1517,6 @@ cst_plot_farfield(txt_path: string, cut: string = "phi=0", output_dir: string = 
 
 example: `{"txt_path": "<string>"}`
 
-### `cst_export_snp_async`
-
-异步提交 CST 的 S 参数导出，立即返回 task_id，用 cst_export_snp_query 取结果。想一步到位用同步版 cst_export_snp。
-
-```python
-cst_export_snp_async(model_path: string, output_dir: string = "", port_count: any = null) -> dict
-```
-
-| 参数 | 类型 | 必填 | 说明 |
-|---|---|---|---|
-| `model_path` | string | 是 | .cst 模型文件绝对路径（需已求解，存在 S 参数结果）。 |
-| `output_dir` | string | 否 | 导出目录；空则落到默认产物目录（<result_dir>/cst_export_snp_<时间戳>/）。 |
-| `port_count` | any | 否 | 端口数（None 则自动从结果推断）。 |
-
-example: `{"model_path": "<string>"}`
-
-### `cst_export_snp_query`
-
-查询 CST 的 S 参数导出任务进度（配合 cst_export_snp_async 的 task_id）。求解任务用 cst_solve_query。
-
-```python
-cst_export_snp_query(task_id: string) -> dict
-```
-
-| 参数 | 类型 | 必填 | 说明 |
-|---|---|---|---|
-| `task_id` | string | 是 | cst_export_snp_async 返回的 task_id。 |
-
-example: `{"task_id": "<string>"}`
-
 ### `cst_task_list`
 
 列出当前所有 CST 异步任务（求解 / 导出）及状态。
@@ -1650,16 +1625,17 @@ close_laspcem_project(project_path: str, force: bool = False) -> dict
 > 异步队列、`export_laspcem_snp`、`build_laspcem_report` 都复用它，下列判据/返回字段同样适用于
 > 异步任务完成后的 `solve_result`。
 >
-> **`exit_code` 不是成败判据**：`export_laspcem_snp` / `build_laspcem_report` 返回的
-> `exit_code` 是 `laspcem.exe /session <脚本>` 这个进程的退出码 —— 脚本宿主在末尾执行
-> `app.Exit()` 后**恒为 1**（实测 CPWG-3 成功导出 91 行数据、报告 `verified=true` 时也都是
-> `exit_code=1`）。判断成败看 `success`、`verified`（报告是否真让工程被 SaveAs 改写）、
-> `output_path` 是否存在与 `data_rows`；`exit_code` 只在 `success=false` 时作为辅助线索。
+> **`script_exit_code` 不是成败判据**：`export_laspcem_snp` / `import_aedt_as_sem` 返回的
+> `script_exit_code` 是 `laspcem.exe /session <脚本>` 这个进程的退出码 —— 脚本宿主在末尾执行
+> `app.Exit()` 后**恒为 1**（实测导出 91 行数据、导入 2 个 design 时都是 `script_exit_code=1`）。
+> 判断成败看 `success`、产物是否存在与 `data_rows`。键名 2026-12 由 `exit_code` 改成
+> `script_exit_code` 就是为了不再被当成失败信号；`build_laspcem_report` 的返回体同样已改名。
 
 ```python
 from servers.laspcem.launcher import run_laspcem_solve
 
-run_laspcem_solve(sem_path: str, setup_name: str = "", timeout_seconds: int = 7200, close_gui: bool = True) -> dict
+run_laspcem_solve(sem_path: str, setup_name: str = "", timeout_seconds: int = 7200, close_gui: bool = True,
+                  stall_seconds: float = 900.0, file_quiet_seconds: float = 300.0) -> dict
 ```
 
 对 .sem 工程跑 FEM 求解：非阻塞启动脚本（`app.Open` → `SetSelectionMode` → `cem.FEMAnalyze`），**轮询求解器进程**直到跑完，再按需关闭本次拉起的 GUI；结果自动写回 `.sem`。
@@ -1670,10 +1646,14 @@ run_laspcem_solve(sem_path: str, setup_name: str = "", timeout_seconds: int = 72
 | `setup_name` | str | 否 | 自动探测 | setup 名；探测到 `Setup1(FEM)` 会剥成显示名 `Setup1` 再传给 API |
 | `timeout_seconds` | int | 否 | 7200 | 最长等待秒数（小件约 100–220 s，大件往上加；**无代码上限** —— LASPCEM 的 TaskRunner 没设 `max_run_seconds`，不像 HFSS/CST 有 7200 硬上限） |
 | `close_gui` | bool | 否 | True | 求解结束后是否关掉本次拉起的 GUI 实例 |
+| `stall_seconds` | float | 否 | 900 | 卡死判定：求解器还在、但日志/工程文件这么久没写入 ⇒ `SOLVE_STALLED`；0 = 关闭 |
+| `file_quiet_seconds` | float | 否 | 300 | CPU 在涨但文件这么久没写 ⇒ 开始怀疑自旋，累计到 `stall_seconds` 判 `cpu_spin_no_io` |
 
 返回：`{"success": true, "solved": true, "saw_solver": true, "solver_seconds": 216.9, "solver_processes": [...], "sem_size_before": 260979, "sem_size_after": 6169622, "orphan_solvers": [], "script_log": "...", "message": "..."}`
 
-失败码：`SETUP_NAME_UNKNOWN`（`.sem` 里探测不到 setup 名、已退用 `"Setup1"` 且没跑出求解器 —— 根因通常是名字不对导致静默空转；返回体带 `setup_name` / `setup_name_source=fallback_default`，请显式传 setup_name）、`SETUP_NOT_FOUND`（显式传的 setup_name 在 .sem 里不存在，调用前就拦下）、`SOLVE_NOT_TRIGGERED`（脚本跑完但没出现求解器；`skipped_likely=true` 表示工程已有解、大概率被 LASPCEM 跳过）、`SOLVE_INCOMPLETE`（`Design_*.log` 里没有 `successfully finished` **但本次有扫频产物**：跑完没收敛/结果残缺，重跑白等，故 `retryable=false`）、`SOLVER_EXITED_EARLY`（**求解器在自适应阶段被提前终止**：停在 `port_adaptive_2d`/`adaptive_3d`/`mesh_build`、本次 `Design_POST` 零产物；`retryable=true`，异步链会自动按 `retry_attempts` 重跑。注意 `finished=false` 也算 —— 日志只写半截就死、且零产物时归到这里，而不是 `SOLVE_INCOMPLETE`）、`SOLVE_NOT_SAVED`（求解跑完、补了 SaveAs 后顶层 .sem 仍无解记录）、`SOLVE_TIMEOUT`、`PROJECT_IN_USE`（该 .sem 已被别的实例打开）、`INVALID_PATH`。
+卡死证据（`SOLVE_STALLED` 时在顶层）：`stall_reason`（`no_progress` = 日志/工程都没进展；`cpu_spin_no_io` = CPU 一直满烧但零 I/O）、`cpu_spin_seconds`、`solver_rank_expected` / `solver_rank_actual`（mpiexec `-n N` 与实际 `phofem` 进程数；actual < expected ⇒ MPI rank 没起齐，rank0 在集合通信里自旋，这是 `cpu_spin_no_io` 的典型根因）。
+
+失败码：`SETUP_NAME_UNKNOWN`（`.sem` 里探测不到 setup 名、已退用 `"Setup1"` 且没跑出求解器 —— 根因通常是名字不对导致静默空转；返回体带 `setup_name` / `setup_name_source=fallback_default`，请显式传 setup_name）、`SETUP_NOT_FOUND`（显式传的 setup_name 在 .sem 里不存在，调用前就拦下）、`SOLVE_NOT_TRIGGERED`（脚本跑完但没出现求解器；`skipped_likely=true` 表示工程已有解、大概率被 LASPCEM 跳过）、`SOLVE_INCOMPLETE`（`Design_*.log` 里没有 `successfully finished` **但本次有扫频产物**：跑完没收敛/结果残缺，重跑白等，故 `retryable=false`）、`SOLVER_EXITED_EARLY`（**求解器在自适应阶段被提前终止**：停在 `port_adaptive_2d`/`adaptive_3d`/`mesh_build`、本次 `Design_POST` 零产物；`retryable=true`，异步链会自动按 `retry_attempts` 重跑。注意 `finished=false` 也算 —— 日志只写半截就死、且零产物时归到这里，而不是 `SOLVE_INCOMPLETE`）、`SOLVE_NOT_SAVED`（求解跑完、补了 SaveAs 后顶层 .sem 仍无解记录）、`SOLVE_STALLED`（求解器还在但日志/工程 `stall_seconds` 秒没写入；`stall_reason=cpu_spin_no_io` 表示 CPU 满烧却零 I/O —— 实测 `mpiexec -n 2` 只起 1 个 rank 时 rank0 在 MPI 集合通信里死等，任务会无限 RUNNING。判卡死前会先结束求解器 + MPI 代理）、`SOLVE_TIMEOUT`、`PROJECT_IN_USE`（该 .sem 已被别的实例打开）、`INVALID_PATH`。
 
 证据字段：`setup_name` + `setup_name_source`（`explicit` / `detected` / `fallback_default`）、`saw_solver`、`solver_seconds`、`solver_processes`、`sem_size_before/after`、`solve_log`（最新 `Design_*.log` 路径）、`solve_log_finished`（True/False/null）、`persist`（补保存的结果，`null` 表示 GUI 自己写回了）、`stale_lock_removed`、`orphan_solvers`。
 
@@ -1796,9 +1776,10 @@ export_laspcem_snp(sem_path: str, output_path: str = "", setup_name: str = "", s
 | `timeout_seconds` | int | 否 | 120 | **导出阶段**最长等待秒数（正常 8–11 s；旧默认 600 与 MCP 客户端超时同值，会让调用方先超时、拿不到工具自己的错误码） |
 
 返回：`{"success": true, "output_path": "...s2p", "requested_output_path": "...sNp", "exported": true,
-"artifacts": [{"type": "snp", "path": "...s2p", "generated_by": "export_laspcem_snp"}], "file_uri": "file:///...", "download_url": "...", "markdown_link": "...", "setup_name": "Setup1(FEM)", "solution_name": "FEM_Setup1", "solved_first": bool, "elapsed_seconds": 5.1, "exit_code": 1, "script_log": "...", "message": "..."}`
+"artifacts": [{"type": "snp", "path": "...s2p", "generated_by": "export_laspcem_snp"}], "file_uri": "file:///...", "download_url": "...", "markdown_link": "...", "setup_name": "Setup1(FEM)", "solution_name": "FEM_Setup1", "solved_first": bool, "elapsed_seconds": 5.1, "script_exit_code": 1, "renamed_from": "...sNp", "script_log": "...", "message": "..."}`
 
-> `exit_code` 是脚本宿主的进程返回码，`app.Exit()` 后**恒为 1**，不代表成败（见上文说明）。
+> `script_exit_code` 是脚本宿主的进程返回码，`app.Exit()` 后**恒为 1**，不代表成败（见上文说明）。
+> 产物若被 LASPCEM 落成非标准后缀 `*.sNp`，工具会改名成 `.s2p/.s4p`，原路径记在 `renamed_from`。
 
 要点与失败码：
 - **产物按端口数命名**：请求 `x.sNp`，2 端口工程落地 `x.s2p`；`output_path` 给实际文件，`requested_output_path` 保留请求原样。
@@ -1840,7 +1821,7 @@ build_laspcem_report(sem_path: str, setup_name: str = "", report_name: str = "Sp
 | `timeout_seconds` | int | 否 | 600 | 建报告阶段最长等待秒数 |
 | `port_count` | int | 否 | 0（自动） | 端口数 → 决定画哪些 S(i,j)；自动时看同目录 Touchstone 后缀，兜底 2 |
 
-返回：`{"success": true, "report_name": "Sparameter_1", "verified": true, "elapsed_seconds": 3.1, "exit_code": 1,
+返回：`{"success": true, "report_name": "Sparameter_1", "verified": true, "elapsed_seconds": 3.1, "script_exit_code": 1,
 "artifacts": [{"type": "report", "path": "<.sem 工程>", "generated_by": "build_laspcem_report"}], "file_uri": "file:///...", "download_url": "...", "markdown_link": "...", "script_log": "...", "message": "..."}`
 > 报告没有独立文件（建在 .sem 工程内部），产物挂在 `.sem` 上（可下载后用 LASPCEM 打开看报告）。
 `verified=true` 表示工程确实被 `SaveAs` 改写过（报告已落盘），不代表报告内容已校验。
@@ -1850,8 +1831,8 @@ build_laspcem_report(sem_path: str, setup_name: str = "", report_name: str = "Sp
 > 而同工程的 `export_laspcem_snp` **30.4 s 失败**（`EXPORT_NO_OUTPUT`）—— 建报告只写对象、不读结果，
 > 所以两者结论相反是正常的。要判断结果是否可用，看 `export_laspcem_snp` 或 `results_dir`。
 
-**`verified=false` 就是失败**（`exit_code` 恒为 1，不是判据）：脚本执行了但工程没被改写时返回
-`REPORT_NOT_VERIFIED`（`success=false`、`retryable=true`，`details` 带 `verified` / `exit_code` /
+**`verified=false` 就是失败**（`script_exit_code` 恒为 1，不是判据）：脚本执行了但工程没被改写时返回
+`REPORT_NOT_VERIFIED`（`success=false`、`retryable=true`，`details` 带 `verified` / `script_exit_code` /
 `report_name` / `port_count` 与 `script_output`）。其余失败码：`REPORT_TIMEOUT`（等满 `timeout_seconds`
 仍未见改写）、`SOLVE_REQUIRED`（工程未求解）、`PROJECT_IN_USE`、`SETUP_NOT_FOUND`。
 
@@ -1940,7 +1921,7 @@ LASPCEM `D:\LASPCEM_2026\bin\laspcem.exe`。
 
 1. `import_aedt_as_sem("C:\Users\JGL\Desktop\CPW_SL.aedt")` → `C:\Users\JGL\Desktop\CPW_SL-HFSSDesign1.sem`
    （260,979 B，**14.5 s**），`is_solved=false`，`setup_name="Setup1(FEM)"`、`setup_candidates=["Setup1(FEM)","Setup1"]`；
-   自动删掉 `~$CPW_SL-HFSSDesign1.lock` 与 `CPW_SL-HFSSDesign1.py`。注意 `exit_code=1` 与 `success=true` 并存是常态。
+   自动删掉 `~$CPW_SL-HFSSDesign1.lock` 与 `CPW_SL-HFSSDesign1.py`。注意 `script_exit_code=1` 与 `success=true` 并存是常态。
 2. `open_laspcem_project` → 新起 GUI 实例（`running_instances=[11304]`，`reused_existing=false`）；
    cmdline = `laspcem.exe ...\CPW_SL-HFSSDesign1.sem`，2 min 后落字面锁 `~$CPW_SL-HFSSDesign1.lock`。
 3. 此时 `run_laspcem_solve_async(sem_path, then_export=true)` → **0.13 s 回 `PROJECT_IN_USE`**（PID 11304），
@@ -1963,7 +1944,7 @@ LASPCEM `D:\LASPCEM_2026\bin\laspcem.exe`。
 提交 LASPCEM 求解任务（异步，立即返回 task_id）
 
 ```python
-run_laspcem_solve_async(sem_path: string, setup_name: string = "", timeout_seconds: integer = 7200, stall_seconds: integer = 900, then_export: boolean = false, then_report: boolean = false, export_path: string = "", report_name: string = "Sparameter_1", port_count: integer = 0, retry_on_early_exit: boolean = true, retry_attempts: integer = 2) -> dict
+run_laspcem_solve_async(sem_path: string, setup_name: string = "", timeout_seconds: integer = 7200, stall_seconds: integer = 900, file_quiet_seconds: integer = 300, then_export: boolean = false, then_report: boolean = false, export_path: string = "", report_name: string = "Sparameter_1", port_count: integer = 0, retry_on_early_exit: boolean = true, retry_attempts: integer = 2) -> dict
 ```
 
 | 参数 | 类型 | 必填 | 说明 |
@@ -1971,7 +1952,8 @@ run_laspcem_solve_async(sem_path: string, setup_name: string = "", timeout_secon
 | `sem_path` | string | 是 | `.sem` 工程绝对路径。 |
 | `setup_name` | string | 否 | 求解 setup 名；留空自动探测。传错名字会**立刻**返回 SETUP_NOT_FOUND（不进队列）。 |
 | `timeout_seconds` | integer | 否 | 求解超时（后台线程内生效）。 |
-| `stall_seconds` | integer | 否 | 卡死判定（求解器还在但日志/工程/CPU 这么久没进展 ⇒ SOLVE_STALLED）；0 = 关闭。 |
+| `stall_seconds` | integer | 否 | 卡死判定：求解器还在、但日志/工程文件这么久没写入 ⇒ SOLVE_STALLED；0 = 关闭。CPU 满烧但零 I/O（自旋/MPI 死等）也算，判据见 `file_quiet_seconds`。 |
+| `file_quiet_seconds` | integer | 否 | CPU 在涨但文件这么久（默认 300 s）没写 ⇒ 开始怀疑自旋，累计到 `stall_seconds` 判 `cpu_spin_no_io`。调小更早发现卡死，调大更宽容（长模态/超大网格）。 |
 | `then_export` | boolean | 否 | 求解完成后自动导出 sNp（服务端执行，结果在 `export_result`）。 |
 | `then_report` | boolean | 否 | 求解完成后自动建报告（结果在 `report_result`）。 |
 | `export_path` | string | 否 | 指定 sNp 输出路径；留空落到默认产物目录（`<result_dir>/export_laspcem_snp_<时间戳>.sNp`，实际后缀按端口数 .s2p/.s4p）。 |
@@ -1981,6 +1963,43 @@ run_laspcem_solve_async(sem_path: string, setup_name: string = "", timeout_secon
 | `retry_attempts` | integer | 否 | 最多重跑几次，默认 `2`（合计最多 3 次）。实测同一工程可能连续失败两次（ATT1dB 13:38 失败 → 13:39 重试又失败 → 14:00 第三次才过），别设成 1。返回体 `solve_attempts` = 实际次数（**恒存在**），`solve_result.attempts` 同值、`solve_result.attempts_history` = 每次失败的摘要（`attempt` / `stage` / 轮数 / `post_dir_files` / `last_solver_cmdline`），**没重试过时是空列表而不是缺键**。 |
 
 example: `{"sem_path": "<string>", "then_export": true}`
+
+### `run_laspcem_solve_batch_async`
+
+批量求解 + 导出：一次提交多个 `.sem`（典型来源是 `import_aedt_as_sem` 对多 design 的 `.aedt` 返回的 `sem_paths`），串行跑完逐个出 sNp。
+
+```python
+run_laspcem_solve_batch_async(sem_paths: list[string], setup_name: string = "", then_export: boolean = true, export_dir: string = "", timeout_seconds: integer = 7200, stall_seconds: integer = 900, file_quiet_seconds: integer = 300, retry_on_early_exit: boolean = true, retry_attempts: integer = 2) -> dict
+```
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `sem_paths` | list[string] | 是 | `.sem` 绝对路径列表（≥1，重复项自动去重；任一路径不存在 ⇒ 立刻 `INVALID_PATH`，不排队） |
+| `setup_name` | string | 否 | setup 名；留空各自自动探测。显式传时**每个**工程都必须有这个 setup，否则立刻报错 |
+| `then_export` | boolean | 否 | 每个工程求解完成后自动导出 sNp（默认 `true`） |
+| `export_dir` | string | 否 | sNp 输出目录；空 = 默认产物目录。非空时文件名取 `<sem 文件名>.s<N>p` |
+| `timeout_seconds` | integer | 否 | **单个工程**求解超时（不是整个批量） |
+| `stall_seconds` | integer | 否 | **单个工程**卡死判定，0 = 关闭 |
+| `file_quiet_seconds` | integer | 否 | CPU 在涨但文件这么久没写 ⇒ 开始算自旋，累计到 `stall_seconds` 判卡死 |
+| `retry_on_early_exit` / `retry_attempts` | boolean / integer | 否 | 早退自动重跑策略，同 `run_laspcem_solve_async` |
+
+返回（提交时）：`{"success": true, "task_id": "…", "status": "QUEUED", "total": 2, "sem_paths": [...], "steps": ["<design1>", "<design2>"]}`
+
+查询（`laspcem_solve_query`）完成体：
+
+```json
+{"success": false, "status": "FAILED", "total": 2, "succeeded": 1, "failed": 1,
+ "snp_paths": ["C:/.../d1.s2p"],
+ "per_sem": [
+   {"sem_path": "C:/.../d1.sem", "design": "d1", "success": true,  "snp_path": "C:/.../d1.s2p", "data_rows": 607, "error_code": null},
+   {"sem_path": "C:/.../d2.sem", "design": "d2", "success": false, "snp_path": null, "error_code": "SOLVE_STALLED", "message": "求解卡住…"}
+ ]}
+```
+
+- **部分成功**：`success=false` 但 `succeeded/failed` 与 `per_sem` 给足明细；顶层 `error_code` 取第一个失败项（或 `LASPECM_BATCH_PARTIAL`），成功项的 sNp 已在 `snp_paths` 里，不会因为另一个 design 失败而丢。
+- 运行中 `laspcem_solve_query` 的进度字段跟着**当前在跑的 design** 走，另有 `batch_index` 表示第几个。
+- 批量内部逐个 `project_registry.acquire/release`，并发对相邻 design 调 `export_laspcem_snp` 仍会被 `PROJECT_IN_USE` 挡住，不会两个实例抢同一个 `.sem`。
+- 单个工程仍走 `run_laspcem_solve_async` 的同一套判据（早退重试 / 补 SaveAs / 卡死清洗），没有第二份实现。
 
 ### `laspcem_solve_query`
 
@@ -1997,7 +2016,14 @@ laspcem_solve_query(task_id: string) -> dict
 
 example: `{"task_id": "<string>", "wait_seconds": 60}`
 
-运行中除 `phase` / `elapsed_seconds` / `adapt_iterations` / `last_log_line` 外，还会带**扫频进度**
+运行中除 `phase` / `elapsed_seconds` / `adapt_iterations` / `last_log_line` 外，还带三个「还在动吗」的判据
+（光看 `last_log_line` 内容不变是看不出卡死的）：`log_age_seconds`（日志多久没写）、`sem_age_seconds`、
+`solver_cpu_busy_pct`（≈100 且 `log_age_seconds` 很大 ⇒ 求解器在自旋，不是真在算）、
+`solver_count` / `solver_cpu_seconds`、`solver_rank_expected` / `solver_rank_actual` / `solver_rank_mismatch`
+（`mpiexec -n N` 与实际 `phofem` 进程数，不一致就是 MPI rank 没起齐）、`solver_mpi_parent_missing`
+（`phofem` 还在但 `mpiexec` 已经没了 ⇒ 求解器成了孤儿，这时解析不到 `-n N`，只看 mismatch 会漏）。
+
+还会带**扫频进度**
 （来自 `1_Result/Design_POST/Design.net`，扫频阶段 `Prog.log` 不再前进，只有它还在长）：
 `sweep_total` / `sweep_done` / `sweep_percent` / `sweep_first_mhz` / `sweep_last_completed_mhz` / `sweep_end_mhz` / `sweep_range_complete` / `sweep_source`。
 
@@ -2702,7 +2728,7 @@ load_schematic_from_file(project_path: str, schematic_path: str, timeout_seconds
 | `edi://projects` | `application/json` | 工作区工程目录清单（名称/路径/大小） |
 | `edi://reference/turbocharts-guide` | `text/plain` | 引擎《RAW 转图像工具使用说明》原文 |
 | `edi://reference/tr-simulation-guide` | `text/markdown` | TR 仿真 23 指标与 13 链路字段（由代码目录动态生成） |
-| `edi://reference/mixer-simulator-guide` | `text/markdown` | 混频链路仿真参数表（15 指标/逐指标必填字段） |
+| `edi://reference/mixer-simulator-guide` | `text/markdown` | 混频链路仿真参数表（14 指标/逐指标必填字段） |
 | `edi://reference/tr-simulator-guide` | `text/markdown` | TR 收发链路仿真说明（13 链路字段/23 指标） |
 | `edi://reference/netlist-pathfinder-guide` | `text/markdown` | 网表寻路说明（器件连通规则/Bits/status） |
 | `edi://reference/report-exporter-guide` | `text/markdown` | 报告导出说明（report JSON 字段） |
@@ -2848,22 +2874,23 @@ run_tr_simulation(epp_path: str, links: list, indicators: str = "工作频率,�
 from servers.simulation_tool import run_mixer_simulation
 
 run_mixer_simulation(project: dict, out_dir: str, workers: int = 10,
-                     turbocharts_exe: str = "", timeout_seconds: int = 1800) -> dict
+                     timeout_seconds: int = 1800) -> dict
 ```
 
-执行混频链路仿真（上下变频/多通道/多级寻路，15 个指标）。前置：EDI 已启动（gRPC 127.0.0.1:50055）、网表 netlist.log 与器件库 component.json 在 epp 同目录。**新版不生成 PDF/DOCX 报告**，直接读返回的 indicators / artifacts。
+执行混频链路仿真（上下变频/多通道/多级寻路，14 个指标）。前置：EDI 已启动（gRPC 127.0.0.1:50055）、网表 `netlist.log` 在 epp 同目录（`component.json` 新版 exe 已不读，可选）。**不生成 PDF/DOCX 报告、不出图**，直接读返回的 indicators / artifacts。
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `project` | dict | 是 | — | 参数表 `{name, epp, links}`；links[i] = {switch_bits?, defaults, indicators} |
-| `out_dir` | str | 否 | 默认产物目录 | 结果目录；留空落到 `<result_dir>/run_mixer_simulation_<时间戳>/`（response.json / indicator_results / runs / figs 落这里） |
+| `project` | dict | 是 | — | 参数表 `{name, epp, links}`；links[i] = {in_port, out_port, input_freq_ghz:[start,stop,step], input_power_dbm, orders, lo[], switch_bits?, attenuator_bits?, indicators} |
+| `out_dir` | str | 否 | 默认产物目录 | 结果目录；留空落到 `<result_dir>/run_mixer_simulation_<时间戳>/`（response.json / condition_matrix.json / runs 落这里） |
 | `workers` | int | 否 | 10 | 并发进程数；EDI 不稳定时降 5 |
-| `turbocharts_exe` | str | 否 | "" | turbocharts 路径，默认用 MCP 自动探测（往上找 EDI 根） |
 | `timeout_seconds` | int | 否 | 1800 | 最长等待秒数（上限 3600） |
 
-`project.links[i].defaults` = `{in_port, out_port, input_freq_ghz, input_power_dbm, lo:[{freq_ghz, power_dbm, output_bw_ghz?}]}`；`indicators` 是 15 个指标之一带各自字段（详见 `servers/simulation_tool/Mixer_Simulator使用说明.md`）。
+⚠️ 2026-12-01 版 exe 只接受 `--project/--out/--workers`：旧参数 `turbocharts_exe` 已从签名删除（exe 侧 `--turbocharts-exe` 已移除，传了 argparse 直接失败）。
 
-返回：`{"success": True, "out_dir": "...", "status": "ok", "condition_count": N, "indicators": [...], "failures": [...], "artifacts": [...]}`。
+`links[i].lo[j]` = `{instance, freq_ghz:[min,max], power_dbm, direction(up/down), mode(low/high/sum/difference), sweep_mode(fixed/tracking), output_bw_ghz?, switch_bits?}`；`orders` 是链路级 HB 阶数（单级 `{"FREQ":5,"LO":5}`、多级 `{"FREQ":5,"LO1":5,"LO2":5}`，`FREQ2` 已废弃）；`indicators` 取 14 个标准名之一（**P1dB 两个是无空格 `输入P1dB`/`输出P1dB`**，详见 `servers/simulation_tool/Mixer_Simulator使用说明.md`，含 victim/output_freq_ghz 等指标级字段）。
+
+返回：`{"success": True, "out_dir": "...", "status": "ok|failed", "condition_count": N, "indicators": [...], "non_ok_indicators": [...], "gain_points": [...], "failures": [...], "artifacts": [...]}`。`status=failed` 只表示有指标 incomplete/failed（带内杂散无产物等属有效状态），此时 `success` 仍为 True，非 ok 指标在 `warnings`/`non_ok_indicators`（含 `detail`：从嵌套里捞原因，捞不到给可操作提示）里；只有命令级失败或零工况才回 `SIMULATION_EXECUTION_FAILED`。`变频增益` 不在 `indicators[]` 里，包装层已把逐点数据提成顶层 `gain_points[]`（`{link_index, input_freq_ghz, output_freq_ghz, gain_db}`，≤2000 点）；`本振泄漏` 用 `value_dbc`。`artifacts` 截断时优先保留 JSON（`response.json` / `condition_matrix.json` / `run.json`），再是图 / raw / log。incomplete 若源于**理想模型没有该效应**（无 LO 泄漏 / 无压缩点 / 无饱和 / 无杂散 / 无镜频 / 未给 NF），`warnings` 会出现一条「器件模型能力限制」归因，属模型能力而非仿真失败。
 
 ---
 
@@ -2872,27 +2899,29 @@ run_mixer_simulation(project: dict, out_dir: str, workers: int = 10,
 ```python
 from servers.simulation_tool import draw_chart
 
-draw_chart(series: list, image_path: str, chart_title: str = "", x_axis_title: str = "",
-           y_axis_title: str = "", marks: list = None, file_stem: str = "chart",
-           image_format: str = "png", show_window: bool = False, timeout_seconds: int = 120) -> dict
+draw_chart(series: list, image_path: str = "", chart_type: str = "line", chart_title: str = "",
+           x_axis_title: str = "", y_axis_title: str = "", marks: list = None,
+           file_stem: str = "chart", image_format: str = "png", show_window: bool = False,
+           timeout_seconds: int = 120) -> dict
 ```
 
 把一组或多组 XY 数据绘制为曲线图并保存为 PNG/JPG（固定 1600×1000）。输入透传 `drawtool.exe` 的 JSON 配置（写临时配置文件 → 位置参数传给 exe → 解析 stdout）。
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `series` | list | 是 | — | 数据组数组，每项 `{name, points: [[x,y],...]}`；name 缺失/空则不显示图例，已提供的 name 必须唯一 |
+| `series` | list | 是 | — | 数据组数组，每项 `{name, points: [[x,y],...]}`；name 缺失/空时图例框仍在但不显示文字，已提供的 name 必须唯一 |
 | `image_path` | str | 否 | 默认产物目录 | 输出目录绝对路径；留空落到 `<result_dir>/draw_chart_<时间戳>/`（不存在时自动创建） |
+| `chart_type` | str | 否 | "line" | line（折线图）或 stem（红色箭头图：固定红色、不连相邻点、不显示图例） |
 | `chart_title` / `x_axis_title` / `y_axis_title` | str | 否 | "" | 标题（空串=不显示） |
-| `marks` | list | 否 | None | 标记数组，每项 `{series, point: [x,y], label}` |
+| `marks` | list | 否 | None | 标记数组，每项 `{series, point: [x,y], label}`；point 只用于定位、不显示坐标，要显示请写进 label |
 | `file_stem` | str | 否 | "chart" | 输出文件名（不含扩展名） |
 | `image_format` | str | 否 | png | png/jpg/jpeg |
 | `show_window` | bool | 否 | False | 是否弹窗显示（自动化保持 False） |
 | `timeout_seconds` | int | 否 | 120 | 最长等待秒数 |
 
-返回：`{"success": True, "image_path": "...", "message": "...", "artifacts": [...], "links": {"image": {...}}}`。
+返回：`{"success": True, "image_path": "...", "message": "...", "artifacts": [...], "links": {"image": {...}}, "overwritten": False}`；`overwritten=True` 表示同名图片（`<file_stem>.<image_format>`）已存在并被覆盖，此时另附 `warnings`（同一目录重画不换 file_stem 会丢上一张）。失败码：`INVALID_PARAMETERS` / `EXE_NEEDS_ELEVATION` / `EXE_NOT_FOUND` / `EXE_START_FAILED` / `TOOL_TIMEOUT` / `OUTPUT_MISSING`（exe 报成功但图片不在磁盘）/ `DRAW_FAILED`（exe 原文在 message，series 内部字段与 marks 匹配也走这个码）。
 
-⚠️ `drawtool.exe` 带管理员权限清单，启动会请求 UAC（服务以管理员运行时不会弹，否则会卡在 UAC）。
+⚠️ `drawtool.exe` 带 `requireAdministrator` 清单：服务进程未提权时 Windows **不弹 UAC，直接拒绝启动**（WinError 740）→ 返回 `EXE_NEEDS_ELEVATION`；需以管理员身份运行 MCP 服务。`show_window=True` 时 exe 会等用户关窗才退出，超过 `timeout_seconds` 报 `TOOL_TIMEOUT` 但图通常已落盘，重跑前先查目标路径。
 
 ---
 

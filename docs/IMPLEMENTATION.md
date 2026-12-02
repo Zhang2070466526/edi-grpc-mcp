@@ -880,7 +880,6 @@ else:                                 # 两者都没有
 | `cst_plot_farfield` | subprocess | 远场 ASCII → 指定切面（`phi=0` 等）的极坐标/直角图 |
 | `cst_task_list` | 内存 | 列出全部 CST 异步任务（求解 + 导出）及状态 |
 | `cst_task_cancel` | 内存 + 进程 | 标记 CANCELLED 并尽力终止 python worker；CST 引擎进程未必立即释放 |
-| `cst_export_snp_async` / `cst_export_snp_query` | CST 无会话 + 内存 | 异步导出 Touchstone，`task_id` 轮询进度 |
 | `hfss_task_list` | 内存 | 读 `hfss_runner` 全部任务（task_id / status / op / design / setup / elapsed） |
 | `hfss_task_cancel` | 内存 | 只把任务标记 CANCELLED —— AEDT 的 `Analyze()` 不可打断，求解仍跑完但结果不再记录 |
 
@@ -925,8 +924,8 @@ else:                                 # 两者都没有
 |---|---|---|---|
 | `export_simulation_report` | `simulation_report/Report_Exporter.exe` | 子进程 | 报告 JSON → `document.pdf` / `document.docx` / `report.json`；图片路径转绝对后再交给 exe（见 `report_export.py:_absolutize_images`） |
 | `run_tr_simulation` | `tr_simulation/TR_Simulator.exe` | 子进程 + gRPC | 网表 → 路径分析 → 开关状态/参数注入 → ADS 仿真 → 结果提取，返回各链路 `electrical_parameters`（可直接喂给上表报告工具） |
-| `run_mixer_simulation` | `mixer_simulation/mixer_simulation.exe` | 子进程 + gRPC | 混频链路仿真（上下变频/多通道/任意级变频）：频率规划 → 工况构建 → 改网表 → ADS → 提取 9 个混频指标，出 PDF/DOCX 报告 |
-| `draw_chart` | `simulation_report/drawtool.exe` | 子进程 | XY 数据绘图：写 JSON 配置（series/marks/标题）→ 曲线图 PNG/JPG（固定 1600×1000） |
+| `run_mixer_simulation` | `mixer_simulation/mixer_simulation.exe` | 子进程 + gRPC | 混频链路仿真（上下变频/多通道/任意级变频）：频率规划 → 工况构建 → 改网表 → ADS → 提取 14 个混频指标（不出图、不生成 PDF/DOCX 报告） |
+| `draw_chart` | `simulation_report/drawtool.exe` | 子进程 | XY 数据绘图：写 JSON 配置（chart_type/series/marks/标题）→ 折线图/箭头图 PNG/JPG（固定 1600×1000） |
 | `find_netlist_paths` | `tr_simulation/Netlist_Pathfinder.exe` | 子进程 | 拓扑寻路（**仅 TR 链路**）：端口对 → 全部信号路径 + 每条路径的开关目标 Bits；`max_paths`/`max_states`/`timeout` 控预算，超预算该对 `status=incomplete` |
 
 ### 4.11 微波计算（本地纯计算，不走 gRPC/COM）
