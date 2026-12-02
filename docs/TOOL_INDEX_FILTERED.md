@@ -6,7 +6,7 @@
 
 > 所有已注册工具；exe 打包版（frozen）会在此基础上无条件去掉 analyze_image。
 
-共 113 个工具：
+共 112 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
 - `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
@@ -31,18 +31,16 @@
 - `create_workspace` — 创建一个新的工作区（不切换过去）。要切换用 switch_workspace，查当前工作区用 get_current_workspace_path。
 - `cst_export_farfield` — 导出 CST 模型的远场方向图为 ASCII .txt（自动判断是否已求解）。
 - `cst_export_farfield_query` — 查询远场导出任务：返回进度，完成时附带 farfield_txts + artifacts 与可点链接。
-- `cst_export_snp` — 同步导出 CST 的 S 参数为 .sNp（阻塞等完成后返回文件路径，适合小模型）。长任务请用 cst_export_snp_async。
-- `cst_export_snp_async` — 异步提交 CST 的 S 参数导出，立即返回 task_id，用 cst_export_snp_query 取结果。想一步到位用同步版 cst_export_snp。
-- `cst_export_snp_query` — 查询 CST 的 S 参数导出任务进度（配合 cst_export_snp_async 的 task_id）。求解任务用 cst_solve_query。
+- `cst_export_snp` — 同步导出 CST 的 S 参数为 .sNp（阻塞等完成后返回文件路径）。
 - `cst_get_model_info` — 只读查看 CST 模型状态：是否已解、是否解包、端口数、远场监视器有无。
 - `cst_list_results` — 列出 CST 模型结果树里的全部条目（S 参数 / 远场等）与监视器。
 - `cst_open_project` — 打开并保存 CST 模型（= 解包归档文件），不求解。归档 .cst 求解/导出前必先解包。
 - `cst_plot_farfield` — 把 CST 远场 ASCII .txt 画成方向图（极坐标切面 + 直角曲线各一张 PNG）。
 - `cst_scan_folder` — 批量体检 .cst 模型（传目录扫全部，或传单个文件只扫那一个；只读、不解算、不开会话），一次返回求解/端口/监视器状态。
 - `cst_solve_async` — 异步求解 CST 模型（.cst），立即返回 task_id。
-- `cst_solve_query` — 查询 CST 求解任务进度（配合 cst_solve_async 拿到的 task_id）。S 参数导出任务用 cst_export_snp_query。
+- `cst_solve_query` — 查询 CST 求解任务进度（配合 cst_solve_async 拿到的 task_id）。
 - `cst_task_cancel` — ⚠️ 取消一个 CST 异步任务：会终止运行中的求解，未导出的结果作废，CST 引擎进程未必立即释放。
-- `cst_task_list` — 列出当前所有 CST 异步任务（求解 / 导出）及状态，无需参数直接调。查单个任务进度用 cst_solve_query / cst_export_snp_query。
+- `cst_task_list` — 列出当前所有 CST 异步任务（求解 / 导出）及状态，无需参数直接调。查单个任务进度用 cst_solve_query / cst_export_farfield_query。
 - `delete_component_from_schematic` — 按实例名删除原理图器件及其连接线（不可撤销，断开的连接需用 add_wire 重连）。
 - `describe_tool` — 查工具或 prompt 的参数/示例，或按能力关键词找工具（留空 name=列全部）；先查它，别猜也别读源码。
 - `design_chip` — 用户输入指标来设计 CST 天线模型（中心频率）、HFSS 带通滤波器（中心频率，相对带宽）、低通滤波器（截止频率）、负载（中心频率）等电路指标，获取相应的模型文件。
@@ -51,7 +49,7 @@
 - `design_wilkinson` — 设计多级威尔金森功分器（只算尺寸、不建原理图）。给定基板 h/er、中心频率 f0、级数，返回各级线宽/线长与隔离电阻。
 - `draw_chart` — 把一组或多组 XY 数据绘制为曲线图并保存为图片（PNG/JPG，固定 1600×1000）。
 - `export_hfss_snp` — 导出 HFSS 已求解的 S 参数为 Touchstone 文件（.sNp）。
-- `export_laspcem_snp` — 导出 .sem 工程的 S 参数为 Touchstone 文件（.sNp 会按端口数落成 .s<N>p）。
+- `export_laspcem_snp` — 导出 .sem 工程的 S 参数为 Touchstone 文件（后缀按端口数落成标准 .s<S>p）。
 - `export_project_netlist` — 查看 .epp 工程的网表；成功时网表文件路径在 details.netlist_path（统一信封顶层 result_path 为空，属正常）。
 - `export_schematic_components_to_csv` — 将工程原理图中的有效器件信息导出为 CSV，用于器件替换和 replace_schematic_components_from_csv 接口配对使用，不单独使用。
 - `export_simulation_report` — 将提取的各链路参数数据（JSON）导出成正式报告(PDF/DOCX/report.json)。
@@ -107,7 +105,8 @@
 - `replace_port_component` — 将原理图中的端口器件替换为另一种类型（TermG↔P_nToneG，会改变端口定义与连线）。
 - `replace_schematic_components_from_csv` — 按 CSV 批量替换工程原理图下的器件。先用 export_schematic_components_to_csv 导出、改好后传回。
 - `run_laspcem_solve_async` — 提交 LASPCEM 求解任务（异步，立即返回 task_id）。
-- `run_mixer_simulation` — 执行混频链路仿真（含混频器、LO 本振、上下变频，15 个指标）。不含变频的纯链路请用 run_tr_simulation。
+- `run_laspcem_solve_batch_async` — 批量求解 + 导出：一次提交多个 .sem（如 import_aedt_as_sem 返回的 sem_paths），串行跑完逐个出 sNp。
+- `run_mixer_simulation` — 执行混频链路仿真（含混频器、LO 本振、上下变频，14 个指标）。不含变频的纯链路请用 run_tr_simulation。
 - `run_tr_simulation` — 跑 TR 收发链路仿真（纯链路：增益/噪声/P−1dB，不含混频器与变频）。有混频/本振/镜像指标请用 run_mixer_simulation。
 - `search_personal_models` — 个人模型库检索（自己导入的件）：按子类列出型号与参数。官方件在公共库，用 search_public_models。
 - `search_public_models` — 公共模型库检索（官方件）：按子类列出型号与参数。自己导入的件在个人库，用 search_personal_models。
@@ -126,7 +125,7 @@
 
 > 对外可见面 = 全量 − 内部工具（依赖 EDI gRPC / 独立 exe / 诊断）。
 
-共 64 个工具：
+共 63 个工具：
 
 - `analyze_image` — 调用视觉模型分析本地图片（⚠️ 结果可能编造——实测把电路原理图认成加法器；只作粗看，不得作工程结论）。
 - `analyze_mixer_spur` — 混频杂散分析：枚举 m×源频 ± n×LO 的杂散组合，判断是否落入目标输出频带。
@@ -140,23 +139,21 @@
 - `compare_snp` — 把多个 sNp 文件对齐到同一频率网格，按端口数出全部 S(i,j) 对比曲线与 CSV（可选重归一化）。
 - `cst_export_farfield` — 导出 CST 模型的远场方向图为 ASCII .txt（自动判断是否已求解）。
 - `cst_export_farfield_query` — 查询远场导出任务：返回进度，完成时附带 farfield_txts + artifacts 与可点链接。
-- `cst_export_snp` — 同步导出 CST 的 S 参数为 .sNp（阻塞等完成后返回文件路径，适合小模型）。长任务请用 cst_export_snp_async。
-- `cst_export_snp_async` — 异步提交 CST 的 S 参数导出，立即返回 task_id，用 cst_export_snp_query 取结果。想一步到位用同步版 cst_export_snp。
-- `cst_export_snp_query` — 查询 CST 的 S 参数导出任务进度（配合 cst_export_snp_async 的 task_id）。求解任务用 cst_solve_query。
+- `cst_export_snp` — 同步导出 CST 的 S 参数为 .sNp（阻塞等完成后返回文件路径）。
 - `cst_get_model_info` — 只读查看 CST 模型状态：是否已解、是否解包、端口数、远场监视器有无。
 - `cst_list_results` — 列出 CST 模型结果树里的全部条目（S 参数 / 远场等）与监视器。
 - `cst_open_project` — 打开并保存 CST 模型（= 解包归档文件），不求解。归档 .cst 求解/导出前必先解包。
 - `cst_plot_farfield` — 把 CST 远场 ASCII .txt 画成方向图（极坐标切面 + 直角曲线各一张 PNG）。
 - `cst_scan_folder` — 批量体检 .cst 模型（传目录扫全部，或传单个文件只扫那一个；只读、不解算、不开会话），一次返回求解/端口/监视器状态。
 - `cst_solve_async` — 异步求解 CST 模型（.cst），立即返回 task_id。
-- `cst_solve_query` — 查询 CST 求解任务进度（配合 cst_solve_async 拿到的 task_id）。S 参数导出任务用 cst_export_snp_query。
+- `cst_solve_query` — 查询 CST 求解任务进度（配合 cst_solve_async 拿到的 task_id）。
 - `cst_task_cancel` — ⚠️ 取消一个 CST 异步任务：会终止运行中的求解，未导出的结果作废，CST 引擎进程未必立即释放。
-- `cst_task_list` — 列出当前所有 CST 异步任务（求解 / 导出）及状态，无需参数直接调。查单个任务进度用 cst_solve_query / cst_export_snp_query。
+- `cst_task_list` — 列出当前所有 CST 异步任务（求解 / 导出）及状态，无需参数直接调。查单个任务进度用 cst_solve_query / cst_export_farfield_query。
 - `describe_tool` — 查工具或 prompt 的参数/示例，或按能力关键词找工具（留空 name=列全部）；先查它，别猜也别读源码。
 - `design_matching_network` — L 型匹配网络合成：已知源/负载实阻抗与频率，给出两元件匹配网络（低通/高通两解）。
 - `design_wilkinson` — 设计多级威尔金森功分器（只算尺寸、不建原理图）。给定基板 h/er、中心频率 f0、级数，返回各级线宽/线长与隔离电阻。
 - `export_hfss_snp` — 导出 HFSS 已求解的 S 参数为 Touchstone 文件（.sNp）。
-- `export_laspcem_snp` — 导出 .sem 工程的 S 参数为 Touchstone 文件（.sNp 会按端口数落成 .s<N>p）。
+- `export_laspcem_snp` — 导出 .sem 工程的 S 参数为 Touchstone 文件（后缀按端口数落成标准 .s<S>p）。
 - `fetch_artifact` — 把本机产物文件注册成可下载 URL（仿真结果 / SNP / RAW / 图 / 报告 / 任意文件）。
 - `filter_order_bandpass` — 带通阶数估算：通带 f_p1~f_p2、阻带在两侧，返回阶数与传输零点。低通/高通/带阻分别用 filter_order_lowpass/highpass/bandstop。
 - `filter_order_bandstop` — 带阻阶数估算：阻带是 f_s1~f_s2 这一段，返回阶数与陷波零点。低通用 filter_order_lowpass、高通用 filter_order_highpass。
@@ -189,6 +186,7 @@
 - `open_laspcem_project` — 在 LASPCEM 中打开 .sem 工程文件（GUI 打开与后台求解互斥，先求解后打开）。
 - `quit_aedt` — 退出 AEDT **程序**（关掉整个 AEDT 窗口、收掉进程）：不是关工程。
 - `run_laspcem_solve_async` — 提交 LASPCEM 求解任务（异步，立即返回 task_id）。
+- `run_laspcem_solve_batch_async` — 批量求解 + 导出：一次提交多个 .sem（如 import_aedt_as_sem 返回的 sem_paths），串行跑完逐个出 sNp。
 - `show_image` — 读取本地图片，返回标准 MCP ImageContent 和本地路径。
 - `start_hfss_analysis_async` — 异步启动 HFSS Setup 仿真，立即返回 task_id。
 - `wilkinson_marchand_order` — 估计 Wilkinson 功分器 / Marchand 巴伦的节数（阶数）。
@@ -246,7 +244,7 @@
 - `open_edi_project` — 打开 .epp 工程（会切换 EDI 当前工程；同目录需有 schematics/main/schematic.ep）。关闭用 close_edi_project。
 - `replace_port_component` — 将原理图中的端口器件替换为另一种类型（TermG↔P_nToneG，会改变端口定义与连线）。
 - `replace_schematic_components_from_csv` — 按 CSV 批量替换工程原理图下的器件。先用 export_schematic_components_to_csv 导出、改好后传回。
-- `run_mixer_simulation` — 执行混频链路仿真（含混频器、LO 本振、上下变频，15 个指标）。不含变频的纯链路请用 run_tr_simulation。
+- `run_mixer_simulation` — 执行混频链路仿真（含混频器、LO 本振、上下变频，14 个指标）。不含变频的纯链路请用 run_tr_simulation。
 - `run_tr_simulation` — 跑 TR 收发链路仿真（纯链路：增益/噪声/P−1dB，不含混频器与变频）。有混频/本振/镜像指标请用 run_mixer_simulation。
 - `search_personal_models` — 个人模型库检索（自己导入的件）：按子类列出型号与参数。官方件在公共库，用 search_public_models。
 - `search_public_models` — 公共模型库检索（官方件）：按子类列出型号与参数。自己导入的件在个人库，用 search_personal_models。
@@ -263,7 +261,7 @@
 
 > 全量 − design_chip − LASPCEM 电磁仿真工具。
 
-共 101 个工具：
+共 100 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
 - `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
@@ -287,18 +285,16 @@
 - `create_workspace` — 创建一个新的工作区（不切换过去）。要切换用 switch_workspace，查当前工作区用 get_current_workspace_path。
 - `cst_export_farfield` — 导出 CST 模型的远场方向图为 ASCII .txt（自动判断是否已求解）。
 - `cst_export_farfield_query` — 查询远场导出任务：返回进度，完成时附带 farfield_txts + artifacts 与可点链接。
-- `cst_export_snp` — 同步导出 CST 的 S 参数为 .sNp（阻塞等完成后返回文件路径，适合小模型）。长任务请用 cst_export_snp_async。
-- `cst_export_snp_async` — 异步提交 CST 的 S 参数导出，立即返回 task_id，用 cst_export_snp_query 取结果。想一步到位用同步版 cst_export_snp。
-- `cst_export_snp_query` — 查询 CST 的 S 参数导出任务进度（配合 cst_export_snp_async 的 task_id）。求解任务用 cst_solve_query。
+- `cst_export_snp` — 同步导出 CST 的 S 参数为 .sNp（阻塞等完成后返回文件路径）。
 - `cst_get_model_info` — 只读查看 CST 模型状态：是否已解、是否解包、端口数、远场监视器有无。
 - `cst_list_results` — 列出 CST 模型结果树里的全部条目（S 参数 / 远场等）与监视器。
 - `cst_open_project` — 打开并保存 CST 模型（= 解包归档文件），不求解。归档 .cst 求解/导出前必先解包。
 - `cst_plot_farfield` — 把 CST 远场 ASCII .txt 画成方向图（极坐标切面 + 直角曲线各一张 PNG）。
 - `cst_scan_folder` — 批量体检 .cst 模型（传目录扫全部，或传单个文件只扫那一个；只读、不解算、不开会话），一次返回求解/端口/监视器状态。
 - `cst_solve_async` — 异步求解 CST 模型（.cst），立即返回 task_id。
-- `cst_solve_query` — 查询 CST 求解任务进度（配合 cst_solve_async 拿到的 task_id）。S 参数导出任务用 cst_export_snp_query。
+- `cst_solve_query` — 查询 CST 求解任务进度（配合 cst_solve_async 拿到的 task_id）。
 - `cst_task_cancel` — ⚠️ 取消一个 CST 异步任务：会终止运行中的求解，未导出的结果作废，CST 引擎进程未必立即释放。
-- `cst_task_list` — 列出当前所有 CST 异步任务（求解 / 导出）及状态，无需参数直接调。查单个任务进度用 cst_solve_query / cst_export_snp_query。
+- `cst_task_list` — 列出当前所有 CST 异步任务（求解 / 导出）及状态，无需参数直接调。查单个任务进度用 cst_solve_query / cst_export_farfield_query。
 - `delete_component_from_schematic` — 按实例名删除原理图器件及其连接线（不可撤销，断开的连接需用 add_wire 重连）。
 - `describe_tool` — 查工具或 prompt 的参数/示例，或按能力关键词找工具（留空 name=列全部）；先查它，别猜也别读源码。
 - `design_matching_network` — L 型匹配网络合成：已知源/负载实阻抗与频率，给出两元件匹配网络（低通/高通两解）。
@@ -352,7 +348,8 @@
 - `quit_aedt` — 退出 AEDT **程序**（关掉整个 AEDT 窗口、收掉进程）：不是关工程。
 - `replace_port_component` — 将原理图中的端口器件替换为另一种类型（TermG↔P_nToneG，会改变端口定义与连线）。
 - `replace_schematic_components_from_csv` — 按 CSV 批量替换工程原理图下的器件。先用 export_schematic_components_to_csv 导出、改好后传回。
-- `run_mixer_simulation` — 执行混频链路仿真（含混频器、LO 本振、上下变频，15 个指标）。不含变频的纯链路请用 run_tr_simulation。
+- `run_laspcem_solve_batch_async` — 批量求解 + 导出：一次提交多个 .sem（如 import_aedt_as_sem 返回的 sem_paths），串行跑完逐个出 sNp。
+- `run_mixer_simulation` — 执行混频链路仿真（含混频器、LO 本振、上下变频，14 个指标）。不含变频的纯链路请用 run_tr_simulation。
 - `run_tr_simulation` — 跑 TR 收发链路仿真（纯链路：增益/噪声/P−1dB，不含混频器与变频）。有混频/本振/镜像指标请用 run_mixer_simulation。
 - `search_personal_models` — 个人模型库检索（自己导入的件）：按子类列出型号与参数。官方件在公共库，用 search_public_models。
 - `search_public_models` — 公共模型库检索（官方件）：按子类列出型号与参数。自己导入的件在个人库，用 search_personal_models。
@@ -371,7 +368,7 @@
 
 > 全量 − analyze_image（不暴露第三方图片上传），与 mode 无关。
 
-共 112 个工具：
+共 111 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
 - `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
@@ -395,18 +392,16 @@
 - `create_workspace` — 创建一个新的工作区（不切换过去）。要切换用 switch_workspace，查当前工作区用 get_current_workspace_path。
 - `cst_export_farfield` — 导出 CST 模型的远场方向图为 ASCII .txt（自动判断是否已求解）。
 - `cst_export_farfield_query` — 查询远场导出任务：返回进度，完成时附带 farfield_txts + artifacts 与可点链接。
-- `cst_export_snp` — 同步导出 CST 的 S 参数为 .sNp（阻塞等完成后返回文件路径，适合小模型）。长任务请用 cst_export_snp_async。
-- `cst_export_snp_async` — 异步提交 CST 的 S 参数导出，立即返回 task_id，用 cst_export_snp_query 取结果。想一步到位用同步版 cst_export_snp。
-- `cst_export_snp_query` — 查询 CST 的 S 参数导出任务进度（配合 cst_export_snp_async 的 task_id）。求解任务用 cst_solve_query。
+- `cst_export_snp` — 同步导出 CST 的 S 参数为 .sNp（阻塞等完成后返回文件路径）。
 - `cst_get_model_info` — 只读查看 CST 模型状态：是否已解、是否解包、端口数、远场监视器有无。
 - `cst_list_results` — 列出 CST 模型结果树里的全部条目（S 参数 / 远场等）与监视器。
 - `cst_open_project` — 打开并保存 CST 模型（= 解包归档文件），不求解。归档 .cst 求解/导出前必先解包。
 - `cst_plot_farfield` — 把 CST 远场 ASCII .txt 画成方向图（极坐标切面 + 直角曲线各一张 PNG）。
 - `cst_scan_folder` — 批量体检 .cst 模型（传目录扫全部，或传单个文件只扫那一个；只读、不解算、不开会话），一次返回求解/端口/监视器状态。
 - `cst_solve_async` — 异步求解 CST 模型（.cst），立即返回 task_id。
-- `cst_solve_query` — 查询 CST 求解任务进度（配合 cst_solve_async 拿到的 task_id）。S 参数导出任务用 cst_export_snp_query。
+- `cst_solve_query` — 查询 CST 求解任务进度（配合 cst_solve_async 拿到的 task_id）。
 - `cst_task_cancel` — ⚠️ 取消一个 CST 异步任务：会终止运行中的求解，未导出的结果作废，CST 引擎进程未必立即释放。
-- `cst_task_list` — 列出当前所有 CST 异步任务（求解 / 导出）及状态，无需参数直接调。查单个任务进度用 cst_solve_query / cst_export_snp_query。
+- `cst_task_list` — 列出当前所有 CST 异步任务（求解 / 导出）及状态，无需参数直接调。查单个任务进度用 cst_solve_query / cst_export_farfield_query。
 - `delete_component_from_schematic` — 按实例名删除原理图器件及其连接线（不可撤销，断开的连接需用 add_wire 重连）。
 - `describe_tool` — 查工具或 prompt 的参数/示例，或按能力关键词找工具（留空 name=列全部）；先查它，别猜也别读源码。
 - `design_chip` — 用户输入指标来设计 CST 天线模型（中心频率）、HFSS 带通滤波器（中心频率，相对带宽）、低通滤波器（截止频率）、负载（中心频率）等电路指标，获取相应的模型文件。
@@ -415,7 +410,7 @@
 - `design_wilkinson` — 设计多级威尔金森功分器（只算尺寸、不建原理图）。给定基板 h/er、中心频率 f0、级数，返回各级线宽/线长与隔离电阻。
 - `draw_chart` — 把一组或多组 XY 数据绘制为曲线图并保存为图片（PNG/JPG，固定 1600×1000）。
 - `export_hfss_snp` — 导出 HFSS 已求解的 S 参数为 Touchstone 文件（.sNp）。
-- `export_laspcem_snp` — 导出 .sem 工程的 S 参数为 Touchstone 文件（.sNp 会按端口数落成 .s<N>p）。
+- `export_laspcem_snp` — 导出 .sem 工程的 S 参数为 Touchstone 文件（后缀按端口数落成标准 .s<S>p）。
 - `export_project_netlist` — 查看 .epp 工程的网表；成功时网表文件路径在 details.netlist_path（统一信封顶层 result_path 为空，属正常）。
 - `export_schematic_components_to_csv` — 将工程原理图中的有效器件信息导出为 CSV，用于器件替换和 replace_schematic_components_from_csv 接口配对使用，不单独使用。
 - `export_simulation_report` — 将提取的各链路参数数据（JSON）导出成正式报告(PDF/DOCX/report.json)。
@@ -471,7 +466,8 @@
 - `replace_port_component` — 将原理图中的端口器件替换为另一种类型（TermG↔P_nToneG，会改变端口定义与连线）。
 - `replace_schematic_components_from_csv` — 按 CSV 批量替换工程原理图下的器件。先用 export_schematic_components_to_csv 导出、改好后传回。
 - `run_laspcem_solve_async` — 提交 LASPCEM 求解任务（异步，立即返回 task_id）。
-- `run_mixer_simulation` — 执行混频链路仿真（含混频器、LO 本振、上下变频，15 个指标）。不含变频的纯链路请用 run_tr_simulation。
+- `run_laspcem_solve_batch_async` — 批量求解 + 导出：一次提交多个 .sem（如 import_aedt_as_sem 返回的 sem_paths），串行跑完逐个出 sNp。
+- `run_mixer_simulation` — 执行混频链路仿真（含混频器、LO 本振、上下变频，14 个指标）。不含变频的纯链路请用 run_tr_simulation。
 - `run_tr_simulation` — 跑 TR 收发链路仿真（纯链路：增益/噪声/P−1dB，不含混频器与变频）。有混频/本振/镜像指标请用 run_mixer_simulation。
 - `search_personal_models` — 个人模型库检索（自己导入的件）：按子类列出型号与参数。官方件在公共库，用 search_public_models。
 - `search_public_models` — 公共模型库检索（官方件）：按子类列出型号与参数。自己导入的件在个人库，用 search_personal_models。

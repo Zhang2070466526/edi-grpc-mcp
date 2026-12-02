@@ -137,39 +137,6 @@ class TestExportFarfieldQuery:
         assert "已先求解" in r["message"] and "1 个文件" in r["message"]
 
 
-class TestExportSnpAsyncQuery:
-    def test_running(self):
-        from servers.cst import result_export
-        with patch.object(result_export.cst_runner, "snapshot", return_value=_snap()):
-            r = result_export.cst_export_snp_query("t1")
-        assert r["completed"] is False
-        assert r["message"] == "导出进行中"
-
-    def test_succeeded(self):
-        from servers.cst import result_export
-        snap = _snap(status="SUCCEEDED", finished_at=2.0, result="C:/x.s2p")
-        with patch.object(result_export.cst_runner, "snapshot", return_value=snap):
-            r = result_export.cst_export_snp_query("t1")
-        assert r["completed"] is True
-        assert r["snp_path"] == "C:/x.s2p"
-
-    def test_failed(self):
-        from servers.cst import result_export
-        snap = _snap(status="FAILED", finished_at=2.0, error="No S-Parameter results found")
-        with patch.object(result_export.cst_runner, "snapshot", return_value=snap):
-            r = result_export.cst_export_snp_query("t1")
-        assert r["success"] is False
-        assert r["error_code"] == "CST_EXPORT_SNP_FAILED"
-        assert r["status"] == "FAILED"
-
-    def test_not_found(self):
-        from servers.cst import result_export
-        with patch.object(result_export.cst_runner, "snapshot", return_value=None):
-            r = result_export.cst_export_snp_query("t1")
-        assert r["error_code"] == "TASK_NOT_FOUND"
-        assert r["status"] == "UNKNOWN"
-
-
 # ── CST 解释器定位 ──
 
 class TestCstPythonPath:
@@ -462,31 +429,6 @@ class TestJobDispatch:
             r = result_export.cst_export_farfield(str(model))
         assert r["error_code"] == "CST_QUEUE_FULL"
 
-    def test_export_snp_async_returns_task_id(self, tmp_path):
-        from servers.cst import result_export
-        model = tmp_path / "m.cst"
-        model.write_text("x")
-        with patch.object(result_export.cst_runner, "submit", return_value="t1") as submit:
-            r = result_export.cst_export_snp_async(str(model))
-        assert r["success"] is True
-        assert r["task_id"] == "t1"
-        assert r["status"] == "QUEUED"
-        assert submit.call_args[0][0] == result_export._result_exporter.export_snp
-
-    def test_export_snp_async_queue_full(self, tmp_path):
-        from servers.cst import result_export
-        model = tmp_path / "m.cst"
-        model.write_text("x")
-        with patch.object(result_export.cst_runner, "submit", return_value=None):
-            r = result_export.cst_export_snp_async(str(model))
-        assert r["error_code"] == "CST_QUEUE_FULL"
-
-    def test_export_snp_async_rejects_missing_file(self, tmp_path):
-        from servers.cst import result_export
-        r = result_export.cst_export_snp_async(str(tmp_path / "nope.cst"))
-        assert r["success"] is False
-
-
 class TestParseFarfield:
     """远场绘图纯函数：切面参数解析 + 远场 txt 容错解析（不依赖 CST）。"""
 
@@ -697,11 +639,6 @@ class TestNonAsciiPathGuard:
     def test_export_snp_rejects_non_ascii(self, tmp_path):
         from servers.cst import result_export
         assert result_export.cst_export_snp(self._cn_model(tmp_path))["error_code"] == "NON_ASCII_PATH"
-
-    def test_export_snp_async_rejects_non_ascii(self, tmp_path):
-        from servers.cst import result_export
-        r = result_export.cst_export_snp_async(self._cn_model(tmp_path))
-        assert r["error_code"] == "NON_ASCII_PATH"
 
     def test_export_farfield_rejects_non_ascii(self, tmp_path):
         from servers.cst import result_export

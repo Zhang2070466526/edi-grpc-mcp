@@ -47,7 +47,6 @@ def test_all_tools_registered():
         "start_hfss_analysis_async", "get_hfss_analysis_status",
         "hfss_task_list", "hfss_task_cancel",
         "cst_solve_async", "cst_solve_query", "cst_export_snp",
-        "cst_export_snp_async", "cst_export_snp_query",
         "cst_export_farfield", "cst_export_farfield_query",
         "cst_get_model_info", "cst_scan_folder", "cst_list_results", "cst_open_project", "cst_plot_farfield",
         "cst_task_list", "cst_task_cancel",

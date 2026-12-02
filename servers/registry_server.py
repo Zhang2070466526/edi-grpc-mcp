@@ -218,7 +218,7 @@ _hide_internal_tools()
 _READONLY_TOOLS: frozenset[str] = frozenset({
     "analyze_image", "analyze_mixer_spur", "batch_query_component_rf_params",
     "calculate_rf_dynamic_range", "calculate_transline",
-    "cst_export_farfield_query", "cst_export_snp_query", "cst_get_model_info",
+    "cst_export_farfield_query", "cst_get_model_info",
     "cst_list_results", "cst_solve_query", "cst_task_list", "describe_tool",
     "design_wilkinson", "fetch_artifact",
     "filter_order_bandpass", "filter_order_bandstop", "filter_order_highpass",

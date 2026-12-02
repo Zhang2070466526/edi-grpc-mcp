@@ -86,7 +86,7 @@ def cst_export_snp(
     output_dir: str = "",
     port_count: int | None = None,
 ) -> dict[str, Any]:
-    """同步导出 CST 的 S 参数为 .sNp（阻塞等完成后返回文件路径，适合小模型）。长任务请用 cst_export_snp_async。
+    """同步导出 CST 的 S 参数为 .sNp（阻塞等完成后返回文件路径）。
 
     用法："把这个 CST 模型的 S 参数导出来"
 
@@ -95,7 +95,9 @@ def cst_export_snp(
 
     注意：归档（未解包）的 .cst 读不了结果树，需先用 cst_open_project 解包。
 
-    本工具走同步串行队列：CST 正忙（有求解/导出在跑或排队）时立即返回 CST_BUSY，不排队；需要排队请用 cst_export_snp_async。
+    本工具走同步串行队列：CST 正忙（有求解/导出在跑或排队）时立即返回 CST_BUSY，不排队。
+    三族导出口径已统一为同步（异步版 cst_export_snp_async 已移除）：求解还在跑就先等
+    cst_solve_query 到求解完，再导出。
 
     Args:
         model_path: .cst 模型文件绝对路径（需已求解，存在 S 参数结果）。
@@ -128,7 +130,7 @@ def cst_export_snp(
             require_idle=True, kill=cst_cancel_active,
         )
     except QueueBusyError:
-        return cst_busy_response("S 参数导出（要排队请改用 cst_export_snp_async）")
+        return cst_busy_response("S 参数导出")
     except Exception as exc:
         return error_response("CST_EXPORT_FAILED", str(exc))
     return {
@@ -255,67 +257,3 @@ def cst_export_farfield_query(task_id: str, wait_seconds: int = 0) -> dict[str, 
         ]
         result.update(build_file_link(txts[0], "打开远场方向图"))
     return result
-
-
-@mcp.tool()
-@prune_empty_default_dirs
-def cst_export_snp_async(
-    model_path: str,
-    output_dir: str = "",
-    port_count: int | None = None,
-) -> dict[str, Any]:
-    """异步提交 CST 的 S 参数导出，立即返回 task_id，用 cst_export_snp_query 取结果。想一步到位用同步版 cst_export_snp。
-
-    用法："把这个 CST 模型的 S 参数导出来（后台跑）"
-
-    与 cst_export_snp 等价，但走异步队列：适合大模型 / 慢盘，避免同步调用超过
-    客户端 300 s 读取上限被掐断。通过 cst_export_snp_query 查询进度和结果。
-
-    Args:
-        model_path: .cst 模型文件绝对路径（需已求解，存在 S 参数结果）。
-        output_dir: 导出目录；空则落到默认产物目录（<result_dir>/cst_export_snp_<时间戳>/）。
-        port_count: 端口数（None 则自动从结果推断）。
-
-    Returns:
-        {"success": True, "task_id": "cst-a1b2...", "status": "QUEUED"}
-
-    路径含中文等非 ASCII 字符时直接返回 NON_ASCII_PATH（CST 库按 ANSI 路径查文件）。
-    """
-    resolved, err = require_file(model_path, (".cst",))
-    if err:
-        return err
-    err = non_ascii_model_path_response(resolved, "S 参数导出")
-    if err:
-        return err
-    if not output_dir:
-        output_dir = result_subdir("cst_export_snp")
-    task_id = cst_runner.submit(
-        _result_exporter.export_snp, resolved, output_dir, port_count,
-        metadata={"op": "export_snp", "model_path": resolved},
-    )
-    if task_id is None:
-        return queue_full_response("CST_QUEUE_FULL", message="当前已有 CST 任务在进行，请稍后重试")
-    return submitted_response(task_id, message="S 参数导出任务已提交")
-
-
-@mcp.tool()
-def cst_export_snp_query(task_id: str, wait_seconds: int = 0) -> dict[str, Any]:
-    """查询 CST 的 S 参数导出任务进度（配合 cst_export_snp_async 的 task_id）。求解任务用 cst_solve_query。
-
-    一次调用同时拿到进度和结果，无需先查 status 再取 result。
-
-    Args:
-        task_id: cst_export_snp_async 返回的 task_id。
-        wait_seconds: 阻塞等待上限（秒），默认 0 = 立即返回；会被 clamp 到 [0, 120]。
-            短任务（导出）可以一次拿到终态。
-    """
-    bounded_wait(task_id, wait_seconds, cst_runner.snapshot)
-    return query_task(
-        task_id, cst_runner.snapshot(task_id),
-        not_found_msg="CST S 参数导出任务不存在、已过期或服务已重启",
-        running_msg="导出进行中",
-        success_key="snp_path",
-        success_msg="S 参数已导出",
-        fail_code="CST_EXPORT_SNP_FAILED",
-        fail_msg="导出失败",
-    )

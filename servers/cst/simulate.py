@@ -63,7 +63,7 @@ def cst_solve_async(model_path: str) -> dict[str, Any]:
 
 @mcp.tool()
 def cst_solve_query(task_id: str, wait_seconds: int = 0) -> dict[str, Any]:
-    """查询 CST 求解任务进度（配合 cst_solve_async 拿到的 task_id）。S 参数导出任务用 cst_export_snp_query。
+    """查询 CST 求解任务进度（配合 cst_solve_async 拿到的 task_id）。
 
     一次调用同时拿到进度和结果，无需先查 status 再取 result。
 

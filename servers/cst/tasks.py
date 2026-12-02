@@ -36,7 +36,7 @@ def _fmt_task(t: dict[str, Any]) -> dict[str, Any]:
 
 @mcp.tool()
 def cst_task_list() -> dict[str, Any]:
-    """列出当前所有 CST 异步任务（求解 / 导出）及状态，无需参数直接调。查单个任务进度用 cst_solve_query / cst_export_snp_query。
+    """列出当前所有 CST 异步任务（求解 / 导出）及状态，无需参数直接调。查单个任务进度用 cst_solve_query / cst_export_farfield_query。
 
     用法："现在有哪些 CST 任务在跑"
 
