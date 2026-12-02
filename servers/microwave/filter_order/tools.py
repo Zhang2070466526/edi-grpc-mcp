@@ -23,10 +23,10 @@ _GHZ = 1e9
 def _load_scipy_estimator(module_name: str, func_name: str):
     """惰性加载依赖 scipy 的阶数评估函数，返回 (func, None) 或 (None, 失败原因)。
 
-    阶数评估算法脚本顶层 import scipy，而 Win7 现场 / 打包 exe 未必有可用的 scipy
-    （requirements-win7.txt 无此项；PyInstaller 包内也可能收集不全或 DLL 加载失败）。
+    阶数评估算法脚本顶层 import scipy；scipy 已进 requirements-win7.txt 冻结栈，
+    但打包 exe / 现场仍可能 DLL 加载失败（见下：实测 exe 里 scipy 文件齐全却 import 失败）。
     顶层 import 会让 registry_server 整包 import 失败、全部工具不可用；改为调用时才加载，
-    不可用时只有这 3 个工具报错，其余照常。
+    不可用时只有这 4 个工具报错，其余照常。
 
     失败原因必须回传给调用方：只回「未安装」会把「scipy 在包内但 import/DLL 失败」
     也当成未安装，打包形态下完全无法定位（实测：exe 里 scipy 文件齐全却 import 失败）。

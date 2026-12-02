@@ -210,9 +210,9 @@ def apply_patch(venv: Path) -> bool:
 # ── 4. 依赖能 import ──────────────────────────────────────────────
 def check_imports(venv: Path) -> bool:
     say("\n[4/5] 依赖 import 关")
-    rc, out = py_eval(venv, "import mcp, grpc, google.protobuf, pydantic, numpy, win32com, "
+    rc, out = py_eval(venv, "import mcp, grpc, google.protobuf, pydantic, numpy, scipy, win32com, "
                             "matplotlib, psutil; print('OK', pydantic.VERSION)")
-    return step("import mcp/grpc/protobuf/pydantic/numpy/win32com/matplotlib/psutil", rc == 0, out[-200:])
+    return step("import mcp/grpc/protobuf/pydantic/numpy/scipy/win32com/matplotlib/psutil", rc == 0, out[-200:])
 
 
 # ── 5. 应用层自检 ─────────────────────────────────────────────────
