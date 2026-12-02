@@ -18,7 +18,7 @@ from servers.eda.config import EDA_GRPC_SERVER, EDI_PATH
 from servers.simulation_tool.config import EDI_INSTALL_DIR
 from servers.settings import get_settings
 from servers.eda.grpc_client import get_cached_channel, is_queue_busy, MAX_RECEIVE_MB
-from servers.utils import error_response, tcp_port_open
+from servers.utils import error_response, mcp_log_dir, tcp_port_open
 from servers import mcp
 
 
@@ -112,24 +112,26 @@ def get_service_logs(
     lines: int = 50,
     keyword: str = "",
     level: str = "",
+    source: str = "edi",
 ) -> dict[str, Any]:
-    """读取 EDI 服务端日志，检查运行异常（含 ERROR/WARN/异常堆栈分析）。
+    """读取日志，检查运行异常（含 ERROR/WARN/异常堆栈分析）。
 
-    用法："看看 EDI 服务有没有报错"、"查一下 EDI 最近的日志"
+    用法："看看 EDI 软件有没有报错"、"MCP 服务自己有没有异常"
 
-    读取 EDI 软件目录下 logs/ 的当天日志，支持按关键词/级别过滤，
-    并统计 ERROR / WARN / 异常堆栈，便于快速判断服务是否异常。
-
-    ⚠️ 日志文件名有两种前缀，都会认：`eda_YYYY-MM-DD.log`（老版本）和
-    `edi_YYYY-MM-DD.log`（新版本 / 现场机）。当天不存在时回退到两种前缀里最新的那份。
+    ⚠️ `source` 区分两份完全不同的日志，别混：
+      - `edi`（默认）：EDI **软件客户端**的日志（`<EDI 安装目录>/logs/{eda,edi}_YYYY-MM-DD.log`），
+        看的是工作区扫描 / 建工程 / 求解这类 GUI 侧记录。
+      - `mcp`：**本 MCP 服务进程**自己的日志（`%TEMP%/edi/data/log/edi_mcp_YYYYMM.log`），
+        工具的 ERROR/WARN、启动自检、exe 调用 rc 都在这里；排查"MCP 工具为什么失败"要看这个。
 
     Args:
         lines: 返回最后 N 行（默认 50，范围 1-500）。
         keyword: 关键词过滤（空则不过滤，大小写不敏感）。
         level: 日志级别过滤（DEBUG / INFO / WARN / ERROR，空则不过滤）。
+        source: `edi`（EDI 客户端日志，默认）或 `mcp`（MCP 服务日志）。
 
     Returns:
-        {"success": True, "log_file": "...", "total_lines": 123, "lines": [...],
+        {"success": True, "source": "edi", "log_file": "...", "total_lines": 123, "lines": [...],
          "matched_lines": 42, "error_count": 5, "warning_count": 8,
          "exception_lines": [...], "message": "..."}
     """
@@ -139,15 +141,27 @@ def get_service_logs(
         return error_response("INVALID_PARAMETERS", "lines 必须是整数（1-500）")
     level = (level or "").strip().upper()
     keyword = (keyword or "").strip()
+    source = (source or "edi").strip().lower()
+    if source not in ("edi", "mcp"):
+        return error_response(
+            "INVALID_PARAMETERS",
+            f"source 只支持 edi（EDI 客户端日志）或 mcp（MCP 服务日志），收到 {source!r}")
 
-    log_dir = Path(get_settings().edi_log_dir or f"{EDI_INSTALL_DIR}/logs").expanduser()
-
-    # EDI 的日志文件名有**两种**前缀，都要认：
+    # EDI 侧的日志文件名有**两种**前缀，都要认：
     #   老版本写 eda_YYYY-MM-DD.log；新版本 / 现场机（star）写 edi_YYYY-MM-DD.log。
     # 本机目录里两种并存（12 个 eda_ + 1 个 edi_）；现场机只有 edi_ ⇒ 只 glob eda_*
     # 会误报 LOG_NOT_FOUND，而文件明明存在（截图故障）。
+    # MCP 侧是另一个目录、另一种命名：%TEMP%/edi/data/log/edi_mcp_YYYYMM.log（按月轮转，
+    # 见 start_servers._setup_logging）—— 与 EDI 客户端日志混在一起会读错现场。
     today = datetime.date.today()
-    today_candidates = [log_dir / f"{prefix}_{today:%Y-%m-%d}.log" for prefix in ("eda", "edi")]
+    if source == "mcp":
+        log_dir = mcp_log_dir()
+        today_candidates = [log_dir / f"edi_mcp_{today:%Y%m}.log"]
+        latest_globs: tuple[str, ...] = ("edi_mcp_*.log",)
+    else:
+        log_dir = Path(get_settings().edi_log_dir or f"{EDI_INSTALL_DIR}/logs").expanduser()
+        today_candidates = [log_dir / f"{prefix}_{today:%Y-%m-%d}.log" for prefix in ("eda", "edi")]
+        latest_globs = ("eda_*.log", "edi_*.log")
 
     # 每次调用都动态检测：优先读今天的日志；当天不存在则回退到最新的一份
     fallback_note = ""
@@ -155,10 +169,12 @@ def get_service_logs(
     if today_log is not None:
         log_file = today_log
     else:
-        candidates = [p for prefix in ("eda", "edi") for p in log_dir.glob(f"{prefix}_*.log")]
+        candidates = [p for pattern in latest_globs for p in log_dir.glob(pattern)]
         candidates.sort(key=lambda p: (p.stat().st_mtime, p.name), reverse=True)
         if not candidates:
-            return error_response("LOG_NOT_FOUND", f"日志目录下没有日志文件: {log_dir}")
+            return error_response(
+                "LOG_NOT_FOUND",
+                f"日志目录下没有日志文件: {log_dir}（source={source}）")
         log_file = candidates[0]
         fallback_note = f"当天日志不存在，已读取最近日志 {log_file.name}"
 
@@ -215,6 +231,7 @@ def get_service_logs(
 
     return {
         "success": True,
+        "source": source,
         "log_file": str(log_file),
         "total_lines": total,
         "matched_lines": len(matched),

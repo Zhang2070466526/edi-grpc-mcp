@@ -16,7 +16,8 @@ r"""EDI gRPC MCP 一键启动 — 统一入口。
 
   健康检查：
     /health       进程是否存在 + gRPC 状态
-    /ready        服务是否已初始化完成（启动中返回 503）
+    /ready        服务是否已初始化完成（启动中返回 503）；带 build{git_sha, code_mtime}
+                  用来判定「线上跑的是哪版代码」—— tools_hash 只覆盖工具名，不含实现
 ═══════════════════════════════════════════════════════════
 """
 
@@ -76,6 +77,7 @@ from servers.utils import (
     host_without_port,
     is_loopback_host,
     local_host_names,
+    mcp_log_dir,
     registered_tools,
     set_request_base_url,
     set_server_address,
@@ -83,7 +85,7 @@ from servers.utils import (
 )
 from servers.process_guard import ProcessProbeMiddleware, ProcessWhitelistMiddleware
 from servers.protocol_compat import ProtocolCompatMiddleware
-import servers.registry_server  # — 触发工具注册
+import servers.registry_server  # noqa: F401 — 副作用 import：触发全部工具注册
 
 # ── 运行时状态 ──
 _server_ready = threading.Event()
@@ -146,6 +148,22 @@ def _startup_self_check() -> None:
         pass
     _log.info("启动自检：服务重启会丢失内存态任务状态，上次若有任务被中断请查日志")
 
+    # drawtool.exe 带 requireAdministrator 清单：服务未提权时 Windows 不弹 UAC、直接拒绝启动
+    # （WinError 740），draw_chart 会 100% 返回 EXE_NEEDS_ELEVATION（2026-12-02 真机实测）。
+    # 启动就 WARN，免得等 agent 调用失败才发现根因。只报告，不改启动方式。
+    try:
+        if sys.platform == "win32":
+            import ctypes
+
+            from servers.simulation_tool.config import DRAWTOOL_PATH
+            if Path(DRAWTOOL_PATH).is_file() and not ctypes.windll.shell32.IsUserAnAdmin():
+                _log.warning(
+                    "启动自检：当前进程不是管理员，而 %s 清单要求提权 → draw_chart 会全部返回 "
+                    "EXE_NEEDS_ELEVATION；需以管理员身份重启服务",
+                    Path(DRAWTOOL_PATH).name)
+    except Exception:  # noqa: BLE001 — 自检绝不能挡住启动
+        pass
+
 
 # ── 优雅关闭 ──
 def _install_shutdown_handlers() -> None:
@@ -174,10 +192,9 @@ def _install_shutdown_handlers() -> None:
 
 
 def _setup_logging() -> None:
-    """按大小轮转的文件日志（写入 %TEMP%/edi/data/log/）+ 带时间戳的控制台日志。"""
-    import tempfile as _tmp
+    """按大小轮转的文件日志（写入 `utils.mcp_log_dir()`）+ 带时间戳的控制台日志。"""
     from datetime import datetime as _dt
-    log_dir = Path(_tmp.gettempdir()) / "edi" / "data" / "log"
+    log_dir = mcp_log_dir()
     log_dir.mkdir(parents=True, exist_ok=True)
     log_file = f"edi_mcp_{_dt.now().strftime('%Y%m')}.log"
 
@@ -236,11 +253,50 @@ async def ready_check(request):
         "tool_count": len(tools),
         "tools_hash": tools_hash,
         "started_at": SERVER_STARTED_AT,
+        # 排查「线上跑的是哪版代码」用：tools_hash 只哈希工具名（改实现/改 docstring 它不变），
+        # 这里给出 git 短 sha + servers/ 下最新 .py 的 mtime，一眼对得上文件时间戳。
+        "build": _BUILD_INFO,
         # 远程排障用：实际监听地址 + 生效的 Host 允许条目数
         # （非环回地址访问报 421 时，先看这里是否只有 3 条 SDK 默认环回模式）
         "bind_host": _runtime_bind_host,
         "allowed_hosts": len(_runtime_allowed_hosts),
     })
+
+
+def _git_short_sha() -> str:
+    """当前提交短 sha；非 git 环境（打包/拷贝部署）返回空串，不影响启动。"""
+    try:
+        out = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=str(Path(__file__).resolve().parent),
+            capture_output=True, text=True, timeout=3, check=False, errors="replace",
+            # 同 _find_port_pid：GUI 子系统下别让 git 闪黑窗
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0,
+        )
+        return out.stdout.strip() if out.returncode == 0 else ""
+    except Exception:
+        return ""
+
+
+def _code_mtime() -> str:
+    """`servers/` 与入口文件里最新的 `.py` mtime。
+
+    `/ready` 原有的 `tools_hash` 只覆盖**工具名**：改实现、改 docstring、改预检逻辑它都不变，
+    所以「线上跑的是哪一版」过去只能靠进程启动时间去比文件时间戳（今天已因此误判过一次）。
+    这里直接给出代码最新改动时间，和 `started_at` 一起看就能判定是否加载了新代码。
+    """
+    latest = 0.0
+    root = Path(__file__).resolve().parent
+    candidates = [root / "start_servers.py", *root.glob("servers/**/*.py")]
+    for path in candidates:
+        try:
+            latest = max(latest, path.stat().st_mtime)
+        except OSError:
+            continue
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(latest)) if latest else ""
+
+
+_BUILD_INFO = {"git_sha": _git_short_sha(), "code_mtime": _code_mtime()}
 
 
 def _find_port_pid(port: int) -> int | None:
@@ -313,10 +369,11 @@ def _run_http_server(port: int, host: str = "127.0.0.1") -> None:
 
     _install_shutdown_handlers()
 
-    # 冻结模式无控制台时，重定向 stdout/stderr 避免 uvicorn 日志报错
+    # 冻结模式无控制台时，重定向 stdout/stderr 避免 uvicorn 日志报错。
+    # 这两个句柄由进程生命周期持有、不关（关掉等于让日志写入失败），故不套 with。
     if getattr(sys, "frozen", False) and sys.stdout is None:
-        sys.stdout = open(os.devnull, "w")
-        sys.stderr = open(os.devnull, "w")
+        sys.stdout = open(os.devnull, "w")  # noqa: SIM115 — 进程级重定向，故意不关
+        sys.stderr = open(os.devnull, "w")  # noqa: SIM115 — 同上
 
     _runtime_bind_host = host
     remote_mode = not is_loopback_host(host)
@@ -392,7 +449,7 @@ def _run_http_server(port: int, host: str = "127.0.0.1") -> None:
     print(f"  Tools: {len(tools)} loaded")
     print(f"  gRPC:  {_grpc_cfg_addr} [{'ONLINE' if _grpc_ok else 'OFFLINE'}]")
     print()
-    print(f"  ★ 找工具 / 查参数：先调 describe_tool（别猜，照它的 example 填）")
+    print("  ★ 找工具 / 查参数：先调 describe_tool（别猜，照它的 example 填）")
     if remote_mode:
         print(f"  Bind:  {host}:{port}  <- 接受局域网/远程访问")
         for _ip in [h for h in local_host_names()
@@ -400,7 +457,7 @@ def _run_http_server(port: int, host: str = "127.0.0.1") -> None:
             print(f"  LAN:   http://{_ip}:{port}/mcp")
         print(f"  Hosts: {len(_runtime_allowed_hosts)} allowed pattern(s) "
               f"(DNS-rebinding protection ON)")
-    print(f"  Close window to stop")
+    print("  Close window to stop")
     print("=" * 50)
 
     # 构建 Starlette app（访问控制仅由进程白名单 MCP_ALLOWED_PROCESSES 负责）

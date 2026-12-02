@@ -502,6 +502,41 @@ def test_get_service_logs(tmp_path, monkeypatch):
     assert r3["matched_lines"] == 2
 
 
+def test_get_service_logs_mcp_source(tmp_path, monkeypatch):
+    """source=mcp 读 MCP 服务自己的日志（%TEMP%/edi/data/log/edi_mcp_YYYYMM.log）。
+
+    2026-12-02：原来只有 EDI 客户端日志可读，排查"MCP 工具为什么失败"时读到的却是
+    GUI 侧的工作区扫描记录 —— 加 source 分离两份日志，默认 edi 保持旧行为。
+    """
+    import datetime
+    from servers.eda import edi_launcher as el
+
+    log_dir = tmp_path / "edi" / "data" / "log"
+    log_dir.mkdir(parents=True)
+    log_file = log_dir / f"edi_mcp_{datetime.date.today():%Y%m}.log"
+    log_file.write_text(
+        "[x] WARNING 启动自检：当前进程不是管理员\n"
+        "[x] ERROR draw_chart 失败\n"
+        "[x] INFO 就绪\n",
+        encoding="utf-8",
+    )
+    # 路径由 utils.mcp_log_dir() 统一提供（写入端 start_servers 共用同一函数）
+    monkeypatch.setattr(el, "mcp_log_dir", lambda: log_dir)
+
+    r = el.get_service_logs(source="mcp")
+    assert r["success"] is True, r
+    assert r["source"] == "mcp"
+    assert r["log_file"] == str(log_file)
+    assert (r["error_count"], r["warning_count"]) == (1, 1)
+
+    r2 = el.get_service_logs(keyword="管理员", source="mcp")
+    assert r2["matched_lines"] == 1 and "不是管理员" in r2["lines"][0]
+
+    # 非法 source 必须拒绝，而不是静默退回 edi
+    bad = el.get_service_logs(source="cst")
+    assert bad["error_code"] == "INVALID_PARAMETERS"
+
+
 def test_get_service_logs_accepts_edi_prefix(tmp_path, monkeypatch):
     """现场机（star）只有 `edi_YYYY-MM-DD.log` 前缀 ⇒ 必须能读到。
 
@@ -775,3 +810,34 @@ def test_update_still_rejects_unknown_field():
     assert wire is None
     assert err["error_code"] == "INVALID_PARAMETER_VALUE"
     assert "valu" in err["message"]
+
+
+# ── /ready 的 build 戳（排查「线上跑的是哪版」）────────────────────
+
+def test_build_info_has_git_sha_and_code_mtime():
+    """tools_hash 只覆盖工具名；build 戳要能定位到「代码最新改动时间」。"""
+    import start_servers as ss
+
+    info = ss._BUILD_INFO
+    assert set(info) == {"git_sha", "code_mtime"}
+    assert isinstance(info["git_sha"], str)
+    # code_mtime 必须是可解析的时间戳，且不早于 mixer_simulation.py 的 mtime
+    stamp = time.mktime(time.strptime(info["code_mtime"], "%Y-%m-%d %H:%M:%S"))
+    src = Path(ss.__file__).resolve().parent / "servers" / "simulation_tool" / "mixer_simulation.py"
+    assert stamp >= src.stat().st_mtime - 1, (info["code_mtime"], src.stat().st_mtime)
+
+
+def test_ready_payload_includes_build(monkeypatch):
+    """/ready 返回体里要带 build（与 started_at 一起判断是否加载了新代码）。
+
+    直接驱动 ready_check 而不是 inspect.getsource —— 源码字符串断言改一行注释就误伤，
+    真正要锁的是「返回体里有 build 且形状对」。
+    """
+    import json
+
+    import start_servers as ss
+
+    monkeypatch.setattr(ss, "is_server_ready", lambda: True)
+    body = json.loads(asyncio.run(ss.ready_check(None)).body)
+    assert body["status"] == "ready"
+    assert set(body["build"]) == {"git_sha", "code_mtime"}

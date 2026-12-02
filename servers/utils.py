@@ -527,6 +527,15 @@ def _artifact_stamp() -> str:
     return time.strftime("%Y%m%d_%H%M%S", time.localtime(now)) + f"_{int(now * 1000) % 1000:03d}"
 
 
+def mcp_log_dir() -> Path:
+    """MCP 服务自身日志目录：`%TEMP%/edi/data/log`。
+
+    日志**写入方**是 `start_servers._setup_logging`，**读取方**是 `get_service_logs(source="mcp")`。
+    两边共用本函数，避免路径约定写两遍 —— 改一处忘另一处会导致读取端静默 LOG_NOT_FOUND。
+    """
+    return Path(tempfile.gettempdir()) / "edi" / "data" / "log"
+
+
 def result_dir() -> str:
     """返回默认产物目录（`settings.mcp_result_dir` 或系统临时目录下的 `mcp_result`）。
 

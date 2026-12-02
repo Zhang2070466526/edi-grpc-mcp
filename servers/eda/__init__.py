@@ -60,7 +60,7 @@ model_library.py — 模型库 / 原理图库（5 工具）
 edi_launcher.py — 启动/诊断（3 工具）
     launch_edi          启动 EDI 客户端并等待 gRPC 就绪
     get_service_status  返回 gRPC 通道状态、队列占用
-    get_service_logs    读取 EDI 服务端日志并分析异常
+    get_service_logs    读取日志并分析异常（source: edi 客户端日志 / mcp 服务日志）
 
 workspace_ops.py — 工作区（3 工具）
     create_workspace                       创建工作区（不自动切换）

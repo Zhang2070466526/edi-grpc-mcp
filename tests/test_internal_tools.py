@@ -104,21 +104,26 @@ def test_switch_3_hides_design_chip_and_laspcem():
     assert r.returncode == 0, f"开关 3 行为不符:\n{r.stderr}"
 
 
-def test_frozen_hides_analyze_image(monkeypatch):
-    """exe 打包版（sys.frozen）无条件下架 analyze_image，与 MCP_HIDE_INTERNAL_TOOLS 无关。"""
-    import sys
-    from servers import mcp
-    from servers.registry_server import _hide_exe_hidden_tools
+def test_frozen_hides_analyze_image():
+    """exe 打包版（sys.frozen）无条件下架 analyze_image，与 MCP_HIDE_INTERNAL_TOOLS 无关。
 
-    tool = mcp._tool_manager._tools.get("analyze_image")
-    assert tool is not None, "analyze_image 应先注册（源码态）"
-    monkeypatch.setattr(sys, "frozen", True, raising=False)
-    try:
-        _hide_exe_hidden_tools()
-        assert "analyze_image" not in mcp._tool_manager._tools, "frozen 下 analyze_image 应被下架"
-        assert "show_image" in mcp._tool_manager._tools, "其它图片工具应保留"
-    finally:
-        mcp._tool_manager._tools["analyze_image"] = tool   # 恢复，避免污染其它测试
+    用子进程隔离：直接改主进程的 `mcp._tool_manager._tools` 会污染其它测试
+    （实测偶发把 test_tool_registry 的红带出来），跟上面几个开关测试同套路。
+    """
+    code = (
+        "import servers.registry_server\n"   # 先正常 import（frozen=False，避免 frozen 导入模式破坏 pywintypes 等）
+        "from servers import mcp\n"
+        "from servers.registry_server import _hide_exe_hidden_tools\n"
+        "import sys\n"
+        "sys.frozen = True\n"                # 再模拟 frozen，直接调 _hide_exe_hidden_tools（只看该属性）
+        "_hide_exe_hidden_tools()\n"
+        "tools = set(mcp._tool_manager._tools)\n"
+        "assert 'analyze_image' not in tools, 'frozen 下 analyze_image 应被下架'\n"
+        "assert 'show_image' in tools, '其它图片工具应保留'\n"
+        "print('frozen hide ok')\n"
+    )
+    r = subprocess.run([sys.executable, "-c", code], cwd=str(_REPO), capture_output=True, text=True)
+    assert r.returncode == 0, f"frozen 下架行为不符:\n{r.stderr}"
 
 
 def test_error_hints_do_not_leak_hidden_tools():
