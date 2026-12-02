@@ -56,7 +56,6 @@ def test_mixer_project_schema_is_explicit_in_tools_list():
     2026-11-26：`project: dict` 时 schema 只有 `additionalProperties: true`，调用方拿不到
     字段名，只能靠报错反推（另一个会话为此花了 3 轮、38.5 万 tokens）。
     """
-    import servers.registry_server  # noqa: F401
     from servers import mcp as m
 
     tool = next(t for t in registered_tools(m) if t.name == "run_mixer_simulation")

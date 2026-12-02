@@ -1,5 +1,4 @@
 """测试配置加载 settings.py —— 环境变量读取、类型转换、范围校验、启动校验。"""
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest

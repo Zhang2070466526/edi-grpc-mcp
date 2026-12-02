@@ -1,7 +1,5 @@
 """测试工具注册完整性。"""
-from pathlib import Path
 
-import pytest
 
 
 

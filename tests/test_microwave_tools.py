@@ -49,7 +49,7 @@ def test_wilkinson_widths_smooth_across_er():
     widths = [design_wilkinson(h_mm=H, er=er, f0_ghz=F,
                                n_sections=2)["sections"][0]["width_mm"]
               for er in (4.2, 4.3, 4.6)]
-    for a, b in zip(widths, widths[1:]):
+    for a, b in zip(widths, widths[1:], strict=False):
         assert 0.8 < a / b < 1.25, widths
 
 

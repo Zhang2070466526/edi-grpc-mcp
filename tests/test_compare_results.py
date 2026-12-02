@@ -2,7 +2,6 @@
 
 回归：修复 range(n) 未定义 bug（应使用 file_count）。
 """
-from pathlib import Path
 from types import SimpleNamespace
 
 

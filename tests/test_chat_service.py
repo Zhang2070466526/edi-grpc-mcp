@@ -1,7 +1,4 @@
 """测试聊天服务 — 参数校验、会话隔离、循环保护、工具白名单。"""
-import sys, time
-from pathlib import Path
-from typing import Any
 
 
 
@@ -226,7 +223,7 @@ class TestShowImage:
         from servers.multimodal_vision import show_image
         result = show_image(str(src))
         assert len(result) == 2
-        assert getattr(result[1], "type") == "image"
+        assert result[1].type == "image"
 
     def test_rejects_invalid_extension(self, tmp_path):
         from servers.multimodal_vision import show_image

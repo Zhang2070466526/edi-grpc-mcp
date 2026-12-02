@@ -1,6 +1,5 @@
 """测试 health 端点逻辑。"""
 import asyncio
-from pathlib import Path
 
 
 

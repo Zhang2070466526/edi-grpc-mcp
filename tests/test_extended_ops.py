@@ -6,7 +6,6 @@
   schematic_ops.py   list_ideal_components / add_ideal_component / clear_schematic / add_wire
 所有测试 mock call_grpc，不访问真实 EDI。
 """
-from pathlib import Path
 
 
 

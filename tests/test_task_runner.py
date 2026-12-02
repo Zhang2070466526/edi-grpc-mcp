@@ -5,7 +5,6 @@ TaskRunner 是 CST 求解 / 远场导出（后续 EDA / HFSS 也会迁移）共�
 """
 import threading
 import time
-from pathlib import Path
 
 import pytest
 

@@ -10,7 +10,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 
 import pytest
 
@@ -133,7 +132,7 @@ def _com_boom(*_a, **_k):
 def _patch_com(monkeypatch, *, curver_version: str = "2020.2",
                reaped: list[int] | None = None) -> None:
     """把所有 COM 通道打成必失败，并固定 CurVer / 空壳清理结果。"""
-    from win32com.client import Dispatch, GetActiveObject
+    from win32com.client import Dispatch
 
     monkeypatch.setattr(Dispatch, "__call__", _com_boom, raising=False)
     monkeypatch.setattr("win32com.client.Dispatch", _com_boom)

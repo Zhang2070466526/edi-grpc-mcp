@@ -298,7 +298,6 @@ class TestPruneEmptyDefaultDirs:
         assert Path(r["dir"]).is_dir(), "success=True 的调用一律不动"
 
     def test_exception_also_prunes_then_reraises(self, monkeypatch, tmp_path):
-        import servers.utils as u
 
         tool = self._tool(monkeypatch, tmp_path, mode="submit_only", boom=True)
         with pytest.raises(RuntimeError):

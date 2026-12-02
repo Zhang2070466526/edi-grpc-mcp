@@ -1,6 +1,5 @@
 """测试异步仿真任务 — 注册表、回调、状态、结果、清理。"""
 import time
-from pathlib import Path
 
 
 

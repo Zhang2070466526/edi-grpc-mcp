@@ -64,7 +64,6 @@ def test_switch_on_hides_tools_prompts_resources():
 
 def test_switch_2_keeps_only_internal_and_calc():
     """开关 2：只保留内部工具 + 无依赖计算工具，其余（ANSYS/CST/LASPCEM/图片/文档）全下架。"""
-    from servers.registry_server import _CALC_TOOLS
 
     env = os.environ.copy()
     env["MCP_HIDE_INTERNAL_TOOLS"] = "2"
