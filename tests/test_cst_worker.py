@@ -147,6 +147,12 @@ class TestExportSnpValidation:
 class TestFarfieldFallback:
     """归档（未解包）的 .cst 读不了结果树 —— 必须退化成「先求解」，不能直接失败。"""
 
+    @pytest.fixture(autouse=True)
+    def _skip_version_precheck(self, monkeypatch):
+        """本类只测远场降级流程；版本预检走 TestSolveVersionPrecheck 自己的用例。"""
+        from servers.cst import cst_worker
+        monkeypatch.setattr(cst_worker, "check_supported_version", lambda p: None)
+
     def test_detect_reports_note_when_tree_unreadable(self, monkeypatch):
         from servers.cst import cst_worker
 
@@ -361,6 +367,61 @@ class TestMain:
         from servers.cst.cst_worker import _parse_args
         with pytest.raises(SystemExit):
             _parse_args([])
+
+
+class TestSolveVersionPrecheck:
+    """求解前探版本：高版本工程要抛明确原因，而不是让 run_solver 返回一个没头没脑的 False。"""
+
+    def test_raises_on_version_mismatch_warning(self, monkeypatch):
+        import warnings as _warnings
+        from servers.cst import cst_worker
+
+        class _Results:
+            @staticmethod
+            def ProjectFile(path, allow_interactive=False):
+                _warnings.warn("File version mismatch: CST file was generated with version 2022.0. "
+                               "Supported are only files generated with version 2020 or 2019.")
+                return object()
+
+        monkeypatch.setattr(cst_worker, "load_cst", lambda: (None, _Results))
+        with pytest.raises(RuntimeError) as exc:
+            cst_worker.check_supported_version("C:/x.cst")
+        assert "version mismatch" in str(exc.value).lower()
+
+    def test_raises_on_version_mismatch_exception(self, monkeypatch):
+        from servers.cst import cst_worker
+
+        class _Results:
+            @staticmethod
+            def ProjectFile(path, allow_interactive=False):
+                raise RuntimeError("File version mismatch: generated with version 2023.0")
+
+        monkeypatch.setattr(cst_worker, "load_cst", lambda: (None, _Results))
+        with pytest.raises(RuntimeError):
+            cst_worker.check_supported_version("C:/x.cst")
+
+    def test_unreadable_results_do_not_block(self, monkeypatch):
+        """未求解/归档工程读不了结果属正常：只认 version mismatch，其它一律放行。"""
+        from servers.cst import cst_worker
+
+        class _Results:
+            @staticmethod
+            def ProjectFile(path, allow_interactive=False):
+                raise RuntimeError("No results available for this project")
+
+        monkeypatch.setattr(cst_worker, "load_cst", lambda: (None, _Results))
+        cst_worker.check_supported_version("C:/x.cst")   # 不抛才算过
+
+    def test_do_solve_calls_precheck_before_open(self, monkeypatch):
+        """顺序要求：先探版本再开会话（省一次 CST 启动，也避免打开高版本工程卡住）。"""
+        from servers.cst import cst_worker
+        calls = []
+        monkeypatch.setattr(cst_worker, "to_writable_copy", lambda p: p)
+        monkeypatch.setattr(cst_worker, "check_supported_version", lambda p: calls.append(("check", p)))
+        monkeypatch.setattr(cst_worker, "open_session", lambda p: calls.append(("open", p)))
+        with pytest.raises(Exception):
+            cst_worker.do_solve({"model_path": "C:/x.cst"})
+        assert calls and calls[0][0] == "check", calls
 
 
 if __name__ == "__main__":

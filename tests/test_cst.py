@@ -19,6 +19,56 @@ def _snap(**overrides):
     return snap
 
 
+class TestClassifyCstError:
+    """CST 原始报错 → 可操作错误码（求解/导出同一套底层，两种场景都会出现）。"""
+
+    @pytest.mark.parametrize("text,code", [
+        ("RuntimeError: File version mismatch: CST file was generated with version 2022.0",
+         "CST_VERSION_MISMATCH"),
+        ("Incomplete S-matrix: missing [(1, 2), (2, 2)]", "S_MATRIX_INCOMPLETE"),
+        (r"No S-Parameter results found: ['1D Results\\S-Parameters']", "NO_S_PARAMETER_RESULTS"),
+        ("No valid S-Parameter items parsed: []", "NO_S_PARAMETER_RESULTS"),
+        ("CST 作业停滞：300 秒内工程目录零写入且 CPU 未增长（op=solve）", "CST_JOB_STALLED"),
+        ("run_solver returned False", None),
+        (None, None),
+    ])
+    def test_classify(self, text, code):
+        from servers.cst.cst_api import classify_cst_error
+        assert classify_cst_error(text) == code
+
+    def test_query_task_maps_failure_code_and_hint(self):
+        from servers.cst import cst_api
+        snap = _snap(status="FAILED", finished_at=2.0,
+                     error="Incomplete S-matrix: missing [(1, 2)]")
+        r = cst_api.query_task(
+            "t1", snap, not_found_msg="x", running_msg="y",
+            success_key="snp_path", success_msg="ok",
+            fail_code="CST_EXPORT_FAILED", fail_msg="导出失败",
+        )
+        assert r["error_code"] == "S_MATRIX_INCOMPLETE", r
+        assert "Excite" in r["hint"] or "激励" in r["hint"], r
+        assert r["status"] == "FAILED" and r["retryable"] is False, r
+
+    def test_query_task_keeps_generic_code_when_unknown(self):
+        from servers.cst import cst_api
+        snap = _snap(status="FAILED", finished_at=2.0, error="something else broke")
+        r = cst_api.query_task(
+            "t1", snap, not_found_msg="x", running_msg="y",
+            success_key="snp_path", success_msg="ok",
+            fail_code="CST_EXPORT_FAILED", fail_msg="导出失败",
+        )
+        assert r["error_code"] == "CST_EXPORT_FAILED", r
+
+
+def test_open_project_docstring_states_inplace_side_effect():
+    """可写的非归档 .cst 会被原地解包并改写 —— docstring 必须写明（实测踩过：以为只读）。"""
+    from servers.cst import model
+    doc = model.cst_open_project.__doc__ or ""
+    assert "原地解包" in doc, doc
+    assert ".bak1" in doc, doc
+    assert "只读" in doc, doc
+
+
 class TestSolveQuery:
     def test_running(self):
         from servers.cst import simulate
@@ -235,7 +285,8 @@ class TestRunCstJob:
         # 命令行 = [python, cst_worker.py, --job, <path>]
         assert info["cmd"][1].endswith("cst_worker.py")
         assert info["cmd"][2] == "--job"
-        assert info["timeout"] == cst_api.JOB_TIMEOUT_SECONDS
+        # 等待改成小步轮询（为了在等待期间做停滞检测）：单次 wait 不再传总超时
+        assert info["timeout"] <= cst_api._STALL_POLL_SECONDS, info["timeout"]
 
     def test_failure_payload_raises_with_reason(self, monkeypatch):
         from servers.cst import cst_api
@@ -282,6 +333,49 @@ class TestRunCstJob:
             cst_api.run_cst_job("solve", model_path="C:/x.cst", timeout=30)
         assert "超时" in str(exc.value)
         assert len(killed) == 1  # 超时必须走「杀整棵树」，而不是只 kill worker
+
+    def test_stalled_solve_reported_instead_of_waiting_forever(self, monkeypatch):
+        """卡在 CST 模态框：工程零写入 + CPU 不涨 ⇒ 报停滞并杀进程树，不干等满 timeout。
+
+        实测形态：demo_horn_24GHz 弹 Frequency Range Settings（Min/Max=0），
+        cst_solve_query 连续 610 s 全是 RUNNING，工程目录 6 分钟零写入。
+        """
+        from servers.cst import cst_api
+        monkeypatch.setenv("CST_PYTHON_PATH", __file__)
+        killed = []
+        monkeypatch.setattr(cst_api, "kill_process_tree", lambda p: killed.append(p))
+        monkeypatch.setattr(cst_api, "_STALL_QUIET_SECONDS", 0.3)
+        monkeypatch.setattr(cst_api, "_STALL_POLL_SECONDS", 0.05)
+        monkeypatch.setattr(cst_api, "_progress_signature", lambda p: (123.0, 5))
+        monkeypatch.setattr(cst_api, "_proc_cpu_seconds", lambda pid: 1.0)
+        monkeypatch.setattr(cst_api.subprocess, "Popen", _fake_popen(timeout_expires=True))
+        with pytest.raises(RuntimeError) as exc:
+            cst_api.run_cst_job("solve", model_path="C:/x.cst", timeout=30)
+        assert "停滞" in str(exc.value), exc.value
+        assert "模态框" in str(exc.value), exc.value
+        assert cst_api.classify_cst_error(str(exc.value)) == "CST_JOB_STALLED"
+        assert killed, "停滞也要杀进程树，否则 CST 会话/许可留在那儿"
+
+    def test_progress_keeps_watch_alive(self, monkeypatch):
+        """有进展（文件在写）时不能误判停滞 —— 宁可超时也不能打断正常求解。"""
+        from servers.cst import cst_api
+        monkeypatch.setenv("CST_PYTHON_PATH", __file__)
+        monkeypatch.setattr(cst_api, "kill_process_tree", lambda p: None)
+        monkeypatch.setattr(cst_api, "_STALL_QUIET_SECONDS", 0.2)
+        monkeypatch.setattr(cst_api, "_STALL_POLL_SECONDS", 0.05)
+        ticks = {"n": 0}
+
+        def _sig(path):
+            ticks["n"] += 1
+            return (float(ticks["n"]), 5)
+
+        monkeypatch.setattr(cst_api, "_progress_signature", _sig)
+        monkeypatch.setattr(cst_api, "_proc_cpu_seconds", lambda pid: 1.0)
+        monkeypatch.setattr(cst_api.subprocess, "Popen", _fake_popen(timeout_expires=True))
+        with pytest.raises(RuntimeError) as exc:
+            cst_api.run_cst_job("solve", model_path="C:/x.cst", timeout=0.4)
+        assert "超时" in str(exc.value), exc.value
+        assert "停滞" not in str(exc.value), exc.value
 
     def test_kill_process_tree_calls_taskkill_with_tree_flag(self, monkeypatch):
         from servers.cst import cst_api
@@ -398,7 +492,9 @@ class TestJobDispatch:
                           side_effect=RuntimeError("No S-Parameter results found")):
             r = result_export.cst_export_snp(str(model))
         assert r["success"] is False
-        assert r["error_code"] == "CST_EXPORT_FAILED"
+        # 报错文本命中分档规则 → 具体错误码 + 可操作 hint（不再一律 CST_EXPORT_FAILED）
+        assert r["error_code"] == "NO_S_PARAMETER_RESULTS", r
+        assert "先 cst_solve_async" in r["hint"], r
         assert "No S-Parameter" in r["message"]
 
     def test_export_snp_tool_success(self, tmp_path):
@@ -808,6 +904,125 @@ class TestCstScanFolder:
         from servers.cst import model
         assert model.cst_scan_folder(str(tmp_path / "nope"))["error_code"] == "INVALID_PATH"
 
+    def test_entry_fields_identical_for_ok_and_skipped(self, tmp_path, monkeypatch):
+        """失败项与成功项字段必须同一套（消费方不必先判 error 再看 solved）。"""
+        from servers.cst import model
+        (tmp_path / "ok.cst").write_text("x", encoding="utf-8")
+        (tmp_path / "Low Pass（低通）.cst").write_text("x", encoding="utf-8")
+        monkeypatch.setattr(model.cst_runner, "run_sync", lambda *a, **k: self._info(solved=True))
+        r = model.cst_scan_folder(str(tmp_path))
+        ok = next(m for m in r["models"] if m["name"] == "ok.cst")
+        bad = next(m for m in r["models"] if "低通" in m["name"])
+        assert set(ok) == set(bad), (sorted(ok), sorted(bad))
+        assert bad["error"] == "NON_ASCII_PATH"
+        assert bad["solved"] is None and bad["unpacked"] is None and bad["ports"] is None
+        assert ok["error"] is None and ok["solved"] is True
+
+    def test_message_is_human_readable(self, tmp_path, monkeypatch):
+        """message 不能是空串：要一句话说清扫了多少、多少已解包/已求解、跳过几个。"""
+        from servers.cst import model
+        (tmp_path / "a.cst").write_text("x", encoding="utf-8")
+        monkeypatch.setattr(model.cst_runner, "run_sync",
+                            lambda *a, **k: self._info(solved=True))
+        r = model.cst_scan_folder(str(tmp_path))
+        msg = r["message"]
+        assert msg and "扫描 1 个模型" in msg, msg
+        assert "已解包 1" in msg and "已求解 1" in msg, msg
+
+    def test_message_reports_skipped_reason(self, tmp_path):
+        from servers.cst import model
+        (tmp_path / "中文（低通）.cst").write_text("x", encoding="utf-8")
+        r = model.cst_scan_folder(str(tmp_path))
+        assert "1 个跳过" in r["message"] and "NON_ASCII_PATH" in r["message"], r["message"]
+
+    def test_unpacked_count_means_unpacked(self, tmp_path, monkeypatch):
+        """unpacked_count 必须是「已解包」个数 —— 历史上统计反了（算的是未解包）。"""
+        import os
+        from servers.cst import model
+        (tmp_path / "packed.cst").write_text("x", encoding="utf-8")
+        (tmp_path / "archived.cst").write_text("x", encoding="utf-8")
+        by_name = {
+            "packed.cst": self._info(unpacked=True),
+            "archived.cst": self._info(unpacked=False),
+        }
+        monkeypatch.setattr(model.cst_runner, "run_sync",
+                            lambda fn, path, **k: by_name[os.path.basename(path)])
+        r = model.cst_scan_folder(str(tmp_path))
+        assert r["unpacked_count"] == 1, r["unpacked_count"]
+        assert "已解包 1" in r["message"], r["message"]
+
+
+
+class TestSnpMeta:
+    """s2p 元信息解析：格式/端口/点数/频段。CST 默认导 MA，按 RI 解读会得荒谬数值。"""
+
+    @staticmethod
+    def _write(tmp_path, body, name="x.s2p"):
+        p = tmp_path / name
+        p.write_text(body, encoding="utf-8")
+        return str(p)
+
+    def test_ma_two_port(self, tmp_path):
+        from servers.cst.result_export import snp_meta
+        path = self._write(tmp_path,
+                           "! Touchstone file exported by cst\r\n# GHz S MA R 50.0\r\n"
+                           "2.2 9.83e-01 -78.68 8.60e-03 35.58 8.60e-03 35.58 9.83e-01 -78.68\r\n"
+                           "2.7 4.01e-02 -46.5 2.42e-01 10.0 2.42e-01 10.0 4.01e-02 -46.5\r\n")
+        m = snp_meta(path)
+        assert m == {
+            "snp_format": "MA", "snp_ports": 2, "snp_points": 2,
+            "snp_freq_range": [2.2, 2.7], "snp_freq_unit": "GHz",
+        }, m
+
+    def test_ri_one_port(self, tmp_path):
+        from servers.cst.result_export import snp_meta
+        path = self._write(tmp_path,
+                           "# Hz S RI R 50\n1000000 0.1 -0.2\n2000000 0.3 -0.4\n")
+        m = snp_meta(path)
+        assert m["snp_format"] == "RI"
+        assert m["snp_ports"] == 1, "3 列 = 1 端口（1 + 2·1²）"
+        assert m["snp_points"] == 2
+        assert m["snp_freq_unit"] == "Hz"
+        assert m["snp_freq_range"] == [1e6, 2e6]
+
+    def test_db_two_port(self, tmp_path):
+        from servers.cst.result_export import snp_meta
+        path = self._write(tmp_path,
+                           "# MHz S DB R 50\n100 -3.0 10 -20.0 45 -20.0 45 -3.0 10\n")
+        m = snp_meta(path)
+        assert m["snp_format"] == "DB"
+        assert m["snp_ports"] == 2
+        assert m["snp_freq_unit"] == "MHz"
+
+    def test_missing_file_returns_none_fields(self, tmp_path):
+        from servers.cst.result_export import snp_meta
+        m = snp_meta(str(tmp_path / "nope.s2p"))
+        assert set(m.values()) == {None}, m
+
+    def test_bad_column_count_leaves_ports_none(self, tmp_path):
+        from servers.cst.result_export import snp_meta
+        path = self._write(tmp_path, "# GHz S MA R 50\n2.2 0.9 -78 0.01 35 0.01 35 0.9\n")  # 8 列
+        m = snp_meta(path)
+        assert m["snp_format"] == "MA"
+        assert m["snp_ports"] is None, m
+        assert m["snp_points"] == 1
+
+    def test_export_response_carries_meta(self, tmp_path, monkeypatch):
+        """导出成功时返回体必须带 snp_* 字段，并点明 MA 不是实部/虚部。"""
+        from servers.cst import result_export as rx
+        cst = tmp_path / "m.cst"
+        cst.write_text("x", encoding="utf-8")
+        snp = tmp_path / "m.s2p"
+        snp.write_text("# GHz S MA R 50.0\n2.2 0.98 -78 0.01 35 0.01 35 0.98 -78\n",
+                       encoding="utf-8")
+        monkeypatch.setattr(rx.cst_runner, "run_sync", lambda *a, **k: str(snp))
+        r = rx.cst_export_snp(str(cst), str(tmp_path))
+        assert r["success"] is True, r
+        assert r["snp_format"] == "MA", r
+        assert r["snp_ports"] == 2, r
+        assert r["snp_points"] == 1, r
+        assert r["snp_freq_range"] == [2.2, 2.2], r
+        assert "幅度/角度" in r["message"], r["message"]
 
 
 if __name__ == "__main__":

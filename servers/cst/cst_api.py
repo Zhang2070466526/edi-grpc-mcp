@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -21,6 +22,7 @@ import shutil
 import subprocess
 import threading
 import tempfile
+import time
 import winreg
 
 from servers.task_runner import TaskRunner
@@ -168,11 +170,45 @@ def run_cst_job(op: str, *, timeout: float = JOB_TIMEOUT_SECONDS, **payload):
             with _proc_lock:
                 _active_proc = proc
             try:
-                try:
-                    proc.wait(timeout=timeout)
-                except subprocess.TimeoutExpired:
-                    kill_process_tree(proc)
-                    raise RuntimeError("CST 作业执行超时（>%ss，op=%s）" % (_fmt_seconds(timeout), op))
+                deadline = time.monotonic() + timeout
+                watch = op in _STALL_WATCH_OPS
+                model_path = str(payload.get("model_path") or "")
+                last_sig = _progress_signature(model_path) if watch else None
+                last_cpu = _proc_cpu_seconds(proc.pid) if watch else None
+                stall_since = None
+                while True:
+                    remain = deadline - time.monotonic()
+                    if remain <= 0:
+                        kill_process_tree(proc)
+                        raise RuntimeError("CST 作业执行超时（>%ss，op=%s）"
+                                           % (_fmt_seconds(timeout), op))
+                    try:
+                        proc.wait(timeout=min(_STALL_POLL_SECONDS, remain))
+                        break
+                    except subprocess.TimeoutExpired:
+                        pass
+                    if not watch:
+                        continue
+                    # 停滞判据：工程目录零写入 **且** 进程树 CPU 不涨。
+                    # 卡在 CST 模态框（Frequency Range Settings / 结构信息不一致）时正好是
+                    # 这两个都不动，而正常求解即便暂时不写盘 CPU 也在涨。
+                    sig = _progress_signature(model_path)
+                    cpu = _proc_cpu_seconds(proc.pid)
+                    moved = sig != last_sig or (
+                        cpu is not None and last_cpu is not None and cpu - last_cpu > 1.0)
+                    last_sig, last_cpu = sig, cpu
+                    if moved:
+                        stall_since = None
+                        continue
+                    stall_since = stall_since or time.monotonic()
+                    if time.monotonic() - stall_since >= _STALL_QUIET_SECONDS:
+                        kill_process_tree(proc)
+                        raise RuntimeError(
+                            "CST 作业停滞：%s 秒内工程目录零写入且 CPU 未增长（op=%s）—— "
+                            "CST 很可能弹了模态框在等人处理（常见 Frequency Range Settings 的 "
+                            "Min/Max 为 0，或「Inconsistent model information」）；"
+                            "到 CST 界面把框处理掉后重试"
+                            % (_fmt_seconds(_STALL_QUIET_SECONDS), op))
             finally:
                 with _proc_lock:
                     _active_proc = None
@@ -268,6 +304,82 @@ def _tail(text: str, limit: int = 600) -> str:
     return "..." + text[-limit:]
 
 
+#: CST 侧原始报错 → 可操作错误码。求解/导出走同一套底层的 cst 库，同样的报错两处都会出现。
+_CST_ERROR_RULES: tuple[tuple[str, str], ...] = (
+    ("File version mismatch", "CST_VERSION_MISMATCH"),
+    ("Incomplete S-matrix", "S_MATRIX_INCOMPLETE"),
+    ("No S-Parameter results found", "NO_S_PARAMETER_RESULTS"),
+    ("No valid S-Parameter items parsed", "NO_S_PARAMETER_RESULTS"),
+    ("CST 作业停滞", "CST_JOB_STALLED"),
+)
+
+
+def classify_cst_error(message: str | None) -> str | None:
+    """把 CST 原始报错归到具体错误码（未命中原样返回 None，由调用方用通用码）。"""
+    text = str(message or "")
+    for needle, code in _CST_ERROR_RULES:
+        if needle in text:
+            return code
+    return None
+
+
+#: 只有真会跑求解的作业才做停滞检测（其余几秒就结束，白扫目录）
+_STALL_WATCH_OPS = frozenset({"solve", "export_farfield"})
+#: 判停滞的门槛：CPU 不涨 且 工程目录连续这么久零写入
+_STALL_QUIET_SECONDS = 300.0
+_STALL_POLL_SECONDS = 5.0
+
+
+def _progress_roots(model_path: str) -> list[str]:
+    """求解会写哪几个目录：原工程目录 +（只读文件时）TEMP 里的可写副本目录。"""
+    path = os.path.abspath(str(model_path or ""))
+    roots = [os.path.splitext(path)[0]]
+    tmp_model = os.path.join(
+        tempfile.gettempdir(), "cst_solve",
+        "%s_%s" % (hashlib.md5(path.encode("utf-8")).hexdigest()[:8], os.path.basename(path)),
+    )
+    roots.append(os.path.splitext(tmp_model)[0])
+    return [r for r in roots if os.path.isdir(r)]
+
+
+def _progress_signature(model_path: str) -> tuple:
+    """工程进度指纹：(最近写入时间, 文件数)。任一目录有写入/新增文件即视为有进展。"""
+    latest, count = 0.0, 0
+    for root in _progress_roots(model_path):
+        for dirpath, _dirnames, filenames in os.walk(root):
+            for name in filenames:
+                try:
+                    stat = os.stat(os.path.join(dirpath, name))
+                except OSError:
+                    continue
+                count += 1
+                if stat.st_mtime > latest:
+                    latest = stat.st_mtime
+    return (round(latest, 1), count)
+
+
+def _proc_cpu_seconds(pid: int) -> float | None:
+    """作业进程树累计 CPU 秒数（CST DE / 求解进程是它的子进程）；取不到返回 None。"""
+    try:
+        import psutil
+    except Exception:  # noqa: BLE001 — 没装 psutil 就只靠文件指纹判定
+        return None
+    try:
+        total = 0.0
+        stack = [psutil.Process(pid)]
+        while stack:
+            proc = stack.pop()
+            try:
+                times = proc.cpu_times()
+                total += float(times.user) + float(times.system)
+                stack.extend(proc.children())
+            except Exception:  # noqa: BLE001 — 进程刚退出属正常
+                continue
+        return round(total, 2)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def query_task(
     task_id: str,
     snap: dict | None,
@@ -314,6 +426,7 @@ def query_task(
         return payload
     # FAILED：error_response 没有顶层 status，这里补上（如 "No S-Parameter results found" 时
     # 只有 message 没 status，按 status 判断的调用方会拿到 None）
-    resp = error_response(fail_code, snap.get("error") or fail_msg)
+    err_text = snap.get("error") or fail_msg
+    resp = error_response(classify_cst_error(err_text) or fail_code, err_text)
     resp["status"] = snap["status"]
     return resp

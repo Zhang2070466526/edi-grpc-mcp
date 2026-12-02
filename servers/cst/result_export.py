@@ -15,6 +15,7 @@ from servers.cst.cst_api import (
     cst_busy_response,
     cst_cancel_active,
     cst_runner,
+    classify_cst_error,
     non_ascii_model_path_response,
     query_task,
     run_cst_job,
@@ -79,6 +80,59 @@ class CstResultExporter:
 _result_exporter = CstResultExporter()
 
 
+def snp_meta(path: str) -> dict:
+    """从导出的 sNp 读元信息：格式 / 端口数 / 点数 / 频段 / 频率单位。
+
+    Touchstone 的格式关键字在 `#` 行（如 `# GHz S MA R 50.0`）：RI=实部/虚部、
+    MA=幅度/角度、DB=dB/角度。CST 默认导 MA —— 消费方按 RI 解读会把 |S11|=0.98、
+    ∠=-78.7° 当实部/虚部算成「S11=37.92 dB」这种荒谬值，所以这些字段必须回给调用方。
+    解析失败只返回 None 字段，不影响导出本身。
+    """
+    meta = {
+        "snp_format": None,
+        "snp_ports": None,
+        "snp_points": None,
+        "snp_freq_range": None,
+        "snp_freq_unit": None,
+    }
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
+    except OSError:
+        return meta
+    columns = 0
+    freqs = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("!"):
+            continue
+        if stripped.startswith("#"):
+            tokens = stripped[1:].split()
+            upper = [t.upper() for t in tokens]
+            if tokens:
+                meta["snp_freq_unit"] = tokens[0]
+            for fmt in ("RI", "MA", "DB"):
+                if fmt in upper:
+                    meta["snp_format"] = fmt
+                    break
+            continue
+        parts = stripped.split()
+        if not columns:
+            columns = len(parts)
+        try:
+            freqs.append(float(parts[0]))
+        except ValueError:
+            continue
+    meta["snp_points"] = len(freqs) or None
+    if columns >= 3:
+        # 每个 S(i,j) 占 2 列，N 端口共 N² 个 ⇒ 列数 = 1 + 2·N²
+        ports = round(((columns - 1) / 2) ** 0.5)
+        meta["snp_ports"] = ports if ports >= 1 and 1 + 2 * ports * ports == columns else None
+    if freqs:
+        meta["snp_freq_range"] = [min(freqs), max(freqs)]
+    return meta
+
+
 @mcp.tool()
 @prune_empty_default_dirs
 def cst_export_snp(
@@ -105,12 +159,20 @@ def cst_export_snp(
         port_count: 端口数（None 则自动从结果推断）。
 
     Returns:
-        {"success": True, "snp_path": "C:/.../xxx.s2p", "artifacts": [...],
-         "download_url": "...", "markdown_link": "...", "message": "S 参数已导出"}
+        {"success": True, "snp_path": "C:/.../xxx.s2p",
+         "snp_format": "MA", "snp_ports": 2, "snp_points": 201,
+         "snp_freq_range": [2.2, 2.7], "snp_freq_unit": "GHz",
+         "artifacts": [...], "download_url": "...", "markdown_link": "...",
+         "message": "S 参数已导出（MA 格式：幅度/角度，不是实部/虚部）"}
+
+        snp_* 五个字段从导出的文件头/数据直接解析：snp_format 为 RI（实部/虚部）/
+        MA（幅度/角度）/ DB（dB/角度）—— CST 默认导 MA，按 RI 解读会得出荒谬数值。
 
     产物与其余产物类工具口径一致：artifacts 里带一条 snp 条目，同时附
     build_file_link 的 file_uri / download_url / markdown_link（远程可直接下载）。
 
+    结果树里的 S 参数不完整（多为只激励了部分端口）返回 S_MATRIX_INCOMPLETE；
+    工程由更高版本 CST 创建时返回 CST_VERSION_MISMATCH —— 两者都不是导出功能故障。
     路径含中文等非 ASCII 字符时直接返回 NON_ASCII_PATH（CST 库按 ANSI 路径查文件）。
     """
     resolved, err = require_file(model_path, (".cst",))
@@ -132,12 +194,20 @@ def cst_export_snp(
     except QueueBusyError:
         return cst_busy_response("S 参数导出")
     except Exception as exc:
-        return error_response("CST_EXPORT_FAILED", str(exc))
+        return error_response(classify_cst_error(str(exc)) or "CST_EXPORT_FAILED", str(exc))
+    meta = snp_meta(snp_path)
+    message = "S 参数已导出"
+    if meta["snp_format"]:
+        message += "（%s 格式%s）" % (
+            meta["snp_format"],
+            "：幅度/角度，不是实部/虚部" if meta["snp_format"] == "MA" else "",
+        )
     return {
         "success": True,
         "snp_path": snp_path,
+        **meta,
         "artifacts": [build_artifact("snp", snp_path, "cst_export_snp")],
-        "message": "S 参数已导出",
+        "message": message,
         **build_file_link(snp_path, "打开 S 参数文件"),
     }
 

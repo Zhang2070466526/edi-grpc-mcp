@@ -82,6 +82,27 @@ def cst_get_model_info(model_path: str) -> dict[str, Any]:
     return {"success": True, **info}
 
 
+_SCAN_ENTRY_FIELDS = ("model_path", "solved", "unpacked", "ports",
+                      "freq_range", "monitors", "result_items", "notes")
+
+
+def _scan_entry(path: str, name: str, info: dict | None = None,
+                error: str | None = None) -> dict[str, Any]:
+    """扫描结果里的单个模型条目：成功/失败**字段完全相同**，消费方不用先判 error 再看 solved。
+
+    失败项（NON_ASCII_PATH / 读失败）error 有值、其余诊断字段为 None —— 早期版本失败项只回
+    {path, name, error}，调用方每次都要 `if "error" in m` 才能取 solved，结构不一致。
+    """
+    data = info or {}
+    entry: dict[str, Any] = {"path": path, "name": name,
+                             "model_path": data.get("model_path") or path}
+    for key in _SCAN_ENTRY_FIELDS:
+        if key != "model_path":
+            entry[key] = data.get(key)
+    entry["error"] = error
+    return entry
+
+
 @mcp.tool()
 def cst_scan_folder(folder_path: str, timeout_seconds: int = 120) -> dict[str, Any]:
     """批量体检 .cst 模型（传目录扫全部，或传单个文件只扫那一个；只读、不解算、不开会话），一次返回求解/端口/监视器状态。
@@ -99,8 +120,14 @@ def cst_scan_folder(folder_path: str, timeout_seconds: int = 120) -> dict[str, A
 
     Returns:
         {"success": True, "total": N, "solved_count": n, "farfield_count": n,
-         "unpacked_count": n, "models": [{"path", "name", "solved", "unpacked", "ports",
-         "monitors", "notes"} | {"path", "name", "error"}]}
+         "unpacked_count": n, "models": [...], "message": "扫描 N 个模型：…"}
+
+        models 每一项字段固定（成功/失败同一套，消费方不必先判 error 再看 solved）：
+        {"path", "name", "model_path", "solved", "unpacked", "ports",
+         "freq_range", "monitors", "result_items", "notes", "error"}
+        失败项（如 NON_ASCII_PATH / 读失败）error 有值、其余诊断字段为 null。
+
+        unpacked_count 是**已解包**的个数（早期版本这里统计的是未解包数，与字段名相反）。
     """
     target = Path(folder_path).expanduser()
     if target.is_file():
@@ -122,7 +149,7 @@ def cst_scan_folder(folder_path: str, timeout_seconds: int = 120) -> dict[str, A
     for p in cst_files:
         path = str(p)
         if non_ascii_model_path_response(path, "模型体检"):
-            models.append({"path": path, "name": p.name, "error": "NON_ASCII_PATH"})
+            models.append(_scan_entry(path, p.name, error="NON_ASCII_PATH"))
             continue
         try:
             info = cst_runner.run_sync(
@@ -133,15 +160,22 @@ def cst_scan_folder(folder_path: str, timeout_seconds: int = 120) -> dict[str, A
         except QueueBusyError:
             return cst_busy_response("目录扫描")
         except Exception as exc:
-            models.append({"path": path, "name": p.name, "error": str(exc)})
+            models.append(_scan_entry(path, p.name, error=str(exc)))
             continue
-        models.append({"path": path, "name": p.name, **info})
+        models.append(_scan_entry(path, p.name, info=info))
         if info.get("solved"):
             solved_count += 1
         if info.get("monitors"):
             farfield_count += 1
-        if not info.get("unpacked", True):
+        if info.get("unpacked"):
             unpacked_count += 1
+
+    skipped = [m for m in models if m.get("error")]
+    message = "扫描 %d 个模型：已解包 %d、已求解 %d、带远场 %d" % (
+        len(cst_files), unpacked_count, solved_count, farfield_count)
+    if skipped:
+        message += "；%d 个跳过（%s）" % (
+            len(skipped), "、".join(sorted({m["error"] for m in skipped})))
 
     return {
         "success": True,
@@ -150,6 +184,7 @@ def cst_scan_folder(folder_path: str, timeout_seconds: int = 120) -> dict[str, A
         "farfield_count": farfield_count,
         "unpacked_count": unpacked_count,
         "models": models,
+        "message": message,
     }
 
 
@@ -161,6 +196,10 @@ def cst_open_project(model_path: str) -> dict[str, Any]:
 
     归档的 .cst 必须先开一次 CST 才能解包变成可读，否则只能靠求解顺带解包。
     本工具只 open + save，秒级，不跑求解。
+
+    ⚠️ 会改文件系统：.cst 若是**可写的归档文件**，CST 会**原地解包** —— 在同目录生成
+    同名工程目录（Model/Result/…）并改写 .cst 本体，同时留下 `<名字>.bak1` 备份目录。
+    只读文件才复制到 %TEMP%/cst_solve 后再解包（原件不动）。想保住原件就先自己复制一份。
 
     CST 正忙（有求解/导出任务在跑或排队）时立即返回 CST_BUSY，不排队。
 

@@ -36,6 +36,7 @@ import sys
 import tempfile
 import time
 import traceback
+import warnings
 import winreg
 
 # 远场方向图导出的 VBA 宏（Sub Main 格式）。
@@ -246,9 +247,35 @@ def close_3d_results(project_file) -> None:
 
 # ── 作业：求解 ──
 
+def check_supported_version(model_path):
+    """求解前探版本：工程比本机 CST 新就直接抛，让父进程分档成 CST_VERSION_MISMATCH。
+
+    为什么不能只靠 run_solver 的返回值：高版本工程在 2020 里 `run_solver()` 只返回
+    False（没有任何原因），而 `cst.results.ProjectFile` 对这种情况只发 **UserWarning**
+    （"File version mismatch: ... generated with version 2022.0"），不是异常 ——
+    不主动捕获的话，调用方只能看到一句 "run_solver returned False"。
+
+    读不了结果（未求解 / 归档未解包）属正常，不拦：只认 version mismatch。
+    """
+    _, cst_results = load_cst()
+    texts = []
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        try:
+            cst_results.ProjectFile(model_path, allow_interactive=False)
+        except Exception as exc:
+            texts.append(str(exc))
+        for item in caught:
+            texts.append(str(getattr(item, "message", item)))
+    joined = "\n".join(texts)
+    if "version mismatch" in joined.lower():
+        raise RuntimeError(joined.strip())
+
+
 def do_solve(job):
     """求解模型（一次性会话），返回求解后的模型路径。"""
     model_path = to_writable_copy(os.path.abspath(str(job["model_path"])))
+    check_supported_version(model_path)
     de, prj = open_session(model_path)
     try:
         if prj.modeler.run_solver() is False:
@@ -387,6 +414,7 @@ def do_export_farfield(job):
     便于上层回「求解过了但仍导不出来」而不是只给一个空列表。
     """
     model_path = to_writable_copy(os.path.abspath(str(job["model_path"])))
+    check_supported_version(model_path)
     output_dir = job.get("output_dir") or os.path.dirname(model_path)
     os.makedirs(output_dir, exist_ok=True)
 
