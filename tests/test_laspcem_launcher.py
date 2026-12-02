@@ -523,9 +523,16 @@ def test_solve_incomplete_when_log_has_no_finished(tmp_path, monkeypatch):
         "saw_solver": True, "timed_out": False, "solver_seconds": 100.0,
         "solver_processes": [{"pid": 1, "name": "mpiexec.exe"}], "sem_changed": True})
     monkeypatch.setattr(L, "_solve_log_verdict", lambda p: (False, "x/Design_FEM.log"))
+    # A 方案：日志无 finished 但**有扫频产物** ⇒ 跑完没收敛，保持 SOLVE_INCOMPLETE（不重试）。
+    # 零产物那条走 SOLVER_EXITED_EARLY，见 test_solve_incomplete_zero_products_becomes_early_exit。
+    monkeypatch.setattr(L, "_solve_stage", lambda p, **k: {"adapt_2d_iterations": 8,
+                                                          "adapt_3d_iterations": 6,
+                                                          "post_dir_files": 6,
+                                                          "post_dir_files_total": 6})
     r = L.run_laspcem_solve(str(sem))
     assert r["success"] is False
     assert r["error_code"] == "SOLVE_INCOMPLETE"
+    assert r["retryable"] is False and r["post_dir_files"] == 6
 
 
 def test_build_import_aedt_script_matches_recording():

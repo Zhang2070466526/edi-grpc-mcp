@@ -1455,25 +1455,38 @@ def run_laspcem_solve(
         resp.update(evidence)
         return resp
 
-    if finished is False:
-        # 求解器确实跑过，但 Design_*.log 里没有 finished 标记 ⇒ 不收敛/中途失败，不能报成功
-        resp = error_response(
-            "SOLVE_INCOMPLETE",
-            "求解器进程跑完了，但求解日志里没有 \"successfully finished\"（可能不收敛或中途失败）",
-            hint="看 solve_log 末尾的报错；必要时调整网格/收敛设置后重跑。",
-            solve_log=solve_log_path,
-        )
-        resp.update(evidence)
-        return resp
-
-    if not is_solved(resolved):
-        # 求解跑过、也补了 SaveAs，但顶层 .sem 仍无解记录 ⇒ 不能报成功。
-        # 光说「没保存」调用方没法判断下一步，所以把「停在哪一阶段」一起给出来；
-        # 停在自适应且没有任何扫频产物 = 求解器被提前终止（早退），属**可重试**，给独立错误码。
+    # 「停在哪一阶段 / 是否早退」只在真要报失败时才算：成功路径不该多读一遍结果目录。
+    solved_after = is_solved(resolved)
+    stage: dict[str, Any] = {}
+    where = "unknown"
+    early = False
+    if finished is False or not solved_after:
         stage = _solve_stage(resolved, post_before=post_before)
         cmds = " | ".join(str(p.get("cmdline", "")) for p in (wait.get("solver_processes") or []))
         where = _classify_solve_stage(stage, cmds)
         early = _is_early_exit(where, stage, finished)
+
+    # A 方案：`finished=False` 只说明"日志没写 finished"，其中有两种完全不同的情形 ——
+    #   ① 跑完了但没收敛/结果残缺：有扫频产物 ⇒ 重跑白等，保持 SOLVE_INCOMPLETE、不重试；
+    #   ② 死在自适应阶段且零产物（和"被掐"没有区别）⇒ 按 SOLVER_EXITED_EARLY 重试，
+    #      这正是原来"日志写半截就死"永远不重试的那个洞。
+    if finished is False and not early:
+        resp = error_response(
+            "SOLVE_INCOMPLETE",
+            "求解器进程跑完了，但求解日志里没有 \"successfully finished\"（可能不收敛或中途失败）",
+            hint="看 solve_log 末尾的报错；必要时调整网格/收敛设置后重跑。",
+            retryable=False,          # 有产物仍不收敛 ⇒ 重跑白等（与零产物早退区分开）
+            solve_log=solve_log_path,
+        )
+        resp["stage"] = where
+        resp.update(stage)
+        resp.update(evidence)
+        return resp
+
+    if not solved_after or early:
+        # 求解跑过、也补了 SaveAs，但顶层 .sem 仍无解记录 ⇒ 不能报成功。
+        # 光说「没保存」调用方没法判断下一步，所以把「停在哪一阶段」一起给出来；
+        # 停在自适应且没有任何扫频产物 = 求解器被提前终止（早退），属**可重试**，给独立错误码。
         code = "SOLVER_EXITED_EARLY" if early else "SOLVE_NOT_SAVED"
         # 诊断字段统一放**顶层**（与 evidence 同层），别一半在 details、一半在顶层让消费方猜：
         # `stage` 是阶段名字符串，`**stage` 是 _solve_stage() 的 dict（轮数/产物），

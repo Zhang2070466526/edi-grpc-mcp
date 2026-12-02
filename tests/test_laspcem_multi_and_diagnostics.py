@@ -460,6 +460,69 @@ def test_solve_chain_no_retry_when_disabled(monkeypatch):
     assert out["solve_attempts"] == 1
 
 
+def _stub_solve(monkeypatch, sem, *, finished, post_files):
+    """搭一个"跑完但无解"的求解环境，供 SOLVE_INCOMPLETE / 早退 两条路径复用。"""
+    class _P:
+        returncode = 0
+
+        def poll(self):
+            return 0
+
+        def terminate(self):
+            pass
+
+        def wait(self, timeout=None):
+            return 0
+
+    for name, fn in (
+        ("validate_file", lambda p, ext: str(sem)),
+        ("_resolve_exe", lambda p: ("x", None)),
+        ("_check_explicit_setup", lambda p, s: None),
+        ("_resolve_setup_name", lambda p, s: "RF"),
+        ("_project_in_use", lambda p: []),
+        ("_clear_stale_lock", lambda p: None),
+        ("is_solved", lambda p: False),
+        ("detect_solution_names", lambda p: ["FEM_1"]),
+        ("_spawn_script", lambda e, s: (_P(), "s.py", None)),
+        ("_solver_processes", lambda: []),
+        ("_solve_log_verdict", lambda p: (finished, "log")),
+        ("_wait_for_solve", lambda *a, **k: {"saw_solver": True, "timed_out": False,
+                                            "stalled": False, "solver_seconds": 30.0,
+                                            "solver_processes": [], "cancelled": False}),
+        ("_persist_solution", lambda path, exe, **k: {"saved": True, "is_solved": False}),
+        ("_solve_stage", lambda p, **k: {"adapt_2d_iterations": 8, "adapt_3d_iterations": 3,
+                                         "post_dir_files": post_files,
+                                         "post_dir_files_total": post_files}),
+    ):
+        monkeypatch.setattr(L, name, fn)
+
+
+def test_solve_incomplete_with_products_is_not_retryable(tmp_path, monkeypatch):
+    """A 方案：跑完没收敛、但有扫频产物 ⇒ 保持 SOLVE_INCOMPLETE，不重试（重跑白等）。"""
+    sem = tmp_path / "P.sem"
+    sem.write_bytes(b"ORIGINAL")
+    _stub_solve(monkeypatch, sem, finished=False, post_files=5)
+
+    r = L.run_laspcem_solve(str(sem), setup_name="RF")
+    assert r["success"] is False
+    assert r["error_code"] == "SOLVE_INCOMPLETE"
+    assert r.get("retryable") is not True
+    assert r["stage"] == "adaptive_3d" and r["post_dir_files"] == 5
+
+
+def test_solve_incomplete_zero_products_becomes_early_exit(tmp_path, monkeypatch):
+    """A 方案：日志半截 + 自适应阶段 + 零产物 ⇒ 按早退处理，可重试（原来的洞）。"""
+    sem = tmp_path / "P.sem"
+    sem.write_bytes(b"ORIGINAL")
+    _stub_solve(monkeypatch, sem, finished=False, post_files=0)
+
+    r = L.run_laspcem_solve(str(sem), setup_name="RF")
+    assert r["success"] is False
+    assert r["error_code"] == "SOLVER_EXITED_EARLY"
+    assert r["retryable"] is True
+    assert r["early_exit"] is True and r["post_dir_files"] == 0
+
+
 def test_failed_solve_rolls_back_sem(tmp_path, monkeypatch):
     """补保存仍无解 ⇒ 把 .sem 回滚成求解前的字节，别让半成品写进原工程。"""
     sem = tmp_path / "P.sem"
