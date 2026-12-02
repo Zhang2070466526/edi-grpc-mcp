@@ -1150,16 +1150,18 @@ def test_extract_value_requires_length_prefix():
 
 
 def test_read_setup_report_flags_double_as_unresolved(tmp_path):
-    """double 字段必须返回 null + 列入 unresolved_double_keys，不能返回次正规垃圾数。"""
+    """double 字段不再返回（从 setup 省略）+ 列入 unresolved_double_keys，不能返回次正规垃圾数。"""
     sem = tmp_path / "s.sem"
     sem.write_bytes(_mk("SweepType", 2, b"Interpolating") + _mk("RangeCount", 0, b"10")
                     + _mk_double("RangeStart", 92) + _mk_double("RangeEnd", 91)
                     + _mk("RangeType", 2, b"LinearStep"))
     r = read_setup_report(str(sem))
     assert r["setup"]["SweepType"] == "Interpolating"
-    assert r["setup"]["RangeStart"] is None
+    assert "RangeStart" not in r["setup"]        # 不再塞恒 None 的键
     assert set(r["unresolved_double_keys"]) == {"RangeStart", "RangeEnd"}
-    assert r["resolved_count"] == r["count"] - 2
+    # count = 尝试解析的键总数；resolved_count = 真正取到值的键数（不再含 None 键）
+    from servers.laspcem.setup_reader import _SETUP_KEYS
+    assert r["count"] == len(_SETUP_KEYS) and r["resolved_count"] == len(r["setup"])
 
 
 def test_get_laspcem_setup_rejects_bad_path(tmp_path):

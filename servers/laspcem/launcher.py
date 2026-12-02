@@ -2465,6 +2465,6 @@ def get_laspcem_setup(sem_path: str) -> dict[str, Any]:
             100.0 * out["sweep"]["sweep_done"] / out["sweep"]["sweep_total"], 1)
     if unresolved:
         out["warning"] = (f"{len(unresolved)} 个 double 型字段在 .sem 记录里只有引用序号、无数值，"
-                          f"已置 null：{', '.join(unresolved)}；扫频实际范围与点数见 `sweep`"
+                          f"已从 setup 中省略：{', '.join(unresolved)}；扫频实际范围与点数见 `sweep`"
                           "（来自结果文件；求解前退化为 samplepoints 点数）")
     return out

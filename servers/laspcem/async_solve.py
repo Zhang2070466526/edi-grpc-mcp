@@ -356,9 +356,10 @@ def _run_solve_chain(
                                     timeout_seconds=timeout_seconds, close_gui=True,
                                     stall_seconds=stall_seconds)
         attempts += 1
-    if attempts > 1:
-        solve_r["attempts"] = attempts
-        solve_r["attempts_history"] = history
+    # 恒给这两个键：只重试过才出现的话，消费方每次都要判空（契约成本）。
+    # 没重试时 attempts=1、attempts_history=[]。
+    solve_r["attempts"] = attempts
+    solve_r["attempts_history"] = history
     solved_ok = solve_r.get("success") is True
     if not solved_ok:
         # “本来就已经求解过、被 LASPCEM 跳过”不算失败：工程里的解还在，后处理可以继续
@@ -669,7 +670,11 @@ def laspcem_task_list() -> dict[str, Any]:
         if isinstance(result, dict) and result.get("success") is False:
             item["error_code"] = result.get("error_code")
             item["message"] = result.get("message")
-            item["retryable"] = result.get("retryable")
+        # 恒给这三个键（没失败时 None）：只在失败任务上出现的话，按 status 扫表的调用方
+        # 每次都要 item.get(...) 判空 —— 今天统一成固定字段。
+        item["error_code"] = item.get("error_code")
+        item["message"] = item.get("message")
+        item["retryable"] = result.get("retryable") if isinstance(result, dict) else None
         tasks.append(item)
     return {"success": True, "total": len(tasks), "tasks": tasks,
             "reaped_stale": reaped}

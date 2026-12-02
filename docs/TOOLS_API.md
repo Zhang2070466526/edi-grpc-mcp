@@ -1915,7 +1915,8 @@ from servers.laspcem.launcher import get_laspcem_setup
 get_laspcem_setup(sem_path: str) -> dict
 ```
 
-读取 .sem 工程当前配置的求解设置参数（cem.EditSolution 那套键，约 64 个），直接从二进制文件提取，无需打开 LASPCEM。double 型字段（扫频 RangeStart/RangeEnd/RangeStep、Frequency）在 .sem 记录里只有引用序号、无数值，值为 null 并列入 `unresolved_double_keys`。
+读取 .sem 工程当前配置的求解设置参数（cem.EditSolution 那套键，约 64 个），直接从二进制文件提取，无需打开 LASPCEM。double 型字段（扫频 RangeStart/RangeEnd/RangeStep、Frequency）在 .sem 记录里只有引用序号、无数值，
+**直接从 `setup` 里省略**（不再给恒 null 的键）并列入 `unresolved_double_keys`；需要扫频实际范围请用 `sweep`。
 
 补充两个可用的替代口径（都是落盘事实）：
 - `setup_name` / `setup_candidates`：`.sem` 里能锚定就用锚定值；setup 名不叫 `Setup*`（实测 `RF`）时回落到
@@ -1930,6 +1931,7 @@ get_laspcem_setup(sem_path: str) -> dict
 | `sem_path` | str | 是 | — | .sem 文件绝对路径 |
 
 返回：`{"success": true, "sem_path": "...", "setup": {...}, "count": N, "resolved_count": M, "unresolved_double_keys": [...], "warning"?: "..."}`。
+`count` = 尝试解析的键总数（`_SETUP_KEYS` 长度），`resolved_count` = `setup` 里真正取到值的键数；两者之差就是省略/缺失的键。
 
 ### 实测案例：`CPW_SL.aedt` → `.sem` → 求解（2026-11-25，可复现）
 
@@ -1978,7 +1980,7 @@ run_laspcem_solve_async(sem_path: string, setup_name: string = "", timeout_secon
 | `report_name` | string | 否 | 报告名，默认 Sparameter_1。 |
 | `port_count` | integer | 否 | 报告曲线端口数；0 = 自动（按 sNp 后缀推断，兜底 2）。 |
 | `retry_on_early_exit` | boolean | 否 | 求解器在自适应阶段被提前终止（`SOLVER_EXITED_EARLY`）时自动重跑，默认 `true`。 |
-| `retry_attempts` | integer | 否 | 最多重跑几次，默认 `2`（合计最多 3 次）。实测同一工程可能连续失败两次（ATT1dB 13:38 失败 → 13:39 重试又失败 → 14:00 第三次才过），别设成 1。返回体 `solve_attempts` = 实际次数，`solve_result.attempts_history` = 每次失败的摘要（`attempt` / `stage` / 轮数 / `post_dir_files` / `last_solver_cmdline`）。 |
+| `retry_attempts` | integer | 否 | 最多重跑几次，默认 `2`（合计最多 3 次）。实测同一工程可能连续失败两次（ATT1dB 13:38 失败 → 13:39 重试又失败 → 14:00 第三次才过），别设成 1。返回体 `solve_attempts` = 实际次数（**恒存在**），`solve_result.attempts` 同值、`solve_result.attempts_history` = 每次失败的摘要（`attempt` / `stage` / 轮数 / `post_dir_files` / `last_solver_cmdline`），**没重试过时是空列表而不是缺键**。 |
 
 example: `{"sem_path": "<string>", "then_export": true}`
 
@@ -2011,8 +2013,9 @@ laspcem_task_list() -> dict
 
 `status` 是**按 steps 聚合的业务状态**，`runner_status` 才是任务体自身的执行态：
 求解/导出失败时 `runner_status` 仍可能是 `SUCCEEDED`（任务体正常 return 了一个 `success=false` 的结果），
-此时 `status=FAILED` 并额外带 `error_code` / `message`。
+此时 `status=FAILED` 并带 `error_code` / `message`。
 内存 state 被查询回收后，steps 从任务体返回值还原，不再退化成 `UNKNOWN → SUCCEEDED`。
+`error_code` / `message` / `retryable` 是**固定字段**（未失败时为 `None`），扫表不用判空。
 
 ### `laspcem_task_cancel`
 

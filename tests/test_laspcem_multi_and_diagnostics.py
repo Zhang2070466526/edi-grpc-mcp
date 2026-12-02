@@ -414,6 +414,31 @@ def test_text_has_failure_markers():
                               extra=("Import AEDT file failed",)) is True
 
 
+def test_solve_chain_always_sets_attempts_keys(monkeypatch):
+    """没重试过也要有 attempts / attempts_history（空列表），别让消费方判空。"""
+    def _solve(*a, **k):
+        return {"success": True, "solved": True}
+
+    monkeypatch.setattr(A, "run_laspcem_solve", _solve)
+    out = A._run_solve_chain("C:/p/P.sem", state={"steps": [{"name": "solve", "status": "PENDING"}]})
+    assert out["solve_attempts"] == 1
+    assert out["solve_result"]["attempts"] == 1
+    assert out["solve_result"]["attempts_history"] == []
+
+
+def test_task_list_always_has_retryable(monkeypatch):
+    """task_list 的成功任务也带 retryable（None）—— 固定字段，扫表不用判空。"""
+    ok = {"task_id": "t-ok", "status": "SUCCEEDED",
+          "metadata": {"sem_path": "C:/p/P.sem", "operation": "solve", "steps": ["solve"]},
+          "created_at": 1.0, "started_at": 1.0, "finished_at": 2.0, "error": None,
+          "result": {"success": True, "steps": [{"name": "solve", "status": "SUCCEEDED"}]}}
+    monkeypatch.setattr(A._runner, "list", lambda: [ok])
+    monkeypatch.setattr(A, "_reap_stale", lambda: 0)
+    r = A.laspcem_task_list()
+    assert r["tasks"][0]["retryable"] is None
+    assert r["tasks"][0]["error_code"] is None and r["tasks"][0]["message"] is None
+
+
 def test_solve_chain_tolerates_null_retry_attempts(monkeypatch):
     """retry_attempts 传 None 不该抛 TypeError（schema 是 integer，但防御下）。"""
     def _solve(*a, **k):

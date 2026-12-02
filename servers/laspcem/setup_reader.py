@@ -121,15 +121,16 @@ def read_setup_report(sem_path: str) -> dict[str, Any]:
     for key in _SETUP_KEYS:
         v = _extract_value(data, key)
         if v is _UNRESOLVED:
-            setup[key] = None
+            # 不再塞 `key: None`：这些键在 .sem 里只有引用序号，永远为 null，
+            # 留在 setup 里只会让消费方以为"能取到但当前为空"。只记进 unresolved_double_keys。
             unresolved.append(key)
         elif v is not None:
             setup[key] = v
     return {
         "setup": setup,
         "unresolved_double_keys": unresolved,
-        "count": len(setup),
-        "resolved_count": len(setup) - len(unresolved),
+        "count": len(_SETUP_KEYS),          # 尝试解析的键总数
+        "resolved_count": len(setup),       # 真正取到值的键数
     }
 
 
