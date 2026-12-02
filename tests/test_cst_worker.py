@@ -419,7 +419,10 @@ class TestSolveVersionPrecheck:
         monkeypatch.setattr(cst_worker, "to_writable_copy", lambda p: p)
         monkeypatch.setattr(cst_worker, "check_supported_version", lambda p: calls.append(("check", p)))
         monkeypatch.setattr(cst_worker, "open_session", lambda p: calls.append(("open", p)))
-        with pytest.raises(Exception):
+        # open_session 被 mock 成返回 None ⇒ do_solve 里 `de, prj = None` 必抛 TypeError。
+        # 断言收窄到 TypeError：写 Exception 的话，就算 do_solve 因别的错（KeyError 等）
+        # 提前炸，这个「先 check 后 open」的顺序断言也会假绿。
+        with pytest.raises(TypeError):
             cst_worker.do_solve({"model_path": "C:/x.cst"})
         assert calls and calls[0][0] == "check", calls
 
