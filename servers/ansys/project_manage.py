@@ -8,7 +8,6 @@ get_hfss_project_info: 只读查询，不启动 AEDT
 
 from __future__ import annotations
 
-import atexit
 import json
 import os
 import psutil
@@ -470,29 +469,6 @@ def _register_launched(proc: Any) -> None:
     """登记自启动进程；顺手剔除已退出的，避免长期运行列表只增不减。"""
     _LAUNCHED[:] = [p for p in _LAUNCHED if p.poll() is None]
     _LAUNCHED.append(proc)
-
-
-def _terminate_launched() -> None:
-    """退出时回收自己拉起的 AEDT：先 terminate，5 s 未退再 kill。
-
-    只处理 `_LAUNCHED` 里的（= MCP 自己 Popen 的），用户手动启动的实例不受影响。
-    进程被强杀（taskkill /F）时 atexit 不触发 —— 那种情况只能靠 `quit_aedt(force=true)` 清理。
-    """
-    for proc in list(_LAUNCHED):
-        if proc.poll() is not None:
-            continue
-        try:
-            proc.terminate()
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-            logger.info("回收自启动 AEDT：PID=%s", proc.pid)
-        except Exception:  # noqa: BLE001 — 退出路径不能反过来抛
-            logger.debug("回收 AEDT 失败：PID=%s", getattr(proc, "pid", "?"), exc_info=True)
-
-
-atexit.register(_terminate_launched)
 
 
 def _com_open_project(project_path: str) -> dict[str, Any]:
