@@ -70,7 +70,6 @@ async def tool_list(request: Request):
 #: 工具两级归类（模块前缀 → 一级「引擎/通信方式」、二级「领域/模块」）。
 #: 一级把所有走 EDI gRPC 通信的工具收在一起；新增工具落在这些模块下自动归类，无需手维护。
 from servers.tool_classify import (
-    TOOL_CLASSIFY as _TOOL_CLASSIFY,
     GROUP_ORDER as _GROUP_ORDER,
     classify_tool as _classify,
 )
@@ -191,19 +190,25 @@ async def upload_file(request: Request):
         dest_dir.mkdir(parents=True, exist_ok=True)
         dest = dest_dir / safe_name
 
-        # 限制上传大小，避免超大文件耗尽磁盘
-        too_large = False
-        total = 0
-        with open(dest, "wb") as f:
-            while True:
-                chunk = uploaded.file.read(1024 * 1024)
-                if not chunk:
-                    break
-                total += len(chunk)
-                if total > _MAX_UPLOAD_BYTES:
-                    too_large = True
-                    break
-                f.write(chunk)
+        # 限制上传大小，避免超大文件耗尽磁盘。
+        # 写盘是阻塞 IO（UploadFile.file 是同步 spooled 文件），整段丢线程里跑：
+        # 直接在 async 函数里 open/write 会卡住事件循环，100MB 上传期间所有请求都被堵。
+        def _write_upload() -> tuple[bool, int]:
+            too_large = False
+            total = 0
+            with open(dest, "wb") as f:
+                while True:
+                    chunk = uploaded.file.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > _MAX_UPLOAD_BYTES:
+                        too_large = True
+                        break
+                    f.write(chunk)
+            return too_large, total
+
+        too_large, _ = await asyncio.to_thread(_write_upload)
         if too_large:
             try:
                 dest.unlink()

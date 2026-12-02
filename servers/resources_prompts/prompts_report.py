@@ -46,8 +46,8 @@ def prompt_create_simulation_report(
 
     if result_path:
         add(f"数据源为已有 RAW：`{result_path}`，直接用它，不重新仿真；工程信息（若有）仅作封面素材。")
-        add(f"调用 `list_result_curves`（result_path）列出 RAW 里实际可用的曲线名与单位。HB 类只信 dBm/real，其余单位会被引擎静默回退。")
-        add(f"按用户需求选关键曲线，调用 `turbocharts_convert`（raw_path=该 RAW）生成曲线图。")
+        add("调用 `list_result_curves`（result_path）列出 RAW 里实际可用的曲线名与单位。HB 类只信 dBm/real，其余单位会被引擎静默回退。")
+        add("按用户需求选关键曲线，调用 `turbocharts_convert`（raw_path=该 RAW）生成曲线图。")
         add("如需拓扑图：工程已在 EDI 打开才用 `capture_schematic`，取不到就跳过，不要为了截图去启动 EDI。")
     else:
         add(f"调用 `get_project_summary`（project_path=`{project_path}`）获取工程基本信息作为封面和简介素材。")

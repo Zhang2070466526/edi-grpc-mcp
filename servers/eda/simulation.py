@@ -37,7 +37,7 @@ _logger = logging.getLogger("eda.simulation")
 
 from proto import ecserver_pb2
 from servers.eda.config import require_project_path
-from servers.eda.grpc_client import call_grpc, call_project_grpc
+from servers.eda.grpc_client import call_grpc
 from servers.utils import (bounded_wait, error_response, queue_full_response,
                            require_file, submitted_response)
 from servers import mcp

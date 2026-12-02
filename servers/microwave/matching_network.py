@@ -7,7 +7,6 @@
 """
 from __future__ import annotations
 
-import cmath
 import math
 from typing import Any
 
@@ -112,9 +111,12 @@ def design_matching_network(
     return result
 
 
-def _z_in(series: dict, shunt: dict, load_ohm: float, f_hz: float) -> complex:
-    """从源侧往里看：[串联 jX] 再 [并联 jB ∥ R_load]，返回输入阻抗（自检用）。"""
-    omega = 2.0 * math.pi * f_hz
+def _z_in(series: dict, shunt: dict, load_ohm: float) -> complex:
+    """从源侧往里看：[串联 jX] 再 [并联 jB ∥ R_load]，返回输入阻抗（自检用）。
+
+    X 与 B 是 _l_network 已按 f0 折算好的电抗/电纳，与频率不再有关，故不需要 f_hz
+    （原来算出 omega 却从未使用 —— 死变量 + 死参数）。
+    """
     x = series["reactance_ohm"]
     b = shunt["susceptance_siemens"]
     z_shunt = 1.0 / (1.0 / load_ohm + 1j * b)
@@ -126,10 +128,10 @@ if __name__ == "__main__":
     # 低通解 Z_in = j50 + (100 ∥ 1/(j0.01)) = j50 + 50−j50 = 50Ω，与源共轭匹配。
     net = _l_network(50.0, 100.0, 2.4e9)
     lp = net["solutions"][0]
-    z = _z_in(lp["series"], lp["shunt"], 100.0, 2.4e9)
+    z = _z_in(lp["series"], lp["shunt"], 100.0)
     assert abs(z.real - 50.0) < 1e-6 and abs(z.imag) < 1e-6, z
     # 高通解同理成立
     hp = net["solutions"][1]
-    z = _z_in(hp["series"], hp["shunt"], 100.0, 2.4e9)
+    z = _z_in(hp["series"], hp["shunt"], 100.0)
     assert abs(z.real - 50.0) < 1e-6 and abs(z.imag) < 1e-6, z
     print("matching_network self-check passed:", lp["series"]["kind"], hp["series"]["kind"])
