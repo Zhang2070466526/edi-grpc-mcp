@@ -286,3 +286,50 @@ def test_queue_full_rejected(tmp_path, monkeypatch):
     monkeypatch.setattr(A._runner, "pending_count", lambda: 99)
     r = A.run_laspcem_solve_async(_sem(tmp_path))
     assert r["error_code"] == "LASPECM_QUEUE_FULL"
+
+
+# ── 批量求解（aedt 多 design 一把串完） ──────────────────────────
+
+def test_batch_solve_reports_per_sem(tmp_path, monkeypatch):
+    """一个成功一个失败 ⇒ per_sem 分条明细，snp_paths 只含成功项，顶层带首个失败码。"""
+    a = _sem(tmp_path, "d1.sem")
+    b = _sem(tmp_path, "d2.sem")
+
+    def fake_chain(sem, **kw):
+        """按设计名给两种结局（真机分别对应 SOLVE_STALLED / 正常出 sNp）。"""
+        if sem.endswith("d2.sem"):
+            return {"success": False, "error_code": "SOLVE_STALLED",
+                    "message": "求解卡住", "steps": [{"name": "solve", "status": "FAILED"}],
+                    "solve_result": {"retryable": False}}
+        return {"success": True, "steps": [{"name": "solve", "status": "SUCCEEDED"}],
+                "solve_attempts": 1,
+                "export_result": {"success": True, "output_path": str(tmp_path / "d1.s2p"),
+                                  "data_rows": 10}}
+
+    monkeypatch.setattr(A, "_run_solve_chain", fake_chain)
+    monkeypatch.setattr(A, "_project_in_use", lambda p: [])
+
+    r = A.run_laspcem_solve_batch_async([a, b])
+    assert r.get("success") is True, r
+    assert r.get("total") == 2 and r.get("steps") == ["d1", "d2"], r
+
+    snap = _wait(r["task_id"])
+    assert snap.get("finished_at"), snap
+    res = snap.get("result") or {}
+    assert res.get("succeeded") == 1 and res.get("failed") == 1, res
+    assert res.get("snp_paths") == [str(tmp_path / "d1.s2p")], res
+    assert [x["design"] for x in res["per_sem"]] == ["d1", "d2"], res
+
+    # 查询侧要把 per_sem 透到顶层（失败体也一样），别只剩一个兜底错误码
+    q = A.laspcem_solve_query(r["task_id"])
+    assert q.get("success") is False, q
+    assert q.get("error_code") == "SOLVE_STALLED", q
+    assert q.get("failed") == 1 and q.get("succeeded") == 1, q
+    assert q.get("snp_paths") == [str(tmp_path / "d1.s2p")], q
+    assert [x["design"] for x in q["per_sem"]] == ["d1", "d2"], q
+
+
+def test_batch_rejects_missing_sem(tmp_path):
+    """路径不存在就别排队：立刻 INVALID_PATH。"""
+    r = A.run_laspcem_solve_batch_async([str(tmp_path / "nope.sem")])
+    assert r.get("success") is False and r.get("error_code") == "INVALID_PATH", r

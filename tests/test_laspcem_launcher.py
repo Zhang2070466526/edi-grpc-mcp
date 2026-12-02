@@ -1330,6 +1330,10 @@ def test_report_passes_port_count(tmp_path, monkeypatch):
     # verified=False（脚本没让工程改写）现在如实报错，port_count 放在 details 里供排查
     assert r.get("error_code") == "REPORT_NOT_VERIFIED", r
     assert (r.get("details") or {}).get("port_count") == 4, r
+    # 2026-12：契约键从 exit_code 改名 script_exit_code（脚本宿主 app.Exit() 后恒为 1，
+    # 当失败判据会误导）；旧名不能再出现，否则 agent 又会当退出码解读
+    assert (r.get("details") or {}).get("script_exit_code") == 0, r
+    assert "exit_code" not in (r.get("details") or {}), r
 
 
 def test_wait_for_solve_detects_stall(tmp_path, monkeypatch):
@@ -1736,3 +1740,103 @@ def test_open_project_reports_exited_instance(tmp_path, monkeypatch):
     r = L.open_laspcem_project(str(sem))
     assert r["success"] is False
     assert r["error_code"] == "LAUNCH_EXITED"
+
+
+# ── CPU 自旋判死 / 产物后缀 / 进度字段（2026-12 ATT4dB 实测补充） ─────────────
+
+def test_stall_triggers_when_cpu_spins_without_io(tmp_path, monkeypatch):
+    """CPU 满烧但日志与 .sem 一直不写 ⇒ cpu_spin_no_io（旧判据会被「CPU 在涨」骗过去）。"""
+    import servers.laspcem.launcher as L
+
+    sem = tmp_path / "spin.sem"
+    sem.write_bytes(b"SolutionId FEM_1")
+    monkeypatch.setattr(L, "_solver_processes",
+                        lambda: [{"pid": 1, "name": "mpiexec.exe", "cmdline": "mpiexec -n 2 p"},
+                                 {"pid": 2, "name": "phofem.exe", "cmdline": "phofem"}])
+    monkeypatch.setattr(L, "_progress_sig", lambda p: (100, (5, 1.0)))   # 文件指纹恒定
+
+    ticks = {"n": 0.0}
+
+    def rising_cpu(_solvers):
+        ticks["n"] += 5.0           # 每轮采样 CPU 都在涨 ⇒ 进程占着核
+        return ticks["n"]
+
+    monkeypatch.setattr(L, "_solver_cpu_total", rising_cpu)
+
+    out = L._wait_for_solve(str(sem), timeout_seconds=30, poll=0.01,
+                            stall_seconds=0.2, file_quiet_seconds=0.05)
+    assert out.get("stalled") is True, out
+    assert out.get("stall_reason") == "cpu_spin_no_io", out
+    # rank 自检一并带出：-n 2 只看到 1 个 phofem
+    assert out.get("solver_rank_expected") == 2, out
+    assert out.get("solver_rank_actual") == 1, out
+
+
+def test_normalize_snp_renames_to_port_suffix(tmp_path):
+    """LASPCEM 落地的 *.sNp 改名成标准 .s2p；调用方指定 .s4p 就照指定的来。"""
+    import servers.laspcem.launcher as L
+
+    p = tmp_path / "export_laspcem_s2p_1.sNp"
+    p.write_text("# GHz S RI\n1.0  0 0 1 0 1 0 0 0\n", encoding="utf-8")   # 2 端口 = 1+8 列
+    out = L._normalize_snp_filename(str(p))
+    assert out.endswith(".s2p"), out
+    assert Path(out).is_file() and not p.exists()
+
+    q = tmp_path / "x.sNp"
+    q.write_text("# GHz S RI\n1.0 0 0 1 0 1 0 0 0\n", encoding="utf-8")
+    out4 = L._normalize_snp_filename(str(q), requested=str(tmp_path / "x.s4p"))
+    assert out4.endswith(".s4p"), out4
+
+
+def test_solve_progress_exposes_spin_and_rank_fields(tmp_path, monkeypatch):
+    """进度快照要能一眼看出「CPU 满烧 + 日志不动 + rank 没起齐」。"""
+    import servers.laspcem.launcher as L
+
+    sem = tmp_path / "prog.sem"
+    sem.write_bytes(b"SolutionId FEM_1")
+    monkeypatch.setattr(L, "_solver_processes",
+                        lambda: [{"pid": 1, "name": "mpiexec.exe", "cmdline": "mpiexec -n 2 p",
+                                  "create_time": 1.0},
+                                 {"pid": 2, "name": "phofem.exe", "cmdline": "phofem",
+                                  "create_time": 1.0}])
+    monkeypatch.setattr(L, "_solver_cpu_total", lambda solvers: 120.0)
+    monkeypatch.setattr(L, "read_sweep_info", lambda p: {})
+
+    out = L.solve_progress(str(sem))
+    assert out["solver_count"] == 2, out
+    assert out["solver_rank_expected"] == 2 and out["solver_rank_actual"] == 1, out
+    assert out["solver_rank_mismatch"] is True, out
+    assert out["solver_cpu_busy_pct"] is not None, out
+    assert out["sem_age_seconds"] is not None, out
+    assert "log_age_seconds" in out
+    assert out["solver_mpi_parent_missing"] is False, out
+
+    # mpiexec 先退、只剩孤儿 phofem 时也要有信号（实测就是这个形态：解析不到 -n N）
+    monkeypatch.setattr(L, "_solver_processes",
+                        lambda: [{"pid": 2, "name": "phofem.exe", "cmdline": "phofem",
+                                  "create_time": 1.0}])
+    orphan = L.solve_progress(str(sem))
+    assert orphan["solver_mpi_parent_missing"] is True, orphan
+    assert orphan["solver_rank_expected"] is None, orphan
+
+
+def test_progress_sig_counts_mtime_only_write(tmp_path):
+    """大小不变、mtime 变了（\\r 覆写进度行）也要算进展，否则叠加 CPU 判据会假卡死。"""
+    import os
+
+    import servers.laspcem.launcher as L
+
+    sem = tmp_path / "m.sem"
+    sem.write_bytes(b"SolutionId FEM_1")
+    log = tmp_path / "m" / "1_Result" / "HOFEM.log"
+    log.parent.mkdir(parents=True)
+    log.write_text("FILLING FEM MATRIX ... 0%", encoding="utf-8")
+    sig1 = L._progress_sig(str(sem))
+
+    st = log.stat()
+    log.write_text("FILLING FEM MATRIX ... 5%", encoding="utf-8")   # 同长度
+    os.utime(log, (st.st_atime, st.st_mtime + 5))
+    sig2 = L._progress_sig(str(sem))
+
+    assert sig1[0] == sig2[0], (sig1, sig2)      # 字节数相同
+    assert sig2[1] > sig1[1], (sig1, sig2)       # mtime 指纹能区分

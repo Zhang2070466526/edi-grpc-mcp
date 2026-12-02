@@ -362,11 +362,12 @@ def _solver_processes() -> list[dict[str, Any]]:
     """当前在跑的求解器进程（mpiexec / phofem）——「真求解」的硬证据。"""
     out: list[dict[str, Any]] = []
     try:
-        for p in psutil.process_iter(["pid", "name", "cmdline"]):
+        for p in psutil.process_iter(["pid", "name", "cmdline", "create_time"]):
             name = (p.info.get("name") or "").lower()
             if name in ("mpiexec.exe", "phofem.exe"):
                 out.append({"pid": p.info.get("pid"), "name": p.info.get("name"),
-                            "cmdline": " ".join(p.info.get("cmdline") or [])[:200]})
+                            "cmdline": " ".join(p.info.get("cmdline") or [])[:200],
+                            "create_time": p.info.get("create_time") or 0.0})
     except (psutil.AccessDenied, OSError):
         pass
     return out
@@ -400,8 +401,33 @@ def _ctx_handle() -> dict[str, Any] | None:
     return getattr(_TASK_CTX, "handle", None)
 
 
+def _solver_ranks(solvers: list[dict[str, Any]]) -> dict[str, Any]:
+    """MPI rank 自检：mpiexec 的 `-n N` 是期望值，phofem 进程数才是实际起来的 rank 数。
+
+    实测（2026-12 `Rect400_0and4dB_2020R2-ATT4dB`）：`mpiexec -n 2` 只挂了 1 个
+    `phofem`，剩下的 rank 没起来，那个 rank0 在集合通信里单核自旋 —— 满 CPU、零日志、
+    零 I/O，求解器永远出不来结果。只看「有没有 mpiexec/phofem」是发现不了的，
+    所以把期望/实际 rank 数一起报给调用方。
+    """
+    expected: int | None = None
+    for rec in solvers or []:
+        if (rec.get("name") or "").lower() != "mpiexec.exe":
+            continue
+        m = re.search(r"(?:^|\s)-n\s+(\d+)", rec.get("cmdline") or "")
+        if m:
+            expected = int(m.group(1))
+            break
+    actual = sum(1 for r in (solvers or []) if (r.get("name") or "").lower() == "phofem.exe")
+    has_mpiexec = any((r.get("name") or "").lower() == "mpiexec.exe" for r in (solvers or []))
+    return {"solver_rank_expected": expected, "solver_rank_actual": actual,
+            "solver_rank_mismatch": bool(expected and actual and actual < expected),
+            # phofem 还在但 mpiexec 已经没了 ⇒ 求解器成了孤儿（实测：自旋的那个 rank，
+            # 父 mpiexec 反而先退出，此时解析不到 -n N，只靠 mismatch 会静默失明）
+            "solver_mpi_parent_missing": bool(actual and not has_mpiexec)}
+
+
 def _solver_cpu_total(solvers: list[dict[str, Any]]) -> float:
-    """求解器进程的累计 CPU 时间（user+system，秒）。CPU 在涨 = 还在算，即便日志不写。"""
+    """求解器进程的累计 CPU 时间（user+system，秒）。CPU 在涨 = 进程还活着（**不代表在算**）。"""
     total = 0.0
     for rec in solvers or []:
         try:
@@ -425,6 +451,7 @@ def solve_progress(sem_path: str, since: float = 0.0) -> dict[str, Any]:
     iters = 0
     log_bytes = 0
     last_line = ""
+    newest_log_mtime = 0.0
 
     def _fresh(path: Path) -> bool:
         """文件 mtime 是否不早于 since（since 为 0 时全部通过）。"""
@@ -444,7 +471,9 @@ def solve_progress(sem_path: str, since: float = 0.0) -> dict[str, Any]:
                 iters += 1
             if name.endswith(".log"):
                 try:
-                    log_bytes += f.stat().st_size
+                    st = f.stat()
+                    log_bytes += st.st_size
+                    newest_log_mtime = max(newest_log_mtime, st.st_mtime)
                 except OSError:
                     continue
         prog = base / "1_Result" / "Prog.log"
@@ -473,14 +502,41 @@ def solve_progress(sem_path: str, since: float = 0.0) -> dict[str, Any]:
         sweep = {}
     if sweep.get("sweep_total") and sweep.get("sweep_done") is not None:
         sweep["sweep_percent"] = round(100.0 * sweep["sweep_done"] / sweep["sweep_total"], 1)
+    # —— 「还在动吗」的三个独立证据 ——
+    # 实测坑（2026-12 ATT4dB）：CPU 单核 100%、日志 37 分钟没长、工程零 I/O，
+    # 求解器其实卡在 MPI 里自旋。只看 last_log_line 是看不出来的（内容不变 ≠ 没在变），
+    # 所以这里把「日志多久没写 / .sem 多久没写 / CPU 占几成 / rank 起齐没」都摊出来。
+    now = time.time()
+    sem_age: float | None = None
+    try:
+        sem_age = round(now - Path(sem_path).stat().st_mtime, 1)
+    except OSError:
+        pass
+    solvers = _solver_processes()
+    ranks = _solver_ranks(solvers)
+    cpu_seconds = _solver_cpu_total(solvers)
+    busy_pct: float | None = None
+    starts = [float(r.get("create_time") or 0.0) for r in (solvers or [])]
+    starts = [s for s in starts if s > 0]
+    if starts and cpu_seconds:
+        span = now - min(starts)
+        if span > 1.0:
+            busy_pct = round(100.0 * cpu_seconds / span, 1)
     return {
         "adapt_iterations": iters,
         "log_bytes": log_bytes,
         "last_log_line": last_line[:200],
+        "log_age_seconds": round(now - newest_log_mtime, 1) if newest_log_mtime else None,
+        "sem_age_seconds": sem_age,
+        "solver_count": len(solvers),
+        "solver_cpu_seconds": round(cpu_seconds, 1),
+        "solver_cpu_busy_pct": busy_pct,
+        **ranks,
         "max_passes": max_passes,
         **sweep,
         "progress_note": ("adapt_iterations 是 Hofem_adapt_itr*.log 计数，实测会超过 MaxNumberOfPass"
-                          "（同一 pass 可产出多份），只能当粗略进度"),
+                          "（同一 pass 可产出多份），只能当粗略进度；"
+                          "log_age_seconds 大而 solver_cpu_busy_pct≈100 ⇒ 求解器在自旋，不是真在算"),
     }
 
 
@@ -645,23 +701,30 @@ def _running_solve_task_for(sem_path: str) -> str | None:
     return None
 
 
-def _progress_sig(sem_path: str) -> tuple[int, tuple[int, float] | None]:
-    """求解进度指纹：结果目录里所有 `*.log` 的总大小 + `.sem` 指纹。
+def _progress_sig(sem_path: str) -> tuple[int, float, tuple[int, float] | None]:
+    """求解进度指纹：结果目录里所有 `*.log` 的总大小 + **最新 mtime** + `.sem` 指纹。
 
     卡死检测用（实测 BGA 工程曾停在 `Iter3: Solving 1 out of 1 frequencies`，
     `Prog.log` 不再增长、`phofem` CPU≈0，但进程还在 —— 只能靠"日志不前进"发现）。
+
+    mtime 必须一起算：LASPCEM 的进度行是用 `\\r` 覆盖同一行的，文件大小可以一直不变
+    （实测 HOFEM.log 停在 `FILLING FEM MATRIX ... 0%`），只比字节数会把「正在写进度」
+    误判成「完全没动静」，再叠加 CPU 判据就成了假卡死。
     """
     base = Path(sem_path).with_suffix("")
     total = 0
+    newest = 0.0
     try:
         for f in base.rglob("*.log"):
             try:
-                total += f.stat().st_size
+                st = f.stat()
+                total += st.st_size
+                newest = max(newest, st.st_mtime)
             except OSError:
                 continue
     except OSError:
         pass
-    return (total, _file_sig(sem_path))
+    return (total, round(newest, 1), _file_sig(sem_path))
 
 
 def _kill_solver_procs(sem_path: str, pids: list[int] | None = None) -> list[int]:
@@ -731,12 +794,18 @@ def _wait_for_solve(sem_path: str, timeout_seconds: int, poll: float = 2.0,
                     no_change_seconds: float = 60.0,
                     cancel_event: threading.Event | None = None,
                     stall_seconds: float = 900.0,
+                    file_quiet_seconds: float = 300.0,
                     proc: Any = None) -> dict[str, Any]:
     """等异步求解结束：见过 mpiexec/phofem → 求解器退出且**安静 quiet_seconds 秒**才算完。
 
     实测：自适应求解有**多轮**（每轮一个 mpiexec + 2×phofem），轮次之间求解器会
     短暂退出。只判「求解器消失」会早停（实测 35 s 就误判完成，把还在跑的求解器搞成孤儿进程），
     所以要求「没有求解器 + .sem 不再变化」持续 quiet_seconds 秒。
+
+    `file_quiet_seconds`：CPU 在涨但日志/工程 `file_quiet_seconds` 秒没写 ⇒ 开始怀疑自旋；
+    再累计到 `stall_seconds` 判卡死（`stall_reason=cpu_spin_no_io`）。实测 ATT4dB 就是
+    `mpiexec -n 2` 只起 1 个 rank、rank0 在集合通信里单核自旋：CPU 永远在涨，
+    旧的「CPU 涨就算在算」判据永远不触发，任务无限 RUNNING。
     """
     t0 = time.time()
     saw_solver = False
@@ -747,6 +816,8 @@ def _wait_for_solve(sem_path: str, timeout_seconds: int, poll: float = 2.0,
     prog = _progress_sig(sem_path)
     last_progress = time.time()      # 最近一次"确实有进展"（日志增长 / sem 变化 / 求解器变动 / CPU 在涨）
     last_cpu = 0.0
+    last_file_progress = time.time()  # 最近一次「日志/工程文件真的被写进去」
+    cpu_spin_since: float | None = None   # CPU 在涨但文件一直不写，从什么时候开始
     while True:
         if cancel_event is not None and cancel_event.is_set():
             # 被取消：立刻返回，调用方负责关 GUI 且**不做补保存**（否则会再起一个实例）
@@ -764,21 +835,32 @@ def _wait_for_solve(sem_path: str, timeout_seconds: int, poll: float = 2.0,
         solvers = _solver_processes()
         now_sig = _file_sig(sem_path)
         now_prog = _progress_sig(sem_path)
+        file_moved = False
         if now_prog != prog:
             prog = now_prog
             last_progress = time.time()
+            file_moved = True
+        if now_sig != sig:
+            sig = now_sig
+            last_activity = time.time()
+            file_moved = True
+        if file_moved:                      # 文件真写了 ⇒ 自旋嫌疑清零
+            last_file_progress = time.time()
+            cpu_spin_since = None
         if solvers:
             cpu = _solver_cpu_total(solvers)
-            if cpu > last_cpu + 1.0:            # CPU 时间在涨 ⇒ 确实在算（插值扫频阶段不写日志）
+            if cpu > last_cpu + 1.0:            # CPU 时间在涨 ⇒ 进程还活着，还在占核
                 last_cpu = cpu
                 last_progress = time.time()
+                # 但「活着」≠「在算」：文件长时间不写而 CPU 满烧，就是自旋死等。
+                # 静默满 file_quiet_seconds 才**开始**计时（此刻 = 怀疑起点），
+                # 之后累计满 stall_seconds 才算卡死 —— 总时长 = file_quiet_seconds + stall_seconds。
+                if file_quiet_seconds and (time.time() - last_file_progress) >= file_quiet_seconds:
+                    cpu_spin_since = cpu_spin_since or time.time()
             if not seen:
                 last_progress = time.time()     # 求解器刚起来，算一次进展
             saw_solver = True
             seen = solvers
-            last_activity = time.time()
-        if now_sig != sig:
-            sig = now_sig
             last_activity = time.time()
         quiet = time.time() - last_activity
         if saw_solver and not solvers and quiet >= quiet_seconds:
@@ -791,13 +873,26 @@ def _wait_for_solve(sem_path: str, timeout_seconds: int, poll: float = 2.0,
             return {"saw_solver": False, "timed_out": False, "reason": "no_solver",
                     "solver_seconds": round(time.time() - t0, 1),
                     "solver_processes": [], "sem_changed": False}
-        # 卡死：求解器还在，但日志/sem 长时间毫无进展（实测 BGA 停 7 分钟无输出）
+        # 卡死①：求解器还在，但日志/sem 长时间毫无进展（实测 BGA 停 7 分钟无输出）
         if (stall_seconds and saw_solver and solvers
                 and (time.time() - last_progress) > stall_seconds):
             return {"saw_solver": True, "timed_out": False, "stalled": True,
+                    "stall_reason": "no_progress",
                     "stalled_seconds": round(time.time() - last_progress, 1),
                     "solver_seconds": round(time.time() - t0, 1),
-                    "solver_processes": seen, "sem_changed": False}
+                    "solver_processes": seen, "sem_changed": False,
+                    **_solver_ranks(seen)}
+        # 卡死②：CPU 一直在涨但文件一直不写（自旋/MPI 死等）。旧判据把「CPU 涨」
+        # 当进展，这种情形永远判不出来，任务会无限 RUNNING。
+        if (stall_seconds and saw_solver and solvers and cpu_spin_since
+                and (time.time() - cpu_spin_since) > stall_seconds):
+            return {"saw_solver": True, "timed_out": False, "stalled": True,
+                    "stall_reason": "cpu_spin_no_io",
+                    "stalled_seconds": round(time.time() - cpu_spin_since, 1),
+                    "cpu_spin_seconds": round(time.time() - cpu_spin_since, 1),
+                    "solver_seconds": round(time.time() - t0, 1),
+                    "solver_processes": seen, "sem_changed": False,
+                    **_solver_ranks(seen)}
         if time.time() - t0 > timeout_seconds:
             return {"saw_solver": saw_solver, "timed_out": True,
                     "solver_seconds": round(time.time() - t0, 1),
@@ -890,7 +985,7 @@ def _persist_solution(sem_path: str, exe: str, timeout_seconds: int = 180) -> di
         f"is_solved={is_solved(sem_path)}",
         f"sem_size={Path(sem_path).stat().st_size if Path(sem_path).exists() else 0}",
         f"elapsed={elapsed}",
-        f"exit_code={rc}",
+        f"script_exit_code={rc}",
     ]) + "\n", encoding="utf-8")
     return {"saved": saved, "is_solved": is_solved(sem_path), "elapsed_seconds": elapsed,
             "script_path": script_path, "script_log": log,
@@ -1231,6 +1326,7 @@ def run_laspcem_solve(
     cancel_event: threading.Event | None = None,
     handle: dict[str, Any] | None = None,
     stall_seconds: float = 900.0,
+    file_quiet_seconds: float = 300.0,
 ) -> dict[str, Any]:
     """对 .sem 工程跑 FEM 求解（打开工程 → cem.FEMAnalyze → 等求解器跑完 → 关 GUI）。
 
@@ -1302,7 +1398,8 @@ def run_laspcem_solve(
     try:
         wait = _wait_for_solve(resolved, timeout_seconds, no_solver_grace=grace,
                                cancel_event=cancel_event or _ctx_event(),
-                               stall_seconds=stall_seconds, proc=proc)
+                               stall_seconds=stall_seconds,
+                               file_quiet_seconds=file_quiet_seconds, proc=proc)
     finally:
         if close_gui:
             _terminate(proc)
@@ -1395,15 +1492,28 @@ def run_laspcem_solve(
 
     if wait.get("stalled"):
         # 求解器还在跑但长时间零进展：已在上面清掉求解器，这里只如实报卡死
+        spin = wait.get("stall_reason") == "cpu_spin_no_io"
         resp = error_response(
             "SOLVE_STALLED",
-            f"求解卡住：{wait.get('stalled_seconds')}s 内日志与工程文件都没有任何进展（求解器进程仍在）",
-            hint=("看 solve_log 与 <工程名>/1_Result/Prog.log 末尾；已尝试结束求解器进程。"
-                  "常见原因：网格规模异常、内存不足、求解器死锁。"),
+            (f"求解卡住：{wait.get('stalled_seconds')}s 内日志与工程文件没有任何写入，"
+             f"但求解器仍占满 CPU（自旋/MPI 死等，不是真在算）"
+             if spin else
+             f"求解卡住：{wait.get('stalled_seconds')}s 内日志与工程文件都没有任何进展（求解器进程仍在）"),
+            hint=(("看 solve_log 与 <工程名>/1_Result/Prog.log 末尾；已尝试结束求解器进程。"
+                   "CPU 满烧但零 I/O 的典型原因是 MPI rank 没起齐（mpiexec -n N 只挂了部分 phofem，"
+                   "剩下的 rank 在集合通信里死等）——看 solver_rank_expected/actual，"
+                   "确认无误就原样重跑一次（多为偶发启动失败）。")
+                  if spin else
+                  ("看 solve_log 与 <工程名>/1_Result/Prog.log 末尾；已尝试结束求解器进程。"
+                   "常见原因：网格规模异常、内存不足、求解器死锁。")),
             killed_solver_pids=killed_solver_pids,
             stalled_seconds=wait.get("stalled_seconds"),
+            stall_reason=wait.get("stall_reason") or "no_progress",
         )
         resp.update(evidence)
+        resp.update(_solver_ranks(wait.get("solver_processes") or []))
+        if wait.get("cpu_spin_seconds") is not None:
+            resp["cpu_spin_seconds"] = wait.get("cpu_spin_seconds")
         return resp
 
     if not wait["saw_solver"]:
@@ -1584,6 +1694,63 @@ def _resolve_snp_output(requested: str) -> str | None:
     return str(max(cands, key=lambda f: f.stat().st_mtime)) if cands else None
 
 
+_SNP_SUFFIX_RE = re.compile(r"^\.s(\d+)p$", re.IGNORECASE)
+
+
+def _snp_port_count(path: str) -> int | None:
+    """从 Touchstone 数据推端口数：一行的数值个数 = 1（频率）+ 2·N²（S 的实虚）⇒ N=√(cols/2)。"""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                s = line.strip()
+                if not s or s[0] in "!#":
+                    continue
+                parts = s.replace(",", " ").split()
+                try:
+                    nums = [float(v) for v in parts]
+                except ValueError:
+                    continue
+                cols = len(nums) - 1                      # 去掉首列频率
+                if cols <= 0 or cols % 2:
+                    return None
+                n = int(round((cols // 2) ** 0.5))
+                return n if n >= 1 and 2 * n * n == cols else None
+    except OSError:
+        return None
+    return None
+
+
+def _normalize_snp_filename(path: str, requested: str = "") -> str:
+    """把 LASPCEM 落地的 `*.sNp` 改名成标准 `.s<N>p`（内容本来就是标准 Touchstone）。
+
+    实测：请求 `x.snp` → LASPCEM 把串里的 "snp" 替成 "s2p"，扩展名却留 `.sNp`
+    （`export_laspcem_snp_<ts>.sNp` → `export_laspcem_s2p_<ts>.sNp`），ADS 之类不认这个后缀。
+    端口数从数据列数推；调用方明确给了 `.s<N>p` 就照它。改名失败（被占用等）原样返回，
+    不冒充成功。
+    """
+    src = Path(path)
+    if not re.fullmatch(r"\.snp", src.suffix, re.IGNORECASE):
+        return str(src)
+    req_ext = Path(requested).suffix if requested else ""
+    if _SNP_SUFFIX_RE.match(req_ext or ""):
+        ext = req_ext.lower()
+    else:
+        n = _snp_port_count(str(src))
+        if not n:
+            return str(src)
+        ext = f".s{n}p"
+    dst = src.with_suffix(ext)
+    if dst == src:
+        return str(src)
+    try:
+        if dst.exists():
+            dst.unlink()
+        src.rename(dst)
+    except OSError:
+        return str(src)
+    return str(dst)
+
+
 @mcp.tool()
 def export_laspcem_snp(
     sem_path: str,
@@ -1593,20 +1760,21 @@ def export_laspcem_snp(
     sweeping_parameters: dict | None = None,
     timeout_seconds: int = 120,
 ) -> dict[str, Any]:
-    """导出 .sem 工程的 S 参数为 Touchstone 文件（.sNp 会按端口数落成 .s<N>p）。
+    """导出 .sem 工程的 S 参数为 Touchstone 文件（后缀按端口数落成标准 .s<S>p）。
 
     **只导已求解的工程**：没求解就立刻返回 `SOLVE_REQUIRED`（不起 GUI、不阻塞），
     提示调用方提交 `run_laspcem_solve_async(then_export=True)` —— 求解与导出由服务端串起来。
-    产物按端口数命名（2 端口 → `.s2p`，请求 `.sNp` 会返回实际落地的 `.s2p` 路径）。
+    产物按端口数命名（2 端口 → `.s2p`）。LASPCEM 自己会把请求名里的 "snp" 替成 "s2p"、
+    扩展名却留 `.sNp`，所以导出成功后工具会把它改名成标准 `.s2p/.s4p`（原路径记在 `renamed_from`）。
 
     ⚠️ 不做「强制重解」：LASPCEM 对模型未变化的工程会跳过重算，这是正常行为。
     需要重算就让模型真的变化（改变量/几何）。
 
-    用法：导出这个工程的 S 参数；把 C:/demo.sem 的 S 参数导成 .sNp
+    用法：导出这个工程的 S 参数；把 C:/demo.sem 的 S 参数导成 Touchstone
 
     Args:
         sem_path: .sem 工程文件绝对路径。
-        output_path: 输出路径（可写 .sNp）；空则落到默认产物目录（<result_dir>/export_laspcem_snp_<时间戳>.sNp）。实际文件名由端口数决定。
+        output_path: 输出路径（可写 .s2p/.sNp）；空则落到默认产物目录。实际后缀由端口数决定。
         setup_name: setup 名；默认从 .sem 探测（求解过的是 Setup1(FEM) 这种，带算法后缀）。
         solution_name: 解名称；默认 = 算法_<setup 基名>（如 FEM_Setup1）。
         sweeping_parameters: 扫参变量 {变量名: ['nominal',...]}，默认按工程变量取标称值。
@@ -1614,9 +1782,10 @@ def export_laspcem_snp(
             超时同值，会让调用方先超时、拿不到工具自己的错误码）。
 
     Returns:
-        {"success": True, "output_path": "...s2p", "requested_output_path": "...sNp",
+        {"success": True, "output_path": "...s2p", "requested_output_path": "...",
          "exported": True, "setup_name": "Setup1(FEM)", "solution_name": "FEM_Setup1",
-         "solved_first": bool, "attempts": ["export-only"], "exit_code": int, "message": "..."}
+         "solved_first": bool, "attempts": ["export-only"], "script_exit_code": int,
+         "warning"/"note": str, "message": "..."}
     """
     out_path_raw = (output_path or "").strip()
     if out_path_raw and Path(out_path_raw).is_dir():
@@ -1695,10 +1864,19 @@ def export_laspcem_snp(
     sweeping_auto = sweeping_parameters is None
     if sweeping_auto:
         sweeping_parameters = {v: ["nominal"] for v in extract_design_variables(resolved)}
+    # 「探测不到变量」≠「导出的数据不全」：绝大多数工程本来就没有扫参变量（单维数据），
+    # 拿它当 warning 会让每次导出都顶着一条不存在的风险。只有「读不出 setup」才算真风险。
     empty_sweep_warning = ""
+    empty_sweep_note = ""
     if sweeping_auto and not sweeping_parameters:
-        empty_sweep_warning = ("没有从 .sem 里自动探测到设计变量（double 型变量可能取不到），"
-                               "导出的数据维度可能不全；如需指定请传 sweeping_parameters。")
+        try:
+            from servers.laspcem.setup_reader import read_setup_report
+            read_setup_report(str(Path(resolved)))
+            empty_sweep_note = ("工程里没有可扫的设计变量，导出按标称值（单维）落盘；"
+                                "确有多维扫参请显式传 sweeping_parameters。")
+        except Exception:  # noqa: BLE001 — 连 setup 都读不出来才是真风险
+            empty_sweep_warning = ("读不出 .sem 的 setup/变量信息，导出的数据维度可能不全；"
+                                   "如需指定请传 sweeping_parameters。")
 
     log = default_log_path("export")
     script = build_export_snp_script(
@@ -1761,9 +1939,14 @@ def export_laspcem_snp(
             f"artifact_sig_before={before_sig}",
             f"stale_lock_removed={locks_removed}",
             f"elapsed={elapsed}",
-            f"exit_code={rc}",
+            f"script_exit_code={rc}",
         ]) + "\n")
 
+    renamed_from = None
+    if actual:
+        fixed = _normalize_snp_filename(actual, out)
+        if fixed != actual:
+            renamed_from, actual = actual, fixed
     rows = _snp_data_rows(actual) if actual else 0
     if actual and rows == 0:
         return error_response(
@@ -1798,7 +1981,9 @@ def export_laspcem_snp(
             "results_dir_after": results_dir_after,
             "results_dir_changed": results_dir_before != results_dir_after,
             "elapsed_seconds": elapsed,
-            "exit_code": rc,
+            # LASPCEM 脚本正常跑完也是 exit_code=1（脚本内 app.Exit() 的固定行为），
+            # 当失败判据会误报；成败一律看产物。键名刻意不叫 exit_code，免被当退出码解读。
+            "script_exit_code": rc,
             "stale_lock_removed": locks_removed,
             "script_path": script_path,
             "script_log": log,
@@ -1809,8 +1994,12 @@ def export_laspcem_snp(
                         + ("（导出前自动求解）" if solved_first else "")),
             **build_file_link(actual, "打开 S 参数文件"),
         }
+        if renamed_from:
+            result["renamed_from"] = renamed_from
         if empty_sweep_warning:
             result["warning"] = empty_sweep_warning
+        elif empty_sweep_note:
+            result["note"] = empty_sweep_note
         return result
 
     if runtime["no_solution"]:
@@ -1973,7 +2162,7 @@ def build_laspcem_report(
     script_output = _read_script_log(log)
     Path(log).write_text("\n".join([
         f"exe={exe}", f"script={script_path}", f"setup={setup}", f"solution={sn}",
-        f"report={report_name}", f"sem_saved={verified}", f"elapsed={elapsed}", f"exit_code={rc}",
+        f"report={report_name}", f"sem_saved={verified}", f"elapsed={elapsed}", f"script_exit_code={rc}",
         f"stale_lock_removed={locks_removed}",
     ]) + "\n", encoding="utf-8")
 
@@ -1989,10 +2178,10 @@ def build_laspcem_report(
         return error_response(
             "REPORT_NOT_VERIFIED",
             (f"建报告脚本已执行，但工程没有被改写，无法确认报告 {report_name} 是否真的建上"
-             f"（elapsed={elapsed}s，exit_code={rc}）"),
+             f"（elapsed={elapsed}s，script_exit_code={rc}）"),
             hint=("看 script_output / script_log 与 GUI Message 面板；常见原因：解名或 setup 不匹配、"
                   "工程打不开、报告脚本报错。必要时到 GUI 手工建一次确认。"),
-            retryable=True, script_log=log, elapsed=elapsed, exit_code=rc,
+            retryable=True, script_log=log, elapsed=elapsed, script_exit_code=rc,
             report_name=report_name, verified=False, script_output=script_output,
             port_count=ports, setup_name=setup, solution_name=sn,
         )
@@ -2002,7 +2191,8 @@ def build_laspcem_report(
         "sem_path": resolved,
         "report_name": report_name,
         "setup_name": setup,
-        "exit_code": rc,
+        # 同 export/import：脚本宿主 app.Exit() 后恒为 1，不是成败判据（成败看 verified）
+        "script_exit_code": rc,
         "verified": verified,
         "port_count": ports,
         "results_dir_before": results_dir_before,
@@ -2255,6 +2445,8 @@ def import_aedt_as_sem(
     for s in sems:
         removed_scripts += _remove_generated_script(s, before_py)
     elapsed = round(time.time() - t0, 1)
+    # proc 就是 _spawn_script() 拉起的 laspcem.exe /session <导入脚本> 进程，returncode 是那个宿主进程的退出码。
+    # 但是rc固定是1 这是 LASPCEM 的固定行为（脚本调 app.Exit() 后宿主进程恒返回 1），
     rc = proc.returncode if proc is not None else None
 
     Path(log).write_text("\n".join([
@@ -2268,7 +2460,7 @@ def import_aedt_as_sem(
         f"stale_lock_removed={lock_removed}",
         f"removed_scripts={removed_scripts}",
         f"elapsed={elapsed}",
-        f"exit_code={rc}",
+        f"script_exit_code={rc}",
     ]) + "\n", encoding="utf-8")
 
     if not sems:
@@ -2322,7 +2514,8 @@ def import_aedt_as_sem(
         "setup_name": setups[0] if setups else "",
         "setup_candidates": setups[:5],
         "elapsed_seconds": elapsed,
-        "exit_code": rc,
+        # 同上：LASPCEM 导入脚本正常结束也返回 1，成败看 sem_paths / 产物，别拿它当判据
+        "script_exit_code": rc,
         "stale_lock_removed": lock_removed,
         "removed_scripts": removed_scripts,
         "script_path": script_path,

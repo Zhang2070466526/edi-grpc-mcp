@@ -26,8 +26,11 @@ import psutil
 from servers import mcp
 from servers.laspcem import project_registry
 from servers.laspcem.launcher import (
+    _busy_response,
     _check_explicit_setup,
+    _ctx_event,
     _kill_orphan_mpi_since,
+    _project_in_use,
     build_laspcem_report,
     clear_task_context,
     export_laspcem_snp,
@@ -314,6 +317,7 @@ def _run_solve_chain(
     setup_name: str = "",
     timeout_seconds: int = 7200,
     stall_seconds: float = 900.0,
+    file_quiet_seconds: float = 300.0,
     then_export: bool = False,
     then_report: bool = False,
     export_path: str = "",
@@ -337,7 +341,8 @@ def _run_solve_chain(
     # 后处理要独占工程 ⇒ 求解这一步始终关 GUI（否则导出会撞 PROJECT_IN_USE）
     solve_r = run_laspcem_solve(sem_path, setup_name=setup_name,
                                 timeout_seconds=timeout_seconds, close_gui=True,
-                                stall_seconds=stall_seconds)
+                                stall_seconds=stall_seconds,
+                                file_quiet_seconds=file_quiet_seconds)
     attempts = 1
     history: list[dict[str, Any]] = []
     # 早退（求解器在自适应阶段被掐）自动重跑：模型/设置没有任何报错，重跑通常能过。
@@ -354,7 +359,8 @@ def _run_solve_chain(
         _mark(steps, "solve", "RUNNING")
         solve_r = run_laspcem_solve(sem_path, setup_name=setup_name,
                                     timeout_seconds=timeout_seconds, close_gui=True,
-                                    stall_seconds=stall_seconds)
+                                    stall_seconds=stall_seconds,
+                                    file_quiet_seconds=file_quiet_seconds)
         attempts += 1
     # 恒给这两个键：只重试过才出现的话，消费方每次都要判空（契约成本）。
     # 没重试时 attempts=1、attempts_history=[]。
@@ -430,12 +436,105 @@ def _run_solve_chain(
     return out
 
 
+def _run_solve_batch_chain(
+    sem_path: str,
+    sem_paths: list[str] | None = None,
+    setup_name: str = "",
+    timeout_seconds: int = 7200,
+    stall_seconds: float = 900.0,
+    file_quiet_seconds: float = 300.0,
+    then_export: bool = True,
+    export_dir: str = "",
+    state: dict | None = None,
+    retry_on_early_exit: bool = True,
+    retry_attempts: int = 2,
+) -> dict[str, Any]:
+    """任务体：一批 .sem（一个 aedt 的多个 design）逐个「求解 → 导出」，部分失败不影响下游。
+
+    为什么要有它：多 design 的 aedt 一次导入会出 N 个 .sem，以前得调 N 次
+    run_laspcem_solve_async、各自成败还要人来汇总；这里一个 task_id 串完，
+    失败项落到 per_sem[*].error_code，成功的产物直接给在 snp_paths。
+
+    ⚠️ 第一个位置参数是 TaskRunner 固定塞进来的工程路径（= sem_paths[0]），
+    真正的批量清单走 `sem_paths` 关键字参数；两者都给时以 sem_paths 为准。
+    """
+    paths = list(sem_paths) if sem_paths else ([sem_path] if sem_path else [])
+    owner = project_registry.thread_owner()
+    total = len(paths)
+    steps = [{"name": Path(p).stem, "status": "PENDING"} for p in paths]
+    if state is not None:
+        state["steps"] = steps
+        state["phase"] = "solving"
+    per_sem: list[dict[str, Any]] = []
+    for idx, (sem, step) in enumerate(zip(paths, steps)):
+        event = _ctx_event()
+        if event is not None and event.is_set():
+            step["status"] = "CANCELLED"
+            for rest in steps[idx + 1:]:
+                rest["status"] = "CANCELLED"
+            per_sem.append({"sem_path": sem, "design": Path(sem).stem, "success": False,
+                            "error_code": "TASK_CANCELLED", "message": "任务被取消，未执行"})
+            break
+        step["status"] = "RUNNING"
+        if state is not None:
+            state["phase"] = "solving"
+            state["current_sem"] = sem       # 查询按它展示"当前在跑哪个 design"的进度
+            state["index"] = idx + 1
+        export_path = str(Path(export_dir) / f"{Path(sem).stem}.snp") if export_dir else ""
+        if owner:
+            project_registry.acquire(sem, owner, "solve")   # 逐个登记，别让并发的 export 抢同一个 .sem
+        try:
+            r = _run_solve_chain(sem, setup_name=setup_name, timeout_seconds=timeout_seconds,
+                                 stall_seconds=stall_seconds,
+                                 file_quiet_seconds=file_quiet_seconds,
+                                 then_export=then_export, then_report=False,
+                                 export_path=export_path, state=None,
+                                 retry_on_early_exit=retry_on_early_exit,
+                                 retry_attempts=retry_attempts)
+        finally:
+            if owner:
+                project_registry.release(sem, owner)
+        exp = r.get("export_result") or {}
+        ok = r.get("success") is True
+        per_sem.append({
+            "sem_path": sem, "design": Path(sem).stem, "success": ok,
+            "error_code": r.get("error_code"), "message": r.get("message"),
+            "snp_path": exp.get("output_path") if ok else None,
+            "data_rows": exp.get("data_rows"),
+            "solve_attempts": r.get("solve_attempts"),
+            "steps": r.get("steps"),
+            "solve_result": r.get("solve_result"),
+            "export_result": r.get("export_result"),
+        })
+        step["status"] = "SUCCEEDED" if ok else "FAILED"
+    ok_n = sum(1 for rec in per_sem if rec.get("success"))
+    if state is not None:
+        state["phase"] = "done" if ok_n == total and len(per_sem) == total else "failed"
+        state.pop("current_sem", None)
+    failed = [rec for rec in per_sem if not rec.get("success")]
+    out: dict[str, Any] = {
+        "success": ok_n == total and len(per_sem) == total,
+        "total": total, "succeeded": ok_n, "failed": total - ok_n,
+        "per_sem": per_sem,
+        "snp_paths": [rec["snp_path"] for rec in per_sem if rec.get("snp_path")],
+        "steps": steps,
+        "message": (f"批量求解：{ok_n}/{total} 个 design 完成"
+                    + ("" if not failed else "（失败项看 per_sem[*].error_code）")),
+    }
+    if failed:
+        # 顶层也要给个错误码，否则 laspcem_solve_query 只能落到兜底的 LASPECM_SOLVE_FAILED
+        out["error_code"] = str(failed[0].get("error_code") or "LASPECM_BATCH_PARTIAL")
+        out["retryable"] = any(bool((rec.get("solve_result") or {}).get("retryable")) for rec in failed)
+    return out
+
+
 @mcp.tool()
 def run_laspcem_solve_async(
     sem_path: str,
     setup_name: str = "",
     timeout_seconds: int = 7200,
     stall_seconds: int = 900,
+    file_quiet_seconds: int = 300,
     then_export: bool = False,
     then_report: bool = False,
     export_path: str = "",
@@ -456,7 +555,10 @@ def run_laspcem_solve_async(
         sem_path: `.sem` 工程绝对路径。
         setup_name: 求解 setup 名；留空自动探测。传错名字会**立刻**返回 SETUP_NOT_FOUND（不进队列）。
         timeout_seconds: 求解超时（后台线程内生效）。
-        stall_seconds: 卡死判定（求解器还在但日志/工程/CPU 这么久没进展 ⇒ SOLVE_STALLED）；0 = 关闭。
+        stall_seconds: 卡死判定：求解器还在、但日志/工程文件这么久没写入 ⇒ SOLVE_STALLED；0 = 关闭。
+            CPU 满烧但零 I/O（自旋/MPI 死等）也算卡死，判据见 file_quiet_seconds。
+        file_quiet_seconds: CPU 在涨但文件这么久（默认 300 s）没写 ⇒ 开始怀疑自旋，累计到
+            stall_seconds 判 `cpu_spin_no_io`。调小更早发现卡死，调大更宽容（长模态/超大网格）。
         then_export: 求解完成后自动导出 sNp（服务端执行，结果在 `export_result`）。
         then_report: 求解完成后自动建报告（结果在 `report_result`）。
         export_path: 指定 sNp 输出路径；留空落到默认产物目录（<result_dir>/export_laspcem_snp_<时间戳>.sNp，实际后缀按端口数 .s2p/.s4p）。
@@ -494,7 +596,8 @@ def run_laspcem_solve_async(
                   "steps": [s["name"] for s in steps]},
         state={"phase": "queued", "steps": steps},
         setup_name=setup_name, timeout_seconds=timeout_seconds,
-        stall_seconds=stall_seconds, then_export=then_export, then_report=then_report,
+        stall_seconds=stall_seconds, file_quiet_seconds=file_quiet_seconds,
+        then_export=then_export, then_report=then_report,
         export_path=export_path, report_name=report_name, port_count=port_count,
         retry_on_early_exit=retry_on_early_exit,
         retry_attempts=retry_attempts,
@@ -502,6 +605,97 @@ def run_laspcem_solve_async(
     if resp.get("success"):
         resp["setup_name"] = setup_name
         resp["steps"] = [s["name"] for s in steps]
+    return resp
+
+
+@mcp.tool()
+def run_laspcem_solve_batch_async(
+    sem_paths: list[str],
+    setup_name: str = "",
+    then_export: bool = True,
+    export_dir: str = "",
+    timeout_seconds: int = 7200,
+    stall_seconds: int = 900,
+    file_quiet_seconds: int = 300,
+    retry_on_early_exit: bool = True,
+    retry_attempts: int = 2,
+) -> dict[str, Any]:
+    """批量求解 + 导出：一次提交多个 .sem（如 import_aedt_as_sem 返回的 sem_paths），串行跑完逐个出 sNp。
+
+    用法：把 Rect400 的两个 design 一起求解并导出
+
+    多 design 的 aedt 导入后会得到 N 个 .sem，用这个工具一个 task_id 串完：
+    不需要逐个提交、也不用自己汇总成败 —— 失败项看 `per_sem[*].error_code`，
+    成功的产物直接给在 `snp_paths`。
+
+    Args:
+        sem_paths: `.sem` 绝对路径列表（≥1，重复项自动去重）。
+        setup_name: setup 名；留空各自自动探测。显式传时**每个**工程都必须有这个 setup，否则立刻报错。
+        then_export: 每个工程求解完成后自动导出 sNp（默认 True）。
+        export_dir: sNp 输出目录；空 = 默认产物目录。非空时文件名取 `<sem 文件名>.s<N>p`。
+        timeout_seconds: 单个工程求解超时。
+        stall_seconds: 单个工程卡死判定（0 = 关闭）。
+        file_quiet_seconds: CPU 在涨但文件这么久没写 ⇒ 开始算自旋，累计到 stall_seconds 判卡死。
+        retry_on_early_exit: 求解器在自适应阶段被提前终止（SOLVER_EXITED_EARLY）时自动重跑。
+        retry_attempts: 最多重跑几次（默认 2，合计最多 3 次），策略同 run_laspcem_solve_async。
+
+    Returns:
+        {"success": True, "task_id": "…", "status": "QUEUED", "total": 2,
+         "sem_paths": [...], "steps": ["<design1>", "<design2>"], "message": "…"}
+        查询用 `laspcem_solve_query(task_id=…)`；完成体里 `per_sem` 每项含
+        sem_path/design/success/snp_path/data_rows/error_code，另有 `snp_paths` 汇总。
+    """
+    if not sem_paths:
+        return error_response("INVALID_PARAMETERS", "sem_paths 不能为空",
+                              hint="先 import_aedt_as_sem 拿 sem_paths，或直接传 .sem 路径列表")
+
+    resolved_list: list[str] = []
+    for raw in sem_paths:
+        try:
+            one = validate_file(raw, (".sem",))
+        except (FileNotFoundError, ValueError) as exc:
+            return error_response("INVALID_PATH", str(exc), sem_path=str(raw or ""))
+        if one not in resolved_list:
+            resolved_list.append(one)
+    if not resolved_list:
+        return error_response("INVALID_PARAMETERS", "sem_paths 里没有可用的 .sem")
+
+    # 导出目录提前建好：LASPCEM 只认已存在的目录，否则每个 design 都会白跑一次求解才报导出失败
+    if export_dir:
+        try:
+            Path(export_dir).mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            return error_response("INVALID_PATH", f"export_dir 不可用：{exc}", export_dir=export_dir)
+
+    # 显式 setup 名要每个都认；不认就别排队（等半小时才发现名字错最贵）
+    for one in resolved_list:
+        bad_setup = _check_explicit_setup(one, setup_name)
+        if bad_setup:
+            bad_setup["sem_path"] = one
+            return bad_setup
+    for one in resolved_list:
+        held = _project_in_use(one)
+        if held:
+            return _busy_response(held, "批量求解")
+
+    steps = [{"name": Path(p).stem, "status": "PENDING"} for p in resolved_list]
+    resp = _submit_laspcem_task(
+        _run_solve_batch_chain, resolved_list[0],
+        metadata={"sem_paths": resolved_list, "sem_path": resolved_list[0],
+                  "setup_name": setup_name, "operation": "solve_batch",
+                  "steps": [Path(p).stem for p in resolved_list]},
+        state={"phase": "queued", "steps": steps},
+        setup_name=setup_name, timeout_seconds=timeout_seconds,
+        stall_seconds=stall_seconds, file_quiet_seconds=file_quiet_seconds,
+        then_export=then_export, export_dir=export_dir,
+        sem_paths=resolved_list,          # 第一个位置参数由 TaskRunner 塞 sem_paths[0]
+        retry_on_early_exit=retry_on_early_exit, retry_attempts=retry_attempts,
+    )
+    if resp.get("success"):
+        resp["total"] = len(resolved_list)
+        resp["sem_paths"] = resolved_list
+        resp["steps"] = [Path(p).stem for p in resolved_list]
+        resp["message"] = f"批量求解任务已提交（{len(resolved_list)} 个 design，后台串行执行）"
     return resp
 
 
@@ -514,8 +708,12 @@ def laspcem_solve_query(task_id: str, wait_seconds: int = 0) -> dict[str, Any]:
     """查询 LASPCEM 求解任务（配合 run_laspcem_solve_async 的 task_id）。
 
     运行中回传 `phase`（solving/exporting/reporting）、`elapsed_seconds`、`adapt_iterations`、
-    `last_log_line`；完成后回传 `solve_result` 以及服务端串出来的 `export_result` /
-    `report_result`（取决于提交时的 then_* 参数）。
+    `last_log_line`，以及三个「还在动吗」的判据：`log_age_seconds`（日志多久没写）、
+    `sem_age_seconds`、`solver_cpu_busy_pct`（≈100 且日志不动 ⇒ 在自旋，不是在算），
+    还有 `solver_rank_expected/actual`（mpiexec -n N 与实际 phofem 数）。
+    完成后回传 `solve_result` 以及服务端串出来的 `export_result` /
+    `report_result`（取决于提交时的 then_* 参数）；批量任务的完成体是
+    `per_sem[]` + `snp_paths`，运行中另有 `batch_index` 表示在跑第几个 design。
 
     Args:
         task_id: run_laspcem_solve_async 返回的 task_id。
@@ -551,10 +749,13 @@ def laspcem_solve_query(task_id: str, wait_seconds: int = 0) -> dict[str, Any]:
             out["steps"] = state["steps"]
         if snap.get("started_at"):
             out["elapsed_seconds"] = round(time.time() - snap["started_at"], 1)
-        sem = (snap.get("metadata") or {}).get("sem_path")
+        # 批量任务：取任务体登记的「当前在跑哪个 design」，否则进度永远停在第一个工程
+        sem = state.get("current_sem") or (snap.get("metadata") or {}).get("sem_path")
         if sem:
             # 只算本次任务开始后的日志，避免把上一个任务的 Iter/末行当成本次进度
             out.update(_cached_progress(sem, since=snap.get("started_at") or 0.0))
+            if state.get("index"):
+                out["batch_index"] = state["index"]
         return out
 
     _reap(task_id, snap)
@@ -570,7 +771,8 @@ def laspcem_solve_query(task_id: str, wait_seconds: int = 0) -> dict[str, Any]:
         # 失败体也要透出"跑了几次/可不可重试"：只透 steps+各阶段结果的话，
         # 调用方拿到 SOLVER_EXITED_EARLY 还得再翻 solve_result 才知道重试过几次。
         for key in ("steps", "solve_result", "export_result", "report_result",
-                    "solve_attempts", "solve_skipped", "retryable"):
+                    "solve_attempts", "solve_skipped", "retryable",
+                    "per_sem", "snp_paths", "total", "succeeded", "failed", "sem_paths"):
             if key in result:
                 resp[key] = result[key]
         # 外层 hint 是错误码词典查的（SOLVE_TIMEOUT → do_not_retry），内层 solve_result
@@ -584,7 +786,8 @@ def laspcem_solve_query(task_id: str, wait_seconds: int = 0) -> dict[str, Any]:
            "phase": "done", "message": "任务完成"}
     if isinstance(result, dict):
         for key in ("steps", "solve_result", "export_result", "report_result",
-                    "solve_skipped", "solve_attempts"):
+                    "solve_skipped", "solve_attempts",
+                    "per_sem", "snp_paths", "total", "succeeded", "failed", "sem_paths"):
             if key in result:
                 out[key] = result[key]
     return out
