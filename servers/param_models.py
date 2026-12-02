@@ -116,7 +116,8 @@ class PortPair(_Loose):
 class ChartSeries(_Loose):
     """一条曲线。"""
 
-    name: str | None = Field(default=None, description="图例名；空=不显示图例，非空时全图必须唯一")
+    # 空/缺失 name ≠ 无图例：exe 仍画右侧图例框，只是里面没有文字（2026-12-02 真机复现）。
+    name: str | None = Field(default=None, description="图例名；空/缺失时图例框仍在但不显示文字，非空时全图必须唯一")
     points: list[list[float]] | None = Field(
         default=None, description="数据点数组 [[x, y], ...]（非空、有限数值）")
 
@@ -125,8 +126,10 @@ class ChartMark(_Loose):
     """一个标注点。"""
 
     series: str | None = Field(default=None, description="所属曲线的 name（必须精确匹配已有 series）")
-    point: list[float] | None = Field(default=None, description="标注坐标 [x, y]（必须精确匹配该曲线上的点）")
-    label: str | None = Field(default=None, description="标注文字")
+    # point 只用来定位标注画在哪个数据点上，不会把坐标画出来；要显示数值得写进 label。
+    point: list[float] | None = Field(
+        default=None, description="标注定位坐标 [x, y]（必须精确匹配该曲线上的点）；只用于定位，不显示坐标，要显示请写进 label")
+    label: str | None = Field(default=None, description="标注文字（可含坐标，如 \"峰值 (2, 4)\"）")
 
 
 # ---------------------------------------------------------------- 报告导出
