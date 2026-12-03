@@ -61,9 +61,11 @@ _PENDING_ACTION_TTL = 300      # 待确认操作有效期 5 分钟
 # 破坏性工具：Chat 层需用户确认后才执行（仅工具名匹配，参数条件在下方单独处理）
 _DESTRUCTIVE_CHAT_TOOLS = {
     "delete_component_from_schematic",
+    "delete_wire",
     "replace_schematic_components_from_csv",
     "replace_port_component",
     "load_schematic_from_file",   # 整体替换原理图，无条件确认
+    "run_schematic_layout",       # 器件重排布 + 重布线并保存，覆盖现有布局
     "clear_schematic",               # 清空原理图，无条件确认
     "close_edi_project",          # 确认时需要 need_save=true
 }
@@ -902,7 +904,10 @@ _TOOL_LABELS: dict[str, str] = {
     "add_ideal_component": "加理想器件",
     "clear_schematic": "清空原理图",
     "add_wire": "连线",
+    "delete_wire": "删除连线",
     "update_schematic_components_transform": "批量变换",
+    "get_schematic_layout_endpoints": "布局端点",
+    "run_schematic_layout": "优化布局",
     "create_workspace": "创建工作区",
     "switch_workspace": "切换工作区",
     "get_current_workspace_path": "当前工作区",

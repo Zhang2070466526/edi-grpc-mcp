@@ -284,3 +284,122 @@ def test_update_transform_failure_keeps_details(monkeypatch):
     assert r["success"] is False
     assert r["details"]["failures"] == ["components[0]: component not found"]
     assert "total" not in r and "components" not in r
+
+
+# ── delete_wire / 布局优化（71/72） ──────────────────────
+
+def test_delete_wire_payload(monkeypatch, fake_caller):
+    from servers.eda import schematic_ops as so
+    ecserver_pb2, calls, _fake = fake_caller
+    monkeypatch.setattr(so, "require_project_path", lambda p: (p, None))
+    monkeypatch.setattr(so, "call_grpc", _fake)
+    so.delete_wire("C:/test.epp", "R1", 0, "C1", 1)
+    assert calls[-1][0] == ecserver_pb2.DELETE_WIRE
+    assert calls[-1][1] == {
+        "project_path": "C:/test.epp",
+        "first_instance_name": "R1", "first_pin_index": 0,
+        "second_instance_name": "C1", "second_pin_index": 1,
+    }
+
+
+def test_delete_wire_rejects_bad_pin_index(monkeypatch):
+    from servers.eda import schematic_ops as so
+    monkeypatch.setattr(so, "require_project_path", lambda p: (p, None))
+    monkeypatch.setattr(so, "call_grpc", lambda *a, **k: {"success": True})
+    for bad in (-1, 2147483648, 1.5, "0", True):
+        r = so.delete_wire("C:/test.epp", "R1", bad, "C1", 0)
+        assert r["success"] is False and r["error_code"] == "INVALID_PARAMETERS", bad
+    r = so.delete_wire("C:/test.epp", "R1", 0, "R1", 0)
+    assert r["success"] is False and r["error_code"] == "INVALID_PARAMETERS"
+
+
+def test_get_schematic_layout_endpoints_payload(monkeypatch, fake_caller):
+    from servers.eda import schematic_ops as so
+    ecserver_pb2, calls, _fake = fake_caller
+    monkeypatch.setattr(so, "require_project_path", lambda p: (p, None))
+    monkeypatch.setattr(so, "call_grpc", _fake)
+    so.get_schematic_layout_endpoints("C:/test.epp")
+    assert calls[-1][0] == ecserver_pb2.OPTIMIZE_SCHEMATIC_LAYOUT
+    assert calls[-1][1] == {"project_path": "C:/test.epp", "action": "get"}
+
+
+def test_run_schematic_layout_payload(monkeypatch, fake_caller):
+    from servers.eda import schematic_ops as so
+    ecserver_pb2, calls, _fake = fake_caller
+    monkeypatch.setattr(so, "require_project_path", lambda p: (p, None))
+    monkeypatch.setattr(so, "call_grpc", _fake)
+    so.run_schematic_layout("C:/test.epp", [{"chain_index": 1, "endpoint_instance_name": "Term1"}])
+    assert calls[-1][0] == ecserver_pb2.OPTIMIZE_SCHEMATIC_LAYOUT
+    assert calls[-1][1] == {
+        "project_path": "C:/test.epp", "action": "run",
+        "chains": [{"chain_index": 1, "endpoint_instance_name": "Term1"}],
+    }
+
+
+def test_run_schematic_layout_rejects_bad_chains(monkeypatch):
+    from servers.eda import schematic_ops as so
+    monkeypatch.setattr(so, "require_project_path", lambda p: (p, None))
+    monkeypatch.setattr(so, "call_grpc", lambda *a, **k: {"success": True})
+    for chains in (
+        [],
+        [{"chain_index": 0, "endpoint_instance_name": "T1"}],
+        [{"chain_index": "1", "endpoint_instance_name": "T1"}],
+        [{"chain_index": 1, "endpoint_instance_name": ""}],
+        [{"chain_index": 1, "endpoint_instance_name": "T1"},
+         {"chain_index": 1, "endpoint_instance_name": "T2"}],
+        [{"endpoint_instance_name": "T1"}],
+    ):
+        r = so.run_schematic_layout("C:/test.epp", chains)
+        assert r["success"] is False and r["error_code"] == "INVALID_PARAMETERS", chains
+
+
+def test_get_schematic_layout_endpoints_lifts_chains(monkeypatch):
+    from servers.eda import schematic_ops as so
+    monkeypatch.setattr(so, "require_project_path", lambda p: (p, None))
+    monkeypatch.setattr(so, "call_grpc", lambda *a, **k: {
+        "success": True, "status": "SUCCEEDED",
+        "details": {"action": "get", "chain_count": 2,
+                    "chains": [{"chain_index": 1, "endpoint_instance_names": ["Term1", "Term2"]},
+                               {"chain_index": 2, "endpoint_instance_names": []}]},
+    })
+    r = so.get_schematic_layout_endpoints("C:/test.epp")
+    assert r["success"] is True
+    assert r["chains"] == [
+        {"chain_index": 1, "endpoint_instance_names": ["Term1", "Term2"]},
+        {"chain_index": 2, "endpoint_instance_names": []},
+    ]
+    assert r["total"] == 2
+    assert "details" not in r
+
+
+def test_get_schematic_layout_endpoints_zero_chains_not_runnable(monkeypatch):
+    """chain_count=0（原理图没有可布局链路）不能报 runnable=True。"""
+    from servers.eda import schematic_ops as so
+    monkeypatch.setattr(so, "require_project_path", lambda p: (p, None))
+    monkeypatch.setattr(so, "call_grpc", lambda *a, **k: {
+        "success": True, "status": "SUCCEEDED",
+        "details": {"action": "get", "chain_count": 0, "chains": []},
+    })
+    r = so.get_schematic_layout_endpoints("C:/test.epp")
+    assert r["success"] is True
+    assert r["total"] == 0 and r["chains"] == []
+    assert r["runnable"] is False
+    assert "没有可布局的链路" in r["warning"]
+    assert "chains_without_endpoints" not in r
+
+
+def test_get_schematic_layout_endpoints_marks_empty_candidate_chains(monkeypatch):
+    """任一条链路缺端点候选时 runnable=False 并给出空候选链路编号。"""
+    from servers.eda import schematic_ops as so
+    monkeypatch.setattr(so, "require_project_path", lambda p: (p, None))
+    monkeypatch.setattr(so, "call_grpc", lambda *a, **k: {
+        "success": True, "status": "SUCCEEDED",
+        "details": {"action": "get", "chain_count": 2, "chains": [
+            {"chain_index": 1, "endpoint_instance_names": ["TermG1"]},
+            {"chain_index": 3, "endpoint_instance_names": []},
+        ]},
+    })
+    r = so.get_schematic_layout_endpoints("C:/test.epp")
+    assert r["runnable"] is False
+    assert r["chains_without_endpoints"] == [3]
+    assert "链路 [3]" in r["warning"]

@@ -107,6 +107,10 @@ enum EventType {
   SMART_SEARCH_KNOWLEDGE = 66;
   LIST_KNOWLEDGE_INDEX_CATEGORIES = 67;
   GET_CURRENT_WORKSPACE_SUMMARY = 68;
+  MCP_SEARCH_KNOWLEDGE = 69;
+
+  OPTIMIZE_SCHEMATIC_LAYOUT = 71;
+  DELETE_WIRE = 72;
 }
 ```
 
@@ -145,6 +149,7 @@ enum EventType {
 - `ADD_IDEAL_COMPONENT`：按指定场景坐标新增内置器件，使用工厂默认参数，不自动排布。
 - `CLEAR_SCHEMATIC`：清空指定工程原理图中的全部器件和网段，并保存工程。
 - `ADD_WIRE`：连接指定工程内两个器件的指定引脚，按需创建或合并网段并保存。
+- `DELETE_WIRE`：只删除指定引脚之间的直连线段，保留器件和其余连线。
 - `GET_CURRENT_WORKSPACE`：查询程序当前实际加载的工作区目录。
 - `GET_CURRENT_WORKSPACE_SUMMARY`：获取当前工作区的工程 epp 文件列表及本地性能模型概要。
 - `USE_SCHEMATIC_FROM_LIBRARY_CREATE_PROJECT`：从在线原理图库下载内容，在当前工作区创建并打开新工程。
@@ -178,6 +183,8 @@ enum EventType {
 - `RAG_SEARCH_KNOWLEDGE`：按自然语言进行知识 RAG 相关度检索，原样返回 REST JSON 响应。
 - `SMART_SEARCH_KNOWLEDGE`：按自然语言进行知识智能检索并生成带引用的回答，原样返回 REST JSON 响应。
 - `LIST_KNOWLEDGE_INDEX_CATEGORIES`：查询知识索引分类树，原样转发 HTTP 响应正文。
+- `MCP_SEARCH_KNOWLEDGE`：转发 MCP 知识条件搜索，原样返回 HTTP 响应正文。
+- `OPTIMIZE_SCHEMATIC_LAYOUT`：分阶段执行原理图优化布局；`get` 按链路返回可选端点器件，`run` 根据每条链路指定的端点完成器件排布、网络重布线和工程保存。
 ## 4. payload_json 示例
 
 ### OPEN_PROJECT
@@ -342,6 +349,8 @@ AC, BudNF, BudNFdeg, V_1Tone, Options, MeasEqn, Mixer
 - `instance_name` 为原理图上的器件实例名，精确匹配。
 - 支持更新原理图上任意普通器件；不属于下述特殊类型的器件只能更新其 `paramsInfo_` 中已经存在的参数，不能新增参数。
 - `parameters` 必须为非空对象；只更新请求中提供的参数，其他参数保持原值。
+- 普通参数沿用参数窗口的编辑限制：`NoEditable=true` 或窗口禁止编辑值的参数不可通过接口改值；`SwitchFilter` 的普通参数不可修改。
+- 参数定义包含 `Options` 时，`value` 必须与一个选项完全匹配，且不能传 `unit`；其他参数的 `unit` 如提供，必须在该参数定义的 `Unit` 列表中。例如，更新 `Hybrid90` 或 `Hybrid180` 可传 `"parameters":{"CheckPassivity":{"value":"NO"}}`，可选值为 `YES` / `NO`。
 - `HarmonicBalance` 和 `XDB` 支持根据 `Freq[1]`、`Order[1]` 模板新增更大下标的 `Freq[x]`、`Order[x]` 参数；频率与阶数必须同下标成对存在，且下标从 1 开始连续。
 - `P_nToneG` 和 `P_nTone` 支持根据 `Freq[1]`、`P[1]` 模板独立新增 `Freq[x]` 或 `P[x]`；两类参数不要求成对或连续。
 - 更新 `SweepVar` 时，原理图中必须存在 `Var` 器件，且至少一个 `Var` 器件包含与其 `value` 完全相同的变量名。
@@ -428,6 +437,163 @@ AC, BudNF, BudNFdeg, V_1Tone, Options, MeasEqn, Mixer
 - 所有目标状态已经一致时仍返回成功，但不新增撤销记录，也不触发工程保存。
 - 最终事件的 `payload_json` 包含 `project_path`、`component_count`、`components`；成功时 `components` 按请求顺序返回本批器件的更新后完整信息，元素结构与 `GET_SCHEMATIC_COMPONENT_INFO.component` 一致，包含实际器件及引脚坐标。失败原因见最终事件的 `message`。
 
+### OPTIMIZE_SCHEMATIC_LAYOUT
+
+该接口用于对指定工程的原理图执行完整优化布局，包括器件重新排布和网络重新布线。接口通过 `action` 分为两个阶段：
+
+- `get`：获取当前原理图中每条链路可选的端点器件。
+- `run`：为每条链路指定一个端点器件，并执行完整优化布局。
+
+建议先调用 `get` 获取最新链路信息，再根据返回结果调用 `run`。`get` 和 `run` 是两次独立的 `PerformAction` 调用。为避免任务冲突并便于匹配 `FetchEvent` 返回结果，建议为两次调用使用不同的 `task_id`；同一时刻尚未完成的任务不能使用重复的 `task_id`。
+
+#### action=get：获取链路端点
+
+请求的 `payload_json`：
+
+```json
+{
+  "project_path": "C:/path/to/project.epp",
+  "action": "get"
+}
+```
+
+- `project_path`：必填，必须指向已存在的 `.epp` 工程文件。
+- `action`：必填，获取端点时固定为小写字符串 `"get"`。
+- 服务端复用已经打开的工程；工程尚未打开时，会打开对应工程并取得其原理图编辑器。
+- `get` 只分析当前原理图的链路和端点，不修改器件位置、不修改连线，也不保存工程。
+- 链路划分与正式布局使用相同的连通分区算法，因此返回的 `chain_index` 可以直接用于后续 `run` 请求。
+- 当前端点候选为链路内的 `TermG` 和 `P_nToneG` 器件。
+
+成功时，最终事件的 `payload_json` 示例：
+```json
+{
+  "project_path": "C:/path/to/project.epp",
+  "action": "get",
+  "chain_count": 2,
+  "chains": [
+    {
+      "chain_index": 1,
+      "endpoint_instance_names": ["Term1", "Term2"]
+    },
+    {
+      "chain_index": 2,
+      "endpoint_instance_names": ["P1", "Term3"]
+    }
+  ]
+}
+```
+
+- `project_path`：请求中的工程路径。
+- `action`：固定为 `"get"`。
+- `chain_count`：当前原理图的链路数量。
+- `chains`：按链路分组的端点候选列表。
+- `chains[].chain_index`：链路编号，从 `1` 开始。
+- `chains[].endpoint_instance_names`：当前链路内可以选作布局起点的端点器件实例名数组。
+
+没有端点候选的链路仍会返回，例如：
+
+```json
+{
+  "chain_index": 3,
+  "endpoint_instance_names": []
+}
+```
+
+当前 `run` 协议要求每条链路都必须指定一个有效端点。如果 `get` 返回的任一链路端点数组为空，则该链路无法构造有效的 `run` 请求，应先检查或调整原理图拓扑。
+
+#### action=run：执行优化布局
+
+调用方应从 `get` 返回的每条链路中选择一个端点，并将链路编号和所选端点实例名传给 `run`。
+
+请求的 `payload_json`：
+```json
+{
+  "project_path": "C:/path/to/project.epp",
+  "action": "run",
+  "chains": [
+    {
+      "chain_index": 1,
+      "endpoint_instance_name": "Term1"
+    },
+    {
+      "chain_index": 2,
+      "endpoint_instance_name": "P1"
+    }
+  ]
+}
+```
+
+- `project_path`：必填，必须指向已存在的 `.epp` 工程文件。
+- `action`：必填，执行布局时固定为小写字符串 `"run"`。
+- `chains`：必填，必须为非空数组，并且必须覆盖当前原理图的全部链路。
+- `chains[].chain_index`：必填，大于等于 `1` 的整数；同一次请求中不能重复。
+- `chains[].endpoint_instance_name`：必填，非空字符串，必须是对应链路的端点候选器件实例名。
+- 每条链路只能指定一个端点器件，该器件将作为对应链路的布局起点。
+- `run` 中的链路数组顺序不影响布局，服务端按照 `chain_index` 识别链路。
+- 端点名称匹配不区分大小写；最终事件返回原理图中的规范实例名。
+- 如果 `get` 后原理图拓扑发生变化，原有链路编号或端点名称可能失效，应重新执行 `get`。
+
+布局成功时，最终事件的 `payload_json` 示例：
+```json
+{
+  "project_path": "C:/path/to/project.epp",
+  "action": "run",
+  "chain_count": 2,
+  "chains": [
+    {
+      "chain_index": 1,
+      "endpoint_instance_name": "Term1"
+    },
+    {
+      "chain_index": 2,
+      "endpoint_instance_name": "P1"
+    }
+  ]
+}
+```
+
+- `project_path`：请求中的工程路径。
+- `action`：固定为 `"run"`。
+- `chain_count`：本次布局使用的链路数量。
+- `chains`：本次布局实际采用的链路起点。
+- `chains[].chain_index`：链路编号。
+- `chains[].endpoint_instance_name`：该链路实际采用的端点器件规范实例名。
+
+#### PerformAction 完整请求示例
+
+获取链路端点：
+```json
+{
+  "client_uuid": "layout-client-001",
+  "task_id": "layout-get-001",
+  "type": "OPTIMIZE_SCHEMATIC_LAYOUT",
+  "payload_json": "{\"project_path\":\"C:/path/to/project.epp\",\"action\":\"get\"}"
+}
+```
+
+执行优化布局：
+```json
+{
+  "client_uuid": "layout-client-001",
+  "task_id": "layout-run-001",
+  "type": "OPTIMIZE_SCHEMATIC_LAYOUT",
+  "payload_json": "{\"project_path\":\"C:/path/to/project.epp\",\"action\":\"run\",\"chains\":[{\"chain_index\":1,\"endpoint_instance_name\":\"Term1\"},{\"chain_index\":2,\"endpoint_instance_name\":\"P1\"}]}"
+}
+```
+最终结果应从 `FetchEvent` 中按 `task_id` 匹配。成功事件的主要字段为：
+```json
+{
+  "client_uuid": "layout-client-001",
+  "task_id": "layout-run-001",
+  "event_type": "OPTIMIZE_SCHEMATIC_LAYOUT",
+  "status": "RESULT_STATUS_SUCCESS",
+  "message": "原理图布局完成，工程已保存",
+  "payload_json": "{\"action\":\"run\",\"chain_count\":2,\"chains\":[{\"chain_index\":1,\"endpoint_instance_name\":\"Term1\"},{\"chain_index\":2,\"endpoint_instance_name\":\"P1\"}],\"project_path\":\"C:/path/to/project.epp\"}"
+}
+```
+失败事件的 `status` 为 `RESULT_STATUS_FAILED`，具体失败原因位于 `message`。
+
+
 ### DELETE_SIMULATION_COMPONENT
 
 ```json
@@ -512,6 +678,7 @@ AC, BudNF, BudNFdeg, V_1Tone, Options, MeasEqn, Mixer
 ```
 
 - 单查的 `component` 和列表的 `components[]` 均包含 `instance_name`、`component_type`、`general_type`、`sub_type`、`active_state`、`state`、完整的 `parameters`，以及以下字段。
+- 两个查询接口的 `general_type`、`sub_type` 分别按编号读取程序目录下 `config/config.ini` 的 `[TestModule]` → `general_types`、`sub_types`，返回配置中的中文名称而非编号。例如编号 `29` / `62` 返回 `放大器(低噪声放大器)` / `低噪声放大器`。无编号或未配置的编号对应字段返回空字符串。
 
 | 字段 | 含义 |
 | --- | --- |
@@ -953,6 +1120,23 @@ AC, BudNF, BudNFdeg, V_1Tone, Options, MeasEqn, Mixer
 
 上述四个知识库任务均使用当前登录用户的 Bearer Token。HTTP 返回的完整 JSON 对象原样写入最终事件的 `payload_json`；gRPC 最终事件固定为 `RESULT_STATUS_SUCCESS`，不根据 HTTP 状态码或响应中的 `code` 判定失败。HTTP 未返回可解析 JSON 时，payload 返回调用或解析错误信息，任务状态仍为成功。
 
+### MCP_SEARCH_KNOWLEDGE
+
+转发到 `POST /api/v1/knowledge/knowledges/mcp-search`，使用当前登录用户的 Bearer Token。Postman 请求示例：
+
+```json
+{
+  "client_uuid": "postman-test-client",
+  "task_id": "mcp-search-knowledge-001",
+  "type": "MCP_SEARCH_KNOWLEDGE",
+  "payload_json": "{\"keyword\":[\"滤波器\"],\"category\":\"device\",\"page\":1,\"page_size\":15}"
+}
+```
+
+`page`、`page_size` 如有提供，转成 HTTP URL 查询参数；其余字段原样作为 HTTP JSON 请求体，不在 gRPC 层校验业务字段，不自动合并分页。可传 `{}` 使用下游默认查询。
+
+已受理任务的最终事件固定为 `RESULT_STATUS_SUCCESS`，不根据 HTTP 状态码或响应中的 `code` 判定失败。`payload_json` 原样返回 HTTP 响应正文；没有收到正文时为空，调用错误见事件 `message`。
+
 ### LIST_KNOWLEDGE_INDEX_CATEGORIES
 
 转发至 `GET /api/v1/knowledge/index-categories`，使用当前登录用户的 Bearer Token，不发送 HTTP 请求体。
@@ -1140,6 +1324,21 @@ AC, BudNF, BudNFdeg, V_1Tone, Options, MeasEqn, Mixer
 - 新增连线及网段合并作为一个可撤销操作，提交后保存工程；保存失败时撤销本次操作。成功提示“连线添加成功，工程已保存”。
 - 最终事件 `payload_json` 始终为 `"{}"`；失败原因通过 `message` 返回，例如器件或引脚不存在、保存失败。
 
+### DELETE_WIRE
+
+Postman 的 `PerformAction` 请求示例：
+
+```json
+{
+  "client_uuid": "postman-test-client-001",
+  "task_id": "postman-delete-wire-001",
+  "type": "DELETE_WIRE",
+  "payload_json": "{\"project_path\":\"D:/projects/test/test.epp\",\"first_instance_name\":\"R1\",\"first_pin_index\":0,\"second_instance_name\":\"C1\",\"second_pin_index\":1}"
+}
+```
+
+五个业务字段及其校验同 `ADD_WIRE`，两端可互换。只删除两个引脚间唯一的直连线段；同属一个网段但没有直连，或存在多条直连无法唯一定位时，任务失败且不改动工程。删除后按需拆分网段并保存；保存失败则撤销。最终事件的 `payload_json` 为 `"{}"`，结果或失败原因见 `message`。
+
 ### CLEAR_SCHEMATIC
 
 ```json
@@ -1186,6 +1385,7 @@ AC, BudNF, BudNFdeg, V_1Tone, Options, MeasEqn, Mixer
 - `component_uuid` 为工作区模型库中的 Component UUID，按 `Uuid::isValid()` 校验，不能假定它等于 MMS 的 `original_uuid`。
 - `position` 必须为对象，`x`、`y` 均为有限数值，不能使用字符串或省略。坐标是原理图场景坐标，不是屏幕坐标，原函数会将其吸附到网格。
 - UI 线程直接调用 `SchematicEditor::placeComponentFromExternalCall`：查找 Component 最新版本，使用第一个符号变体中的第一个符号，通过撤销命令放置并保存工程。
+- 放置前从该 Component 的 `dep` 校验并恢复运行目录中的模型文件，覆盖同名旧缓存，保证器件构造时能够读取参数。普通拟合需要 JSON、DS，交调表混频器还需 IMT；反演模型需要 JSON、NET；参数化、理想、驻波比模型及多功能芯片本体只需 JSON。参数化 SNP 依赖会校验，多功能芯片会递归准备子模型。文件缺失、无效或写入失败时返回失败，不放置器件。
 - 不自动下载模型、不额外设置参数、不自动避让重叠、不返回器件实例名。模型不存在、编辑器忙碌、缺少符号或保存失败时返回具体原因。
 - `LOAD_PERFORMANCE_COMPONENT_FROM_MMS` 导入后需等待模型库扫描完成，再调用本接口，否则可能暂时查不到 Component。
 - 最终事件 `payload_json` 为 `"{}"`；成功提示“性能器件添加成功，工程已保存”，失败原因位于 `message`。
@@ -1374,6 +1574,7 @@ enum ResultStatus {
 - `ADD_IDEAL_COMPONENT`：成功返回 `instance_name`，失败返回 `{}`，具体原因位于 `message`
 - `CLEAR_SCHEMATIC`：最终事件为 `{}`，清空成功提示或具体失败原因位于 `message`
 - `ADD_WIRE`：最终事件为 `{}`，新增成功、已连接提示或具体失败原因位于 `message`
+- `DELETE_WIRE`：最终事件为 `{}`，删除结果或失败原因位于 `message`
 - `GET_CURRENT_WORKSPACE`：`workspace_path`，当前实际加载的工作区目录
 - `GET_CURRENT_IDENTITY`：`account_id`，当前登录用户的身份标识
 - `USE_SCHEMATIC_FROM_LIBRARY_CREATE_PROJECT` / `USE_SCHEMATIC_FROM_LIBRARY_IMPORT`：成功返回 `project_path`、`schematic_uuid`、`component_count`、`net_segment_count`；失败返回 `{}`
@@ -1395,8 +1596,10 @@ enum ResultStatus {
 - `LIST_SKILL_SYNC_SKILLS` / `GET_SKILL_SYNC_SKILL` / `CHECK_SKILL_SYNC_SKILLS`：任务状态固定为成功，原样返回 REST JSON 响应
 - `SEARCH_KNOWLEDGE` / `GET_KNOWLEDGE_DETAIL` / `RAG_SEARCH_KNOWLEDGE` / `SMART_SEARCH_KNOWLEDGE`：任务状态固定为成功，原样返回知识库 REST 响应
 - `LIST_KNOWLEDGE_INDEX_CATEGORIES`：`category` 可选；任务状态固定为成功，原样返回 HTTP 响应正文
+- `MCP_SEARCH_KNOWLEDGE`：任务状态固定为成功，原样返回 HTTP 响应正文
 - `AI_ASSISTANT_PERMISSION_CHECK`：任务状态固定为成功，原样返回权限校验服务的 `code`、`message`、`data`
 - `GENERATE_SCHEMATIC_FROM_NETLIST`：`project_path`、`netlist_path`、`schematic_path`、`clear_before_import`、`symbols_added`、`nets_added`、`lines_added`、`net_points_added`
+- `OPTIMIZE_SCHEMATIC_LAYOUT`：`get` 最终事件返回 `project_path`、`action`、`chain_count` 和按链路分组的 `chains`，其中每组包含 `chain_index` 与 `endpoint_instance_names`；`run` 最终事件返回相同的公共字段，其中每组包含实际采用的 `endpoint_instance_name`。失败原因通过最终事件的 `message` 返回。
 
 ## 8. SIMULATE_NETLIST 完整调用示例
 
@@ -2863,6 +3066,160 @@ Postman 需重新导入最新 `ecserver.proto`，也可使用数值 `54`。`Perf
 - `net_points_added`：本次新增的网络连接点数量。
 
 服务端固定操作工程中的 `main` 原理图，调用程序目录下的 `schematic_drawing_tool_edi/schematic_drawing_tool.exe` 解析网表，成功后自动保存工程。如果工程、`main` 原理图、网表文件、绘图工具或配置文件不可用，最终事件状态为 `RESULT_STATUS_FAILED`，原因通过 `message` 返回。
+## 10.1 拟合模型与参数化模型建模
+
+事件类型为 `MODELING`，编号 `70`，操作名为 `modeling`。仍通过 `PerformAction` 提交、`FetchEvent` 获取结果。MCP 客户端需要更新协议并注册对应工具；本接口不依赖建模窗口，不弹出消息框。
+
+当前仅开放 `model_type="fitting"`（拟合模型，含理想放大器/理想混频器子类）和 `model_type="parametric"`（参数化模型）。不开放反演、天线、链路模型及在线上传发布。多功能芯片、天线单元和链路总类不属于本拟合入口。
+
+`payload_json.action` 支持：
+
+| action | 说明 |
+| --- | --- |
+| `capabilities` | 查询可用操作、模型类型和分类清单；可选 `symbol_uuid`，返回图标引脚的 `index`、`uuid`、`name` |
+| `get` | 按指定模型总类、子类查询可提交到 `run.parameters` 的属性模板，不创建模型、不启动拟合 |
+| `input_spec` | 读取独立建模输入规范，按总类和子类返回数据文件项、变量限制及 `modeling_config` 模板，不包含模型指标属性 |
+| `run` | 一次提交模型信息、参数和数据，完成生成并保存到本地库 |
+| `status` | 使用 `job_id` 查询任务状态、最近日志和引擎提供的进度/误差 |
+| `cancel` | 使用 `job_id` 请求停止拟合进程；原建模任务最终返回失败事件，业务状态为 `cancelled` |
+
+所有操作均需使用同一 `client_uuid`。`run` 的 `job_id` 等于该请求的 `task_id`，建议使用 UUID；查询和取消请求必须使用新的 `task_id`，并在载荷内填写原 `job_id`。只允许查询和取消当前客户端的任务。任务记录仅在软件当前运行期间保留，最多保留 128 条，优先淘汰已结束记录。
+
+`capabilities` 仅返回 `actions`、`model_types`、`general_types`、`sub_types`、`excluded_fitting_categories`，以及指定 `symbol_uuid` 时的 `symbol_pins`。不再返回整份 `parameter_schema`，也不读取模型参数配置文件。旧客户端如需属性和默认图标，应改为按分类调用 `get`；建模数据要求及 JSON 模板使用 `input_spec` 查询。
+
+### 查询建模输入规范（input_spec）
+
+```json
+{"action":"input_spec","general_type":29,"sub_type":62}
+```
+
+总类、子类均必须是有效的整数 ID；`model_type` 可省略，999 总类推断为参数化，其余为拟合；传入时必须与分类一致。查询不依赖当前建模窗口，不需要模型名称、库路径、图标或任务 ID。
+
+服务端每次读取 `AppHelper::configDir()/modeling_input_spec.json`（规范版本 2），按 `categories[总类ID]` 和其中的 `subtypes[子类ID]` 精确查找。每个总类显式声明 `data_keys`、完整 `templates` 和注意事项；没有 `override` 的已登记子类继承该总类，有 `override` 时按字段整体替换，不递归合并数组或模板。不存在通用默认分类回退；查询会核对规范中的数据项与界面使用的 `model_param_config.json` 总类 `param_type`、建模模式一致，新增分类必须显式维护规范。理想和参数化模型不返回拟合数据。模型指标及默认图标通过 `get` 查询，此接口不返回 `min_freq` 等指标。`108/88` 与现有界面一致，使用总类“有源滤波器”配置，不自动启用独立的“有源滤波器(带噪声)”配置。
+
+最终事件返回 `spec_version`、分类名称/ID、`profile_id`、`definition_source`、`requires_modeling_config`、`available_data`、`modeling_config_templates`、`instructions`、`run_fields`、`engine_fields`、`variables`、`constraints`、`notes`、`outputs`、`evidence`。`definition_source` 指出使用的总类定义或子类覆盖路径。`available_data[].key` 是原生数据键，例如 `S-Param`、`NF`；`configured`、`required_by_api` 均为 true，表示每个批次必须提供该配置数据。`file_format` 为 `snp` 或 `csv`；`template_modes` 和 `templates_by_mode` 指出使用该项的具体模板及数据块结构。模板中的占位文件路径必须替换，配置必需的数据块不得删除。分类/子类未登记、模板与声明或配置数据项不一致、`Type` 与界面流程不一致、分类不支持或规范文件缺失/损坏时返回失败，不写库或创建建模任务。
+
+部署时需要将仓库的 `config/modeling_input_spec.json` 放入软件配置目录；现有 `setup_env_release.bat` 会复制整个 config 目录，无需增加独立复制规则。S 参数必须是 Touchstone `.sNp`（如 `.s2p`），其余拟合数据必须是 `.csv`，扩展名不区分大小写。接口检查文件存在且非空，但不猜测 CSV 列名、列顺序或物理单位，不能将扩展名校验视作完整内容校验。
+
+### 查询模型属性（get）
+
+先查询目标分类，再根据返回模板填写 `Value`、选择 `Unit`，最后调用 `run`：
+
+```json
+{
+  "action": "get",
+  "model_type": "fitting",
+  "general_type": 6,
+  "sub_type": 55
+}
+```
+
+- 拟合模型必须传整数 `general_type`、`sub_type`，编号可从 `capabilities` 获取。查询与建模使用相同的总类、子类配对，不支持的分类返回失败。
+- 成功事件返回 `model_type`、`general_type`、`sub_type`、`general_name`、`sub_name`、`is_ideal_model`、`default_symbol_uuid`、`custom_parameters_allowed`、`parameters`。
+- `default_symbol_uuid` 从 `model_param_config.json` 读取：当前子类的默认图标优先于总类默认图标，与界面一致。可将其作为 `run.symbol_uuid`；拟合省略该字段时服务端也按同样规则选择。参数化或配置无默认图标时返回空字符串，需要外部指定已有图标。
+- `parameters` 的键是创建模型时使用的属性 ID，例如 `min_freq`、`max_freq`。每项包含 `Name`（显示名称）、`Value`（待填写值或内置默认值）、`Unit`（默认单位）、`OptionalUnits`（单位选项）；理想器件还包含 `Description`（参数说明）。模板中的 `Name`、`OptionalUnits`、`Description` 仅作说明，`run` 读取 `Value`、`Unit`。
+- 普通拟合按配置展开父类公共属性和当前子类属性，与配置界面一致；`Value` 初始为空，调用 `run` 前应填写或删除不需要的项，不能原样提交普通参数的空值。单位优先使用 GHz，否则使用配置中的第一个单位。
+- 理想放大器、理想混频器返回内置仿真参数及默认值，`custom_parameters_allowed=false`；该模板不包含父类指标属性，因为当前对外 `run.parameters` 仅接收这些理想器件的内置仿真参数。
+- 参数化模型使用 `{"action":"get","model_type":"parametric"}` 查询，返回固定分类 `999/1`、空 `parameters` 和 `custom_parameters_allowed=true`，由调用方自定义参数名、值和单位。普通拟合也保留已有的自定义参数支持。
+- 查询不依赖当前打开的建模 tab，不需要 `library_path`、模型名称、版本、图标 UUID 或 `job_id`；不写入文件、不创建建模任务。最终结果仍从 `FetchEvent` 获取。
+
+返回的 `parameters` 中，工作频率属性示例（其余属性以实际分类为准）：
+
+```json
+{
+  "min_freq": {"Name":"最小工作频率","Value":"","Unit":"GHz","OptionalUnits":["MHz","GHz","THz","Hz","KHz"]},
+  "max_freq": {"Name":"最大工作频率","Value":"","Unit":"GHz","OptionalUnits":["MHz","GHz","THz","Hz","KHz"]}
+}
+```
+
+### 参数化模型示例
+
+以下内容为 `payload_json` 解码后的 JSON 对象：
+
+```json
+{
+  "action": "run",
+  "model_type": "parametric",
+  "library_path": "D:/workspace/data/libraries/local/Test.lib",
+  "name": "ParametricLine",
+  "version": "1.0.0",
+  "symbol_uuid": "填写当前工作区中已有图标的UUID",
+  "parameters": {
+    "LayoutType": {"Value": "Straight", "Unit": ""},
+    "W": {"Value": "1", "Unit": "mm"},
+    "L": {"Value": "5", "Unit": "mm"}
+  }
+}
+```
+
+`library_path` 必须指向已有本地库目录，接口不会创建或覆盖库。同名且同版本的模型禁止再次创建。`parameters` 中每个参数必须包含 `Value`，可附带 `Unit`；参数名只能含字母、数字和下划线，不能以数字开头。支持字符串表达式、有限数值及布尔值。普通参数化模型不允许空值，内置理想模型的可选参数允许留空。
+
+可选 `snp_networks` 指定 SNP 子网络，节点依次对应文件端口；节点值为图标引脚 UUID、`0`（地）或 `internal:节点名`。可通过 `capabilities` 查询图标引脚。所有外部引脚必须被覆盖，映射无效则不入库。
+
+```json
+{
+  "snp_networks": [
+    {"id": "Net1", "file": "D:/input/line.s2p", "nodes": ["第1引脚UUID", "第2引脚UUID"]}
+  ]
+}
+```
+
+### 拟合模型示例
+
+```json
+{
+  "action": "run",
+  "model_type": "fitting",
+  "library_path": "D:/workspace/data/libraries/local/Test.lib",
+  "name": "FitAmplifierNew",
+  "version": "1.0.0",
+  "general_type": 29,
+  "sub_type": 62,
+  "symbol_uuid": "填写当前工作区中已有两引脚图标的UUID",
+  "parameters": {
+    "min_freq": {"Value": "1", "Unit": "GHz"},
+    "max_freq": {"Value": "10", "Unit": "GHz"}
+  },
+  "modeling_config": {
+    "Type": "nonlinear",
+    "Algorithm": {"name": "IAPEO", "pop-size": 5, "max-iter": 10, "num-process": 1},
+    "Datas": [
+      {
+        "ID": "product0",
+        "productName": "批次1",
+        "S-Param": ["D:/input/amp25.s2p"],
+        "P1dB": ["D:/input/p1_25.csv"],
+        "NF": ["D:/input/nf25.csv"],
+        "Temp": [25],
+        "Bits": [],
+        "Power": []
+      }
+    ]
+  },
+  "timeout_seconds": 3600
+}
+```
+
+`general_type`、`sub_type` 是配置中的整数编号。未传 `symbol_uuid` 时优先使用子类配置的默认图标，再使用总类默认图标；可先用 `get.default_symbol_uuid` 确认。`modeling_config` 使用现有 `create_model.exe --arguments_json` 的原生结构，不是 UI 的 `_model_self.json` 格式；批次、温度、功率、位态及变量组合由调用方在 `Datas` 中显式展开，接口不猜测文件名，也不负责解析 ZIP。
+
+普通拟合每个 `Datas` 批次必须提供总类 `param_type` 配置的全部非空数据文件列表。例如低噪声放大器必须提供 `S-Param`、`P1dB`、`NF`，功率放大器必须提供 `S-Param`、`Psat`，混频器必须提供 `S-Param`、`MixerData`。文件必须是服务端可读、存在且非空的绝对路径；`S-Param` 为 `.sNp`，其余均为 `.csv`。普通数据块文件数必须与同批次 S 参数一致，变量数组为空或与所属文件数一致；总类 44 使用独立的 `S-Param.Files`、`IMT.Files` 及各自变量，不要求这两个文件列表数量相同。模式与界面一致：29/30/31/46/107 支持 linear/nonlinear；28/43/44 使用各自固定流程；其余支持的普通拟合分类只允许 linear。理想和参数化模型无需拟合文件。
+
+总类 `28`、`43`、`44` 分别使用现有 `mixer`、`LargeSignalAmplifier`、`MixerIMT` 流程，其余使用 `linear` 或 `nonlinear`。接口强制填写当前软件配置的 ADS 和编译工具路径，不接受网表反演入口。`timeout_seconds` 为 1 至 86400，默认 3600。
+
+理想放大器及理想混频器的请求也使用 `model_type="fitting"` 和对应分类编号，但不传 `modeling_config`，直接填写内置模型参数；无需启动拟合进程。
+
+### 状态、结果与限制
+
+```json
+{"action": "status", "job_id": "原run请求的task_id"}
+```
+
+成功结果包括 `job_id`、`state="success"`、`component_uuid`、`component_path`、`model_json`、`progress=100` 及 `log`。失败原因通过事件的 `message` 返回；取消或超时不会发布半成品模型。`run` 的最终事件只在生成产物校验并保存完成后返回，不能仅凭初始 `task accepted` 判断成功。
+
+拟合过程支持 `#progress` 和 `#fitness` 输出。日志最多保留最近 64 KiB，成功时保存为模型包的 `dep/modeling.log`。拟合前的原始数据保存到 `dep/data/bef`，引擎在 `simulation/data/<模型名>` 输出的拟合后数据复制到 `dep/data/aft`，两者保持文件名对应，供建模前后曲线对比使用。模型 JSON 和 SNP 依赖一并保存到模型包内，成功后触发库扫描。参数化和理想模型不要求 `.ds`；普通拟合要求有效 JSON、非空 `.ds` 和拟合后对比数据，交调表混频器还要求 `.imt`。对比产物缺失时返回失败，不发布缺少对比数据的模型包。
+
+现有拟合引擎的输出目录是共享的，因此 MCP 拟合任务串行执行；已有同名仿真产物时拒绝覆盖，请改用新名称。调用期间也应避免从 UI 同时对同名模型建模。参数化任务无此引擎进程依赖。
+
 ## 11. 注意事项
 
 - `client_uuid`、`task_id`、`type` 必须填写。

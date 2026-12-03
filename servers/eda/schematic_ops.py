@@ -1,10 +1,13 @@
-"""EDA 原理图扩展操作工具 — 内置器件 / 清空原理图 / 连线 / 批量器件变换。
+"""EDA 原理图扩展操作工具 — 内置器件 / 清空原理图 / 连线 / 批量器件变换 / 布局优化。
 
 list_ideal_components                   列出内置器件类型及说明（只读，无需工程）
 add_ideal_component                     按指定坐标新增内置器件（工厂默认参数）
 clear_schematic                         清空原理图全部器件和网段（破坏性，需 confirm_clear）
 add_wire                                连接两个器件的指定引脚
+delete_wire                             删除两个器件指定引脚之间的直连线段
 update_schematic_components_transform   批量设置器件位置/旋转/镜像
+get_schematic_layout_endpoints          获取原理图各链路可选布局端点（只读分析）
+run_schematic_layout                    按指定端点执行原理图优化布局
 """
 
 from __future__ import annotations
@@ -129,6 +132,43 @@ def clear_schematic(
     )
 
 
+def _wire_endpoints_payload(
+        project_path: str,
+        first_instance_name: str,
+        first_pin_index: int,
+        second_instance_name: str,
+        second_pin_index: int,
+        *,
+        self_connect_message: str,
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """ADD_WIRE / DELETE_WIRE 共用的五字段校验与 payload 组装。
+
+    两个事件的服务端字段和校验规则完全相同（两端可互换），差异只在自连接提示语。
+    返回 (payload, None)；校验失败返回 (None, error_response)。
+    """
+    resolved, err = require_project_path(project_path)
+    if err:
+        return None, err
+    first_instance_name, err = require_nonempty(first_instance_name, label="first_instance_name")
+    if err:
+        return None, err
+    second_instance_name, err = require_nonempty(second_instance_name, label="second_instance_name")
+    if err:
+        return None, err
+    for label, v in (("first_pin_index", first_pin_index), ("second_pin_index", second_pin_index)):
+        if not isinstance(v, int) or isinstance(v, bool) or not (0 <= v <= 2147483647):
+            return None, error_response("INVALID_PARAMETERS", f"{label} 必须是 0~2147483647 的整数")
+    if first_instance_name == second_instance_name and first_pin_index == second_pin_index:
+        return None, error_response("INVALID_PARAMETERS", self_connect_message)
+    return {
+        "project_path": resolved,
+        "first_instance_name": first_instance_name,
+        "first_pin_index": first_pin_index,
+        "second_instance_name": second_instance_name,
+        "second_pin_index": second_pin_index,
+    }, None
+
+
 @mcp.tool()
 def add_wire(
         project_path: str,
@@ -158,32 +198,53 @@ def add_wire(
     Returns:
         gRPC 统一返回结构，成功提示或失败原因在 message 中。
     """
-    resolved, err = require_project_path(project_path)
-    if err:
-        return err
-    first_instance_name, err = require_nonempty(first_instance_name, label="first_instance_name")
-    if err:
-        return err
-    second_instance_name, err = require_nonempty(second_instance_name, label="second_instance_name")
-    if err:
-        return err
-    for label, v in (("first_pin_index", first_pin_index), ("second_pin_index", second_pin_index)):
-        if not isinstance(v, int) or isinstance(v, bool) or not (0 <= v <= 2147483647):
-            return error_response("INVALID_PARAMETERS", f"{label} 必须是 0~2147483647 的整数")
-    if first_instance_name == second_instance_name and first_pin_index == second_pin_index:
-        return error_response("INVALID_PARAMETERS", "不能连接同一器件的同一引脚（自连接）")
-    return call_grpc(
-        ecserver_pb2.ADD_WIRE,
-        {
-            "project_path": resolved,
-            "first_instance_name": first_instance_name,
-            "first_pin_index": first_pin_index,
-            "second_instance_name": second_instance_name,
-            "second_pin_index": second_pin_index,
-        },
-        timeout_seconds,
-        max_timeout_seconds=300,
+    payload, err = _wire_endpoints_payload(
+        project_path, first_instance_name, first_pin_index,
+        second_instance_name, second_pin_index,
+        self_connect_message="不能连接同一器件的同一引脚（自连接）",
     )
+    if err:
+        return err
+    return call_grpc(ecserver_pb2.ADD_WIRE, payload, timeout_seconds, max_timeout_seconds=300)
+
+
+@mcp.tool()
+def delete_wire(
+        project_path: str,
+        first_instance_name: str,
+        first_pin_index: int,
+        second_instance_name: str,
+        second_pin_index: int,
+        timeout_seconds: int = 120,
+) -> dict[str, Any]:
+    """删除指定工程内两个器件指定引脚之间的直连线段，保留器件和其余连线。
+
+    用法："把 R1 的 0 号引脚到 C1 的 1 号引脚之间的连线删掉"
+
+    只删除两个引脚间唯一的直连线段；同属一个网段但没有直连、或存在多条直连无法唯一定位时，
+    任务失败且不改动工程。删除后按需拆分网段并保存，保存失败则撤销。两端可互换。
+    引脚编号是 0 开始的内部引脚编号（与 add_wire 同一口径，用 list_schematic_components /
+    get_schematic_component_info 获取）。
+
+    Args:
+        project_path: .epp 工程文件绝对路径。
+        first_instance_name: 第一个器件的实例名（非空字符串）。
+        first_pin_index: 第一个器件的引脚编号（0 开始的整数）。
+        second_instance_name: 第二个器件的实例名（非空字符串）。
+        second_pin_index: 第二个器件的引脚编号（0 开始的整数）。
+        timeout_seconds: 最长等待秒数，默认 120。
+
+    Returns:
+        gRPC 统一返回结构，成功提示或失败原因在 message 中。
+    """
+    payload, err = _wire_endpoints_payload(
+        project_path, first_instance_name, first_pin_index,
+        second_instance_name, second_pin_index,
+        self_connect_message="不能删除同一器件的同一引脚（自连接）",
+    )
+    if err:
+        return err
+    return call_grpc(ecserver_pb2.DELETE_WIRE, payload, timeout_seconds, max_timeout_seconds=300)
 
 
 @mcp.tool()
@@ -294,4 +355,114 @@ def update_schematic_components_transform(
             max_timeout_seconds=300,
         ),
         extra=("project_path",),
+    )
+
+
+@mcp.tool()
+def get_schematic_layout_endpoints(
+        project_path: str,
+        timeout_seconds: int = 120,
+) -> dict[str, Any]:
+    """获取原理图每条链路的可选布局端点（TermG / P_nToneG 器件），为 run_schematic_layout 提供起点候选。
+
+    用法："看看这个原理图有哪些链路、每条链路能选哪些端点"
+
+    只分析当前原理图的链路和端点，不修改器件位置、不修改连线、不保存工程。链路划分与正式布局
+    使用相同的连通分区算法，所以返回的 chain_index 可直接用于后续 run_schematic_layout。
+    端点候选为链路内的 TermG 和 P_nToneG 器件。
+
+    Args:
+        project_path: .epp 工程文件绝对路径。
+        timeout_seconds: 最长等待秒数，默认 120。
+
+    Returns:
+        成功时顶层含 chains（每条 {chain_index, endpoint_instance_names}）、total（=chain_count）
+        与 action，另有 runnable 表示「是否存在可布局链路且每条链路都有端点候选」。
+        runnable=False 时附带 warning；有链路缺端点时另带 chains_without_endpoints
+        （无候选的 chain_index 列表）——这些链路无法构造 run 请求，必须先调整原理图拓扑。
+        chain_count=0 时 chains 为空数组、runnable=False。gRPC 统一返回结构。
+    """
+    resolved, err = require_project_path(project_path)
+    if err:
+        return err
+    result = lift_details(
+        call_grpc(
+            ecserver_pb2.OPTIMIZE_SCHEMATIC_LAYOUT,
+            {"project_path": resolved, "action": "get"},
+            timeout_seconds,
+            max_timeout_seconds=300,
+        ),
+        list_key="chains", count_key="chain_count", extra=("action",),
+    )
+    if result.get("success"):
+        chains = result.get("chains") or []
+        missing = [c.get("chain_index") for c in chains
+                   if isinstance(c, dict) and not c.get("endpoint_instance_names")]
+        # total=0 也算不可 run：没有链路时 run 的 chains 无从填写，不能报 runnable=True
+        result["runnable"] = bool(chains) and not missing
+        if missing:
+            result["chains_without_endpoints"] = missing
+            result["warning"] = (
+                f"链路 {missing} 没有 TermG/P_nToneG 端点候选，无法构造 run 请求；"
+                "需先调整原理图拓扑再执行布局"
+            )
+        elif not chains:
+            result["warning"] = "当前原理图没有可布局的链路（chain_count=0），无法执行 run"
+    return result
+
+
+@mcp.tool()
+def run_schematic_layout(
+        project_path: str,
+        chains: list[dict],
+        timeout_seconds: int = 300,
+) -> dict[str, Any]:
+    """按指定端点执行原理图优化布局（器件重排布 + 网络重布线 + 保存工程）。
+
+    用法："按这几条链路的端点把原理图布局优化一下"
+
+    先调 get_schematic_layout_endpoints 拿到每条链路的端点候选，再为每条链路指定一个端点，
+    把 {chain_index, endpoint_instance_name} 传进来。chains 必须覆盖原理图全部链路，
+    chain_index 不能重复；端点名称匹配不区分大小写，返回规范实例名。
+
+    Args:
+        project_path: .epp 工程文件绝对路径。
+        chains: 非空数组，每项 {chain_index: 整数≥1, endpoint_instance_name: 非空字符串}；
+            必须覆盖全部链路、chain_index 不重复。
+        timeout_seconds: 最长等待秒数，默认 300，上限 1800（布局可能较慢）。
+
+    Returns:
+        成功时顶层含 chains（每条 {chain_index, endpoint_instance_name} 为实际采用的规范实例名）、
+        total（=chain_count）与 action。gRPC 统一返回结构。
+    """
+    resolved, err = require_project_path(project_path)
+    if err:
+        return err
+    if not isinstance(chains, list) or not chains:
+        return error_response("INVALID_PARAMETERS", "chains 必须是非空数组")
+    cleaned: list[dict] = []
+    seen: set[int] = set()
+    for i, item in enumerate(chains):
+        where = f"chains[{i}]"
+        if not isinstance(item, dict):
+            return error_response("INVALID_PARAMETERS", f"{where} 必须是对象")
+        idx = item.get("chain_index")
+        if not isinstance(idx, int) or isinstance(idx, bool) or idx < 1:
+            return error_response("INVALID_PARAMETERS", f"{where}.chain_index 必须是 ≥1 的整数")
+        if idx in seen:
+            return error_response("INVALID_PARAMETERS", f"chain_index={idx} 在同一请求中重复")
+        seen.add(idx)
+        name, nerr = require_nonempty(item.get("endpoint_instance_name"),
+                                      label=f"{where}.endpoint_instance_name")
+        if nerr:
+            return nerr
+        cleaned.append({"chain_index": idx, "endpoint_instance_name": name})
+    return lift_details(
+        call_grpc(
+            ecserver_pb2.OPTIMIZE_SCHEMATIC_LAYOUT,
+            {"project_path": resolved, "action": "run", "chains": cleaned},
+            timeout_seconds,
+            max_timeout_seconds=1800,
+        ),
+        list_key="chains", count_key="chain_count", extra=("action",),
     )

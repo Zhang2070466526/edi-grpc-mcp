@@ -1039,6 +1039,25 @@ add_wire(project_path: str, first_instance_name: str, first_pin_index: int, seco
 | `second_pin_index` | int | 是 | — | 第二个器件引脚编号（0 开始） |
 | `timeout_seconds` | int | 否 | 120 | 最长等待秒数 |
 
+### `delete_wire`
+
+```python
+from servers.eda.schematic_ops import delete_wire
+
+delete_wire(project_path: str, first_instance_name: str, first_pin_index: int, second_instance_name: str, second_pin_index: int, timeout_seconds: int = 120) -> dict
+```
+
+删除两个器件指定引脚之间的直连线段，保留器件和其余连线（gRPC 枚举 `72`）。字段与校验同 `add_wire`（两端可互换）。只删除两个引脚间唯一的直连线段；同属一个网段但没有直连、或存在多条直连无法唯一定位时任务失败且不改动工程。删除后按需拆分网段并保存，保存失败则撤销。
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `project_path` | str | 是 | — | `.epp` 文件绝对路径 |
+| `first_instance_name` | str | 是 | — | 第一个器件实例名 |
+| `first_pin_index` | int | 是 | — | 第一个器件引脚编号（0 开始） |
+| `second_instance_name` | str | 是 | — | 第二个器件实例名 |
+| `second_pin_index` | int | 是 | — | 第二个器件引脚编号（0 开始） |
+| `timeout_seconds` | int | 否 | 120 | 最长等待秒数 |
+
 ### `update_schematic_components_transform`
 
 ```python
@@ -1056,6 +1075,41 @@ update_schematic_components_transform(project_path: str, components: list[dict],
 | `timeout_seconds` | int | 否 | 120 | 最长等待秒数 |
 
 返回：`{"success": true, "project_path": "...", "components": [...], "total": N}`（2026-11-30 ENV-1：业务数据在顶层，`details` 不再承载）。
+
+### `get_schematic_layout_endpoints`
+
+```python
+from servers.eda.schematic_ops import get_schematic_layout_endpoints
+
+get_schematic_layout_endpoints(project_path: str, timeout_seconds: int = 120) -> dict
+```
+
+获取原理图每条链路的可选布局端点（TermG / P_nToneG 器件），为 `run_schematic_layout` 提供起点候选（gRPC 枚举 `71` 的 `action=get`）。只分析链路和端点，不修改器件位置、不修改连线、不保存工程。链路划分与正式布局同算法，返回的 `chain_index` 可直接用于后续 `run`。
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `project_path` | str | 是 | — | `.epp` 文件绝对路径 |
+| `timeout_seconds` | int | 否 | 120 | 最长等待秒数 |
+
+返回：`{"success": true, "action": "get", "chains": [{"chain_index": 1, "endpoint_instance_names": [...]}], "total": N, "runnable": true}`。`total` 等于服务端的 `chain_count`，`action` 原样回传，`runnable` 表示「存在可布局链路且每条链路都有端点候选」。`runnable=false` 时一定带 `warning`：有链路缺端点时另带 `chains_without_endpoints`（无候选的 `chain_index` 列表）；`chain_count=0`（原理图没有可布局链路）时 `chains` 为空数组并给出「无法执行 run」的提示。
+
+### `run_schematic_layout`
+
+```python
+from servers.eda.schematic_ops import run_schematic_layout
+
+run_schematic_layout(project_path: str, chains: list[dict], timeout_seconds: int = 300) -> dict
+```
+
+按指定端点执行原理图优化布局（器件重排布 + 网络重布线 + 保存工程；gRPC 枚举 `71` 的 `action=run`）。先 `get_schematic_layout_endpoints` 拿端点候选，再为每条链路指定一个端点。`chains` 必须覆盖全部链路、`chain_index` 不重复；端点名不区分大小写，返回规范实例名。
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `project_path` | str | 是 | — | `.epp` 文件绝对路径 |
+| `chains` | list | 是 | — | 非空数组，每项 `{chain_index: 整数≥1, endpoint_instance_name: 非空字符串}` |
+| `timeout_seconds` | int | 否 | 300 | 最长等待秒数（上限 1800） |
+
+返回：`{"success": true, "action": "run", "chains": [{"chain_index": 1, "endpoint_instance_name": "Term1"}], "total": N}`。`total` 等于本次布局使用的 `chain_count`，`chains` 是服务端规范化后的实际起点实例名。
 
 ---
 

@@ -67,11 +67,15 @@ workspace_ops.py — 工作区（3 工具）
     switch_workspace                       立即切换当前工作区
     get_current_workspace_path                  查询当前实际加载的工作区目录
 
-schematic_ops.py — 原理图扩展操作（4 工具）
+schematic_ops.py — 原理图扩展操作（8 工具）
     list_ideal_components     列出内置器件类型及说明
     add_ideal_component       按指定坐标新增内置器件
     clear_schematic           清空原理图（破坏性，需 confirm_clear）
     add_wire                  连接两个器件的指定引脚
+    delete_wire               删除两个器件指定引脚之间的直连线段
+    update_schematic_components_transform  批量设置器件位置/旋转/镜像
+    get_schematic_layout_endpoints  获取原理图各链路可选布局端点
+    run_schematic_layout      按指定端点执行原理图优化布局
 
 modeling.py — 建模 / 性能模型拟合（7 工具）
     modeling_capabilities      发现可建器件类型/模型类型（可只取某一总类的参数 schema）
@@ -164,6 +168,9 @@ from servers.eda.schematic_ops import (  # noqa: F401
     add_ideal_component,
     clear_schematic,
     add_wire,
+    delete_wire,
+    get_schematic_layout_endpoints,
+    run_schematic_layout,
 )
 
 # -- 建模（性能模型拟合）--

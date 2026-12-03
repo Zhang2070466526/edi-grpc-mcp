@@ -154,3 +154,11 @@ def test_annotations_classify_readonly_and_destructive():
     # 非幂等的写操作不能声称可重试
     assert by["run_tr_simulation"].idempotentHint is False
     assert by["find_netlist_paths"].readOnlyHint is False
+    # 破坏性 ≠ 幂等：第二次调用会失败或二次写盘的三个工具不能给 idempotentHint
+    for name in ("delete_wire", "run_schematic_layout", "delete_component_from_schematic"):
+        assert by[name].destructiveHint is True, name
+        assert by[name].idempotentHint is False, name
+    # 幂等破坏性 / 只读仍为 true，避免一刀切成「全部不可重试」
+    for name in ("clear_schematic", "close_hfss_project", "switch_workspace",
+                 "get_schematic_layout_endpoints"):
+        assert by[name].idempotentHint is True, name
