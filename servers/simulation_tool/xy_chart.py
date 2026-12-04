@@ -22,7 +22,7 @@ from typing import Any
 from servers import mcp
 from servers.simulation_tool.config import DRAWTOOL_PATH, ExeNeedsElevation, run_exe
 from servers.utils import (build_artifact, build_file_link, error_response, per_tool_mutex,
-                           prune_empty_default_dirs, result_subdir)
+                           prune_empty_default_dirs, result_dir, result_subdir)
 
 _FORMATS = ("png", "jpg", "jpeg")
 _CHART_TYPES = ("line", "stem")
@@ -183,8 +183,8 @@ def draw_chart(
         return _fail("INVALID_PARAMETERS", f"series/marks 含无法 JSON 序列化的值: {exc}")
 
     # 6. 写临时配置 → 跑 exe。tmp_dir 必须在 try 里创建、finally 里无条件清理，
-    #    否则写配置失败（file_stem 含系统不认的字符）时会把空临时目录漏在 %TEMP%。
-    tmp_dir = Path(tempfile.mkdtemp(prefix="edi_drawtool_"))
+    #    否则写配置失败（file_stem 含系统不认的字符）时会把空临时目录漏在 MCP_RESULT_DIR。
+    tmp_dir = Path(tempfile.mkdtemp(prefix="edi_drawtool_", dir=result_dir()))
     try:
         tmp_json = tmp_dir / f"{file_stem}.json"
         try:

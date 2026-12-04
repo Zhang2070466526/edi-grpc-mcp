@@ -119,11 +119,15 @@ def _cleanup_stale_tmp_copies(tmp_dir: str, ttl_seconds: int) -> None:
             pass
 
 
-def to_writable_copy(model_path: str) -> str:
-    """模型只读时复制到临时可写副本，返回可写模型路径（连同结果目录一起复制）。"""
+def to_writable_copy(model_path, tmp_root=None):
+    """模型只读时复制到临时可写副本，返回可写模型路径（连同结果目录一起复制）。
+
+    ``tmp_root`` 由父进程（cst_api）经 job.json 传入（= MCP_RESULT_DIR）；本进程跑在
+    CST 自带 Python 3.6、只能 stdlib，读不到 settings，缺省退回系统临时目录。
+    """
     if os.access(model_path, os.W_OK):
         return model_path
-    tmp_dir = os.path.join(tempfile.gettempdir(), "cst_solve")
+    tmp_dir = os.path.join(tmp_root or tempfile.gettempdir(), "cst_solve")
     os.makedirs(tmp_dir, exist_ok=True)
     _cleanup_stale_tmp_copies(tmp_dir, _CST_TMP_TTL_SECONDS)
     tmp_model = os.path.join(
@@ -274,7 +278,7 @@ def check_supported_version(model_path):
 
 def do_solve(job):
     """求解模型（一次性会话），返回求解后的模型路径。"""
-    model_path = to_writable_copy(os.path.abspath(str(job["model_path"])))
+    model_path = to_writable_copy(os.path.abspath(str(job["model_path"])), job.get("tmp_root"))
     check_supported_version(model_path)
     de, prj = open_session(model_path)
     try:
@@ -413,7 +417,7 @@ def do_export_farfield(job):
     farfield_txts 为空表示模型里没有 farfield 结果；solved_now 如实说明本次有没有先跑求解，
     便于上层回「求解过了但仍导不出来」而不是只给一个空列表。
     """
-    model_path = to_writable_copy(os.path.abspath(str(job["model_path"])))
+    model_path = to_writable_copy(os.path.abspath(str(job["model_path"])), job.get("tmp_root"))
     check_supported_version(model_path)
     output_dir = job.get("output_dir") or os.path.dirname(model_path)
     os.makedirs(output_dir, exist_ok=True)
@@ -513,7 +517,7 @@ def do_info(job):
 
 def do_open(job):
     """只打开并保存（解包归档模型），不求解。"""
-    model_path = to_writable_copy(os.path.abspath(str(job["model_path"])))
+    model_path = to_writable_copy(os.path.abspath(str(job["model_path"])), job.get("tmp_root"))
     de, prj = open_session(model_path)
     try:
         prj.save()

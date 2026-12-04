@@ -22,7 +22,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from servers.eda.config import TURBOCHARTS_PATH
 from servers.utils import (build_artifact, build_file_link, default_result_path,
-                           error_response, per_tool_mutex)
+                           error_response, per_tool_mutex, result_dir)
 from servers.turbocharts.config import engine_report, record_run, run_turbocharts
 from servers.turbocharts.convert_raw import (detect_chart_type, resolve_curves,
                                             usable_linenames, _validate_linename)
@@ -152,7 +152,7 @@ def compare_simulation_results(
     raw_curves: list[tuple[list[float], list[float]]] = []
     command_runs: list[dict] = []   # 每个 RAW 一次引擎调用，逐条回传（引擎输出基本为空）
 
-    with tempfile.TemporaryDirectory() as tmpdir:
+    with tempfile.TemporaryDirectory(dir=result_dir()) as tmpdir:
         for i, rp in enumerate(raw_paths):
             tmp_csv = os.path.join(tmpdir, f"tmp_{i}.csv")
             cmd = [

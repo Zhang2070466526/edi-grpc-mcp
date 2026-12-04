@@ -27,7 +27,7 @@ from servers.ansys.config import (
     read_project_lock_pid,
     _attach_aedt, com_session, query_desktop_state, logger,
 )
-from servers.utils import validate_file, error_response
+from servers.utils import validate_file, error_response, result_dir
 from servers import mcp
 
 _LAST_PID: int | None = None  # MCP 最后一次启动的 AEDT 进程 PID
@@ -101,7 +101,7 @@ def _com_child_env() -> tuple[dict[str, str], str]:
     光靠 stdout 传 JSON 会丢结果；因此额外给一个结果文件，父进程优先读文件。
     """
     env = os.environ.copy()
-    fd, path = tempfile.mkstemp(prefix="edi_com_child_", suffix=".json")
+    fd, path = tempfile.mkstemp(prefix="edi_com_child_", suffix=".json", dir=result_dir())
     os.close(fd)
     env[_COM_CHILD_OUT_ENV] = path
     return env, path
@@ -939,6 +939,54 @@ def _looks_like_aedt_dialog(title: str, owned: bool) -> bool:
         return True
     main_like = " - " in title and ("hfss" in title.lower() or "ansys electronics desktop" in title.lower())
     return not main_like
+
+
+#: 可以安全关闭的 AEDT 进度/信息类弹框（小写子串匹配）。
+#: ⚠️ 「是否保存改动」这类确认框绝不在白名单里 —— 自动点掉会丢用户数据。
+_SAFE_TO_CLOSE_DIALOGS = ("show queued simulations",)
+
+
+def close_aedt_dialogs(titles: tuple[str, ...] = _SAFE_TO_CLOSE_DIALOGS) -> list[str]:
+    """给 AEDT 上标题命中白名单的对话框发 `WM_CLOSE`，返回被关掉的标题。
+
+    用途：求解结束后 AEDT 会弹 `Show Queued Simulations`，它挡住 `QuitApplication`，
+    导致退出等满超时后被强杀（实测多花 5.7s）。先关掉这个进度框，就能优雅退出。
+    只按白名单关，其它（尤其是保存确认框）一律不碰。
+    """
+    try:
+        import ctypes
+        from ctypes import wintypes
+    except Exception:                                   # noqa: BLE001 —— 非 Windows
+        return []
+    pids = set(get_aedt_pids())
+    if not pids:
+        return []
+    pats = tuple(t.lower() for t in titles)
+    user32 = ctypes.windll.user32
+    WM_CLOSE = 0x0010
+    hit: list[str] = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def _cb(hwnd, _lparam):                             # Win32 回调签名固定
+        wpid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(wpid))
+        if wpid.value not in pids:
+            return True
+        buf = ctypes.create_unicode_buffer(512)
+        user32.GetWindowTextW(hwnd, buf, 512)
+        title = buf.value or ""
+        # ⚠️ 不能只处理"可见"窗口：实测 `Show Queued Simulations` 是 Visible=False 的窗口，
+        #    照样把消息循环堵死（这条以前就踩过）。这里只按标题白名单判断，不看可见性。
+        if title and any(p in title.lower() for p in pats):
+            user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+            hit.append(title)
+        return True
+
+    try:
+        user32.EnumWindows(_cb, 0)
+    except Exception:                                   # noqa: BLE001
+        return hit
+    return hit
 
 
 def _post_wm_close_to_aedt(pids: list[int]) -> int:

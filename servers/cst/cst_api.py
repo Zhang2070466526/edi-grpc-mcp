@@ -26,7 +26,7 @@ import time
 import winreg
 
 from servers.task_runner import TaskRunner
-from servers.utils import decode_local_text, error_response
+from servers.utils import decode_local_text, error_response, result_dir
 
 _log = logging.getLogger("cst_api")
 
@@ -145,10 +145,13 @@ def run_cst_job(op: str, *, timeout: float = JOB_TIMEOUT_SECONDS, **payload):
     global _active_proc
     python_path = cst_python_path()
     payload["op"] = op
-    tmp_dir = tempfile.mkdtemp(prefix="cst_job_")
+    tmp_dir = tempfile.mkdtemp(prefix="cst_job_", dir=result_dir())
     job_path = os.path.join(tmp_dir, "job.json")
     result_path = os.path.join(tmp_dir, "result.json")
     payload["result_path"] = result_path
+    # worker 是 CST 自带 Python 3.6 进程、只能 stdlib，读不到 settings；把只读模型的
+    # 可写副本根目录（result_dir/cst_solve）经 job.json 传下去，两边 cst_solve 路径才一致。
+    payload["tmp_root"] = result_dir()
     try:
         with open(job_path, "w", encoding="utf-8") as fh:
             json.dump(payload, fh, ensure_ascii=False)
@@ -335,7 +338,7 @@ def _progress_roots(model_path: str) -> list[str]:
     path = os.path.abspath(str(model_path or ""))
     roots = [os.path.splitext(path)[0]]
     tmp_model = os.path.join(
-        tempfile.gettempdir(), "cst_solve",
+        result_dir(), "cst_solve",
         "%s_%s" % (hashlib.md5(path.encode("utf-8")).hexdigest()[:8], os.path.basename(path)),
     )
     roots.append(os.path.splitext(tmp_model)[0])

@@ -199,7 +199,7 @@ def cst_open_project(model_path: str) -> dict[str, Any]:
 
     ⚠️ 会改文件系统：.cst 若是**可写的归档文件**，CST 会**原地解包** —— 在同目录生成
     同名工程目录（Model/Result/…）并改写 .cst 本体，同时留下 `<名字>.bak1` 备份目录。
-    只读文件才复制到 %TEMP%/cst_solve 后再解包（原件不动）。想保住原件就先自己复制一份。
+    只读文件才复制到 MCP_RESULT_DIR/cst_solve 后再解包（原件不动）。想保住原件就先自己复制一份。
 
     CST 正忙（有求解/导出任务在跑或排队）时立即返回 CST_BUSY，不排队。
 

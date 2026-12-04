@@ -20,7 +20,7 @@ from servers import mcp
 from servers.simulation_tool.config import (ExeNeedsElevation, REPORT_EXPORTER_PATH, fmt_errors,
                                             run_exe)
 from servers.utils import (build_artifact, build_file_link, error_response, per_tool_mutex,
-                           prune_empty_default_dirs, result_subdir)
+                           prune_empty_default_dirs, result_dir, result_subdir)
 
 _logger = logging.getLogger("simulation_tool.report_export")
 
@@ -140,7 +140,7 @@ def export_simulation_report(
         payload = json.dumps(report, ensure_ascii=False)
     except (TypeError, ValueError) as exc:
         return error_response("INVALID_REPORT_JSON", f"report 含无法 JSON 序列化的值: {exc}")
-    tmp_dir = Path(tempfile.mkdtemp(prefix="edi_report_"))
+    tmp_dir = Path(tempfile.mkdtemp(prefix="edi_report_", dir=result_dir()))
     tmp_json = tmp_dir / "report.json"
     try:
         tmp_json.write_text(payload, encoding="utf-8")

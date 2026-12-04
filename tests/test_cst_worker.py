@@ -176,7 +176,7 @@ class TestFarfieldFallback:
         from servers.cst import cst_worker
         monkeypatch.setattr(cst_worker, "detect_farfield",
                             lambda p: (True, "结果树不可读（归档未解包）"))
-        monkeypatch.setattr(cst_worker, "to_writable_copy", lambda p: p)
+        monkeypatch.setattr(cst_worker, "to_writable_copy", lambda p, tmp_root=None: p)
         de, prj = MagicMock(), MagicMock()
         prj.modeler.run_solver.return_value = True
 
@@ -204,7 +204,7 @@ class TestFarfieldFallback:
         stale = tmp_path / "stale.txt"
         stale.write_text("旧文件")
         monkeypatch.setattr(cst_worker, "detect_farfield", lambda p: (False, ""))
-        monkeypatch.setattr(cst_worker, "to_writable_copy", lambda p: p)
+        monkeypatch.setattr(cst_worker, "to_writable_copy", lambda p, tmp_root=None: p)
         de, prj = MagicMock(), MagicMock()
 
         def fake_vba(_vba):
@@ -226,7 +226,7 @@ class TestFarfieldFallback:
         from servers.cst import cst_worker
         (tmp_path / "stale.txt").write_text("旧文件")
         monkeypatch.setattr(cst_worker, "detect_farfield", lambda p: (False, ""))
-        monkeypatch.setattr(cst_worker, "to_writable_copy", lambda p: p)
+        monkeypatch.setattr(cst_worker, "to_writable_copy", lambda p, tmp_root=None: p)
         de, prj = MagicMock(), MagicMock()
         prj.schematic.execute_vba_code.return_value = True
         monkeypatch.setattr(cst_worker, "open_session", lambda p: (de, prj))
@@ -416,7 +416,7 @@ class TestSolveVersionPrecheck:
         """顺序要求：先探版本再开会话（省一次 CST 启动，也避免打开高版本工程卡住）。"""
         from servers.cst import cst_worker
         calls = []
-        monkeypatch.setattr(cst_worker, "to_writable_copy", lambda p: p)
+        monkeypatch.setattr(cst_worker, "to_writable_copy", lambda p, tmp_root=None: p)
         monkeypatch.setattr(cst_worker, "check_supported_version", lambda p: calls.append(("check", p)))
         monkeypatch.setattr(cst_worker, "open_session", lambda p: calls.append(("open", p)))
         # open_session 被 mock 成返回 None ⇒ do_solve 里 `de, prj = None` 必抛 TypeError。

@@ -554,6 +554,28 @@ def result_dir() -> str:
     return str(resolved)
 
 
+def prune_old_files(directory: str | Path, pattern: str, ttl_seconds: float) -> int:
+    """删掉 `directory` 下匹配 `pattern` 且 mtime 超过 TTL 的文件，返回删除个数。
+
+    产物目录（MCP_RESULT_DIR）没有系统临时目录那套「重启/清理」兜底，mkstemp / 上传这类
+    中间文件必须自己按 TTL 收。调用方在写新文件前顺手调一次即可，不需要后台线程或定时器。
+    """
+    now = time.time()
+    removed = 0
+    try:
+        candidates = list(Path(directory).glob(pattern))
+    except OSError:
+        return 0
+    for f in candidates:
+        try:
+            if f.is_file() and now - f.stat().st_mtime > ttl_seconds:
+                f.unlink()
+                removed += 1
+        except OSError:
+            continue
+    return removed
+
+
 def default_result_path(tool_name: str, extension: str = "") -> str:
     """生成默认产物文件路径：`<result_dir>/<工具名>_<时间戳>[_序号]<扩展名>`。
 

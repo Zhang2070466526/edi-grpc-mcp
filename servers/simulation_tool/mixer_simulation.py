@@ -36,6 +36,7 @@ from servers.utils import (
     per_tool_mutex,
     prune_empty_default_dirs,
     require_file,
+    result_dir,
     result_subdir,
     tcp_port_open,
 )
@@ -723,7 +724,7 @@ def run_mixer_simulation(
             hint="启动 EDI（或先用 launch_edi）并确认 /ready 的 grpc 为 online 后重试")
 
     # 5. 参数表写临时 JSON（--project 要的是文件路径，不是内联 JSON）
-    tmp_dir = tempfile.mkdtemp(prefix="edi_mixer_")
+    tmp_dir = tempfile.mkdtemp(prefix="edi_mixer_", dir=result_dir())
     project_file = Path(tmp_dir) / "project.json"
     try:
         project_file.write_text(json.dumps(project, ensure_ascii=False), encoding="utf-8")

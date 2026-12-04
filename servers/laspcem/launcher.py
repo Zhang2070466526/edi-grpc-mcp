@@ -50,7 +50,9 @@ from servers.utils import (
     build_file_link,
     default_result_path,
     error_response,
+    prune_old_files,
     require_nonempty,
+    result_dir,
     validate_file,
 )
 
@@ -270,6 +272,20 @@ def close_laspcem_project(sem_path: str, force: bool = False,
     return resp
 
 
+#: 脚本临时文件保留时长（秒）。laspcem `/session` 是把脚本喂给 GUI 的 Python 宿主，宿主启动后
+#: 可能还会回读文件，所以不能在函数返回时立刻删（会把正在读的脚本抽掉），改为按 TTL 清旧的。
+_LASP_PY_TTL = 86400
+
+
+def _prune_old_scripts(ttl_seconds: int = _LASP_PY_TTL) -> None:
+    """清掉 result_dir 里超过 TTL 的 `laspcem_*.py`（mkstemp 产物，没有保留价值）。
+
+    这些脚本以前落在 %TEMP%。挪到 MCP_RESULT_DIR 后不再有系统临时目录的「重启/清理」兜底，
+    不主动清就会一直堆在产物目录里。
+    """
+    prune_old_files(result_dir(), "laspcem_*.py", ttl_seconds)
+
+
 def _run_script(exe: str, script_text: str, timeout_seconds: int, background: bool = False) -> tuple[str, str | None, int | None]:
     """写脚本到临时文件并执行，阻塞到完成。
 
@@ -278,7 +294,8 @@ def _run_script(exe: str, script_text: str, timeout_seconds: int, background: bo
     ⚠️ 退出码 0 **不代表**脚本里的 API 成功：/session 只是把脚本喂给 GUI 的 Python 宿主，
     API 抛的异常不会反映到进程退出码（实测 FEMAnalyze 被静默跳过时也是 rc=0）。
     """
-    fd, tmp = tempfile.mkstemp(prefix="laspcem_", suffix=".py")
+    _prune_old_scripts()
+    fd, tmp = tempfile.mkstemp(prefix="laspcem_", suffix=".py", dir=result_dir())
     os.close(fd)
     Path(tmp).write_text(script_text, encoding="utf-8")
     args = [exe, "/background", "/session", tmp] if background else [exe, "/session", tmp]
@@ -340,7 +357,8 @@ def _solve_hint(setup: str, script_log: str, sem_path: str) -> str:
 
 def _spawn_script(exe: str, script_text: str) -> tuple[subprocess.Popen | None, str, str | None]:
     """把脚本写到临时文件并**非阻塞**启动（求解是异步的，必须由调用方去等）。"""
-    fd, tmp = tempfile.mkstemp(prefix="laspcem_", suffix=".py")
+    _prune_old_scripts()
+    fd, tmp = tempfile.mkstemp(prefix="laspcem_", suffix=".py", dir=result_dir())
     os.close(fd)
     Path(tmp).write_text(script_text, encoding="utf-8")
     try:

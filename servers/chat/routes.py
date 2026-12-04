@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import tempfile
 import uuid as _uuid
 from pathlib import Path
 
@@ -21,7 +20,7 @@ from servers import mcp, __version__ as _ver
 from servers.chat.service import ChatService
 from servers.eda.config import EDA_GRPC_SERVER, TURBOCHARTS_PATH
 from servers.simulation_tool.config import REPORT_EXPORTER_PATH, TR_SIMULATOR_PATH
-from servers.utils import registered_tools
+from servers.utils import prune_old_files, registered_tools, result_dir
 
 import sys as _sys
 if getattr(_sys, "frozen", False):
@@ -172,6 +171,8 @@ async def chat_endpoint(request: Request):
 
 # ── 文件上传 ──
 _MAX_UPLOAD_BYTES = 100 * 1024 * 1024  # 100 MB 上传上限
+#: 上传文件在 <result_dir>/uploads 里保留 7 天；写入新文件时顺手清更早的
+_UPLOAD_TTL_SECONDS = 7 * 24 * 3600
 
 
 async def upload_file(request: Request):
@@ -186,8 +187,10 @@ async def upload_file(request: Request):
         suffix = Path(name).suffix or ".tmp"
         safe_name = f"{_uuid.uuid4().hex[:8]}_{Path(name).stem}{suffix}"
 
-        dest_dir = Path(tempfile.gettempdir()) / "mcp" / "uploads"
+        dest_dir = Path(result_dir()) / "uploads"
         dest_dir.mkdir(parents=True, exist_ok=True)
+        # 上传目录现在在 MCP_RESULT_DIR（不再是 %TEMP%），没有系统清理兜底 ⇒ 写入前按 TTL 收旧文件
+        prune_old_files(dest_dir, "*", _UPLOAD_TTL_SECONDS)
         dest = dest_dir / safe_name
 
         # 限制上传大小，避免超大文件耗尽磁盘。

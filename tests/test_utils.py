@@ -256,6 +256,25 @@ class TestResultPath:
         assert Path(d).is_absolute(), d
         assert Path(d) == (tmp_path / "rel_out").resolve()
 
+    def test_prune_old_files_by_ttl(self, tmp_path):
+        """产物目录里的中间文件按 TTL 收：旧的删、新的留、不匹配前缀的不碰。"""
+        import os
+        import time as _time
+
+        import servers.utils as u
+
+        old = tmp_path / "laspcem_old.py"
+        new = tmp_path / "laspcem_new.py"
+        other = tmp_path / "keep.log"
+        for f in (old, new, other):
+            f.write_text("x", encoding="utf-8")
+        past = _time.time() - 100
+        os.utime(old, (past, past))
+        os.utime(other, (past, past))
+
+        assert u.prune_old_files(tmp_path, "laspcem_*.py", 50) == 1
+        assert not old.exists() and new.exists() and other.exists()
+
 
 class TestPruneEmptyDefaultDirs:
     """工具失败时回收它刚建的空默认产物目录（2026-11-16，ART-1）。
