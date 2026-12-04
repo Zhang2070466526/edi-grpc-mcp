@@ -536,6 +536,9 @@ def test_com_close_project_returns_error_when_closeproject_fails(monkeypatch):
 
     monkeypatch.setattr(P, "_attach_aedt", lambda: (_App(), _Desktop()))
     monkeypatch.setattr(P, "com_session", contextlib.nullcontext)
+    # 这条用例验的是「关工程失败 ⇒ 返回 CLOSE_FAILED」的契约，与桌面上真开着几个 AEDT 窗口无关。
+    # 不摘掉这个枚举的话，只要用户开着 AEDT（比如某个只读工程），modal_dialogs 非空就会误红。
+    monkeypatch.setattr(P, "_aedt_modal_dialogs", lambda: [])
 
     r = P._com_close_project("demo", False, "")
     assert r is not None, "关项目失败不能返回 None（None 会让调用方硬杀进程）"

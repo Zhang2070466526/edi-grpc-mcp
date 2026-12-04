@@ -225,7 +225,7 @@ _READONLY_TOOLS: frozenset[str] = frozenset({
     "filter_order_bandpass", "filter_order_bandstop", "filter_order_highpass",
     "filter_order_lowpass", "get_components_static_params", "get_current_workspace_path",
     "get_current_workspace_summary",
-    "get_hfss_analysis_status", "get_hfss_project_info", "get_laspcem_setup",
+    "get_hfss_analysis_status", "get_hfss_project_info", "get_hfss_solve_logs", "get_laspcem_setup",
     "get_model_category_params", "get_project_summary",
     "get_schematic_component_info", "get_schematic_layout_endpoints",
     "get_service_logs", "get_service_status",

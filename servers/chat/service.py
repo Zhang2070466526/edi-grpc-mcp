@@ -83,6 +83,7 @@ _CHAT_EXCLUDED_TOOLS = {
     "get_hfss_project_info",
     "start_hfss_analysis_async",
     "get_hfss_analysis_status",
+    "get_hfss_solve_logs",       # 只能按 task_id 查，Chat 里提交不了 HFSS 任务、拿不到 id
     # 直接调 TR_Simulator.exe 跑 ADS 链路仿真：同步阻塞，不适合 Chat
     "run_tr_simulation",
 }

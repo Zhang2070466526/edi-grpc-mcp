@@ -46,6 +46,7 @@ def test_all_tools_registered():
         "laspcem_cleanup_orphans",
         "close_laspcem_project",
         "start_hfss_analysis_async", "get_hfss_analysis_status",
+        "get_hfss_solve_logs",
         "hfss_task_list", "hfss_task_cancel",
         "cst_solve_async", "cst_solve_query", "cst_export_snp",
         "cst_export_farfield", "cst_export_farfield_query",
@@ -115,6 +116,7 @@ def test_mcp_only_tools_are_expected():
         "get_hfss_project_info",
         "start_hfss_analysis_async",
         "get_hfss_analysis_status",
+        "get_hfss_solve_logs",        # 只能按 task_id 查，Chat 里拿不到 HFSS task_id
         "run_tr_simulation",          # 直接调 TR_Simulator.exe，同步阻塞 ADS 仿真
     }
     unexpected = mcp_only - expected
