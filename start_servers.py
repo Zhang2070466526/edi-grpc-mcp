@@ -477,10 +477,10 @@ def _run_http_server(port: int, host: str = "127.0.0.1") -> None:
         allowed = {p.strip() for p in _cfg.mcp_allowed_processes.split(",") if p.strip()}
         starlette_app.add_middleware(ProcessWhitelistMiddleware, server_port=port, allowed=allowed)
         _lifecycle_log("GUARD", mode="whitelist", patterns=len(allowed))
-    elif _cfg.mcp_probe_enabled:
+    elif _cfg.mcp_probe_enabled: # 只打印来源进程，不拦截
         starlette_app.add_middleware(ProcessProbeMiddleware, server_port=port)
         _lifecycle_log("GUARD", mode="probe")
-    else:
+    else: #  完全关闭白名单进程限制
         _lifecycle_log("GUARD", mode="off")
     if remote_mode and _cfg.mcp_allowed_processes:
         _lifecycle_log("GUARD", mode="whitelist_ignored_remote")

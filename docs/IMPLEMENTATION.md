@@ -1,8 +1,8 @@
 # EDI gRPC MCP 实现原理与机制
 
-> 本文档是这个项目**所有机制**的权威说明：从底层通信原理、公有设置与公有方法、特殊机制（远程 / 进程白名单 / 产物传输），到 113 个工具的逐类实现，再到 13 个 Resource 与 8 个 Prompt。要改代码 / 排查问题 / 理解某个设计决策，都从这里找。
+> 本文档是这个项目**所有机制**的权威说明：从底层通信原理、公有设置与公有方法、特殊机制（远程 / 进程白名单 / 产物传输），到 116 个工具的逐类实现，再到 13 个 Resource 与 8 个 Prompt。要改代码 / 排查问题 / 理解某个设计决策，都从这里找。
 
-> 相关文档：[TOOLS_API.md](./TOOLS_API.md)（113 个工具接口参数/返回）、[HTTP_API.md](./HTTP_API.md)（HTTP 路由请求/响应体）。
+> 相关文档：[TOOLS_API.md](./TOOLS_API.md)（116 个工具接口参数/返回）、[HTTP_API.md](./HTTP_API.md)（HTTP 路由请求/响应体）。
 
 ---
 
@@ -44,7 +44,7 @@
   - `3.6` 日志系统
   - `3.7` Chat 会话与破坏性确认
 
-- **[四、工具实现](#四工具实现)** —— 113 个工具按通信类型分组 + 设计动机
+- **[四、工具实现](#四工具实现)** —— 116 个工具按通信类型分组 + 设计动机
   - `4.1` 工程管理
   - `4.2` 仿真器件
   - `4.3` 仿真
@@ -871,6 +871,7 @@ else:                                 # 两者都没有
 | `get_hfss_project_info` | COM | 读 GetProjectList / GetActiveProject / GetActiveDesign |
 | `start_hfss_analysis_async` | COM | `hfss_runner.submit(require_idle=True)` 忙则拒绝 |
 | `get_hfss_analysis_status` | 内存 | 读 hfss_runner.snapshot，可选 refresh_from_aedt |
+| `get_hfss_solve_logs` | 内存 | Message Manager 实时泵（`GetMessages` 每 0.8s × 4 level × 3 scope，去重后进 `_HFSS_MSG_BUFFERS[log_token]`）+ Analyze 后整体补一遍；只给日志不判成败 |
 | `cst_solve_async` / `cst_solve_query` | CST 会话 | `cst.interface` run_solver，`cst_runner` 排队 |
 | `cst_export_snp` | CST 无会话 | `cst.results` 读 S 参数导出 Touchstone |
 | `cst_export_farfield` / `cst_export_farfield_query` | 混合 | `cst.results` 检测已求解 + `cst.interface` execute_vba 导远场 |
@@ -1061,6 +1062,7 @@ else:                                 # 两者都没有
 | `get_hfss_project_info` | 只读查 AEDT 项目/设计 | AEDT 运行 | LLM 了解 AEDT 状态 |
 | `start_hfss_analysis_async` | 异步跑 HFSS 仿真 | open_hfss_project | get_hfss_analysis_status |
 | `get_hfss_analysis_status` | 查 HFSS 仿真状态 | start（task_id） | LLM 判断进度 |
+| `get_hfss_solve_logs` | 读求解过程日志（文件日志 + Message Manager） | start（task_id） | LLM 判断「跑到哪了/为什么失败」 |
 | `cst_solve_async` / `cst_solve_query` | 电磁求解（异步） | .cst 模型 | cst_export_* |
 | `cst_export_snp` / `cst_export_farfield` | 导出 S 参数/远场 | 已求解 .cst | 画图/分析 |
 

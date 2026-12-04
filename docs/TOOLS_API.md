@@ -1332,10 +1332,23 @@ export_hfss_snp(project_path, design_name, setup_name, sweep_name="Sweep",
 ```python
 from servers.ansys.run_analysis import start_hfss_analysis_async
 
-start_hfss_analysis_async(project_path: str, design_name: str, setup_name: str, save_before_run: bool = True) -> dict
+start_hfss_analysis_async(project_path: str, design_name: str, setup_name: str,
+                          save_before_run: bool = True,
+                          close_aedt_when_done: bool = True) -> dict
 ```
 
 异步启动 HFSS Setup 仿真，立即返回 task_id。
+
+**求解结束会收掉 AEDT 进程**（避免桌面留一个空窗口），但只在「没有别的活儿」时：
+
+- 这个 AEDT 还开着别的工程 → 保留不动；
+- 调用方传 `close_aedt_when_done=False` → 保留不动（连续跑多个 setup 复用同一实例）；
+- 不是本服务启动的实例（用户手开的 AEDT）→ 一律不动（`quit_aedt` 的 `CONFIRM_REQUIRED` 闸门）。
+
+是否真退了看 `get_hfss_analysis_status` 的 `aedt_process_closed` / `aedt_close{reason}`。
+收尾顺序是 **Save → CloseProject → 关挡路弹框 → quit_aedt**：先把工程关掉、再把
+`Show Queued Simulations` 这类进度弹框关掉（白名单只含进度框，保存确认框不碰），AEDT 才能
+干净退出。否则 `QuitApplication` 会被弹框堵住，等满超时后强杀（`auto_forced=true`）。
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
@@ -1343,6 +1356,7 @@ start_hfss_analysis_async(project_path: str, design_name: str, setup_name: str, 
 | `design_name` | str | 是 | — | 设计名称 |
 | `setup_name` | str | 是 | — | Setup 名称 |
 | `save_before_run` | bool | 否 | True | 仿真前保存 |
+| `close_aedt_when_done` | bool | 否 | True | 求解结束后退出 AEDT 进程；连续跑多个 setup 时传 False 复用同一实例 |
 
 返回：`{"success": true, "task_id": "hfss-xxx", "status": "QUEUED", ...}`；失败 `{"success": false, "status": "aedt_not_running"/"project_not_open"/"design_not_found"/"setup_not_found"/"analysis_busy"}`
 
@@ -1351,19 +1365,79 @@ start_hfss_analysis_async(project_path: str, design_name: str, setup_name: str, 
 ```python
 from servers.ansys.run_analysis import get_hfss_analysis_status
 
-get_hfss_analysis_status(task_id: str, refresh_from_aedt: bool = False) -> dict
+get_hfss_analysis_status(task_id: str, refresh_from_aedt: bool = False,
+                         wait_seconds: int = 0) -> dict
 ```
 
-查询 HFSS 异步仿真状态（默认只读本地，不访问 AEDT）。
+查询 HFSS 异步仿真状态（默认只读本地，不访问 AEDT）。**仿真成败以这里为准**，不要看日志文本。
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `task_id` | str | 是 | — | `start_hfss_analysis_async` 返回的 task_id |
 | `refresh_from_aedt` | bool | 否 | False | 是否实时查询 AEDT 仿真状态 |
+| `wait_seconds` | int | 否 | 0 | 阻塞等待上限（clamp 0-120），短任务可一次拿到终态 |
 
-返回：`{"success": true, "task_id": "...", "status": "RUNNING"/"SUCCEEDED"/"FAILED", "completed": false, "task_success": null, "outcome_known": false, "result_directory": "..."}`；不存在 `{"success": false, "error_code": "TASK_NOT_FOUND", "status": "UNKNOWN"}`。
+返回：
 
----
+```json
+{"success": true, "task_id": "hfss-xxx", "status": "SUCCEEDED", "completed": true,
+ "task_success": true, "outcome_known": true, "result_verified": true,
+ "result_directory": "...\\CPW_SL.aedtresults",
+ "aedt_process_closed": true,
+ "aedt_close": {"attempted": true, "closed": true, "status": "quit", "method": "com",
+                "auto_forced": false, "reason": "",
+                "dialogs_closed": ["Show Queued Simulations"],
+                "project_closed_before_quit": true},
+ "error": null}
+```
+
+- `aedt_process_closed` / `aedt_close`：求解结束后 AEDT 有没有被收掉；没退时 `aedt_close.reason` 说明原因
+  （还开着别的工程 / 调用方要求保留 / 不是本服务启动的实例）。
+- 任务不存在：`{"success": false, "error_code": "TASK_NOT_FOUND", "status": "UNKNOWN"}`。
+
+### `get_hfss_solve_logs`
+
+```python
+from servers.ansys.run_analysis import get_hfss_solve_logs
+
+get_hfss_solve_logs(task_id: str, wait_seconds: int = 0, max_messages: int = 200) -> dict
+```
+
+取某个 HFSS 异步任务的 **AEDT Message Manager 日志**（就是 AEDT GUI 消息窗口里那份文本）。
+
+- 求解期间每 0.8 s 收一轮（`GetMessages`，4 个 level × 3 个 scope），实时增量；
+  Analyze 结束后再整体收一遍。
+- 同一批消息会在多个 scope/level 里重复出现 ⇒ 按「去时间戳 / 线程号」归一后的文本去重，
+  **不做任何内容筛选**：AEDT 给什么就返回什么。
+- 不采 hf3d / mesher 文件日志（那些是求解器的调试输出，不是 GUI 消息）。
+- 缓冲对每个任务保留 2 小时（与 TaskRunner 的 ttl 默认值一致，按最后一次活动计时）。
+
+⚠️ **本工具只给日志，不判断求解成败**：`status` / `completed` 是 TaskRunner 的任务状态；
+真正的结果判定用 `get_hfss_analysis_status`（`task_success` / `result_verified` / `outcome_known`）。
+日志里出现什么字样都不代表任务成功或失败。
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `task_id` | str | 是 | — | `start_hfss_analysis_async` 返回的 task_id |
+| `wait_seconds` | int | 否 | 0 | 阻塞上限（clamp 0-120）；只在任务 RUNNING 且还没有消息时等，一有内容或任务结束就提前返回 |
+| `max_messages` | int | 否 | 200 | 返回**最近**多少条；0 = 全部（截断时 `messages_truncated=true`，`message_total` 是总数） |
+
+返回：
+
+```json
+{"success": true, "task_id": "hfss-xxx", "status": "SUCCEEDED", "completed": true,
+ "messages": ["Project: CPW_SL, Design: HFSSDesign1 (DrivenModal), [info] Interpolating frequency sweep complete. Converged. (4:16:21 下午 12月 04, 2026)",
+              "Project: CPW_SL, Design: HFSSDesign1, [info] Normal completion of simulation on server: Local Machine. (4:16:21 下午 12月 04, 2026)"],
+ "message_total": 4, "message_count": 4, "messages_truncated": false,
+ "messages_dropped": 0,
+ "warnings": [], "message": "共 4 条 Message Manager 消息（本次返回 4 条，已收尾）"}
+```
+
+- 缓冲对每个任务最多留 **2000 条**（环形丢最旧的），丢掉多少用 `messages_dropped` 如实返回。
+
+- `warnings` 只说明**消息来源**（没读到任何消息、COM 实时线程没拿到接口、缓冲已过期/服务重启过），
+  与求解结果无关。
+- 任务不存在/已过期：`{"success": false, "error_code": "TASK_NOT_FOUND"}`。
 
 ### `hfss_task_list`
 
@@ -2768,7 +2842,7 @@ load_schematic_from_file(project_path: str, schematic_path: str, timeout_seconds
 
 ## Resources & Prompts
 
-除了 Tool（启动时动态统计，当前 113 个），服务还注册了只读 Resource 和可复用 Prompt 工作流模板。
+除了 Tool（启动时动态统计，当前 116 个），服务还注册了只读 Resource 和可复用 Prompt 工作流模板。
 
 ### Resources（13 个）
 
