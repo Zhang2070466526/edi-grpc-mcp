@@ -359,7 +359,8 @@ def run_tr_simulation(
 
     # 2. links 非空数组（元素类型已由 schema 层 TrLink 校验；直接 Python 调用仍兼容 dict）
     if not isinstance(links, list) or not links:
-        return error_response("NO_LINKS", "links 必须是非空数组（至少一条链路）")
+        return error_response("NO_LINKS", "links 必须是非空数组（至少一条链路）",
+                              hint="至少给一条链路（name 必填）；字段见 describe_tool(run_tr_simulation)")
     if not all(isinstance(x, (dict, TrLink)) for x in links):
         return error_response("LINK_JSON_INVALID",
                               "links 每项必须是对象（链路字段见 describe_tool(\"run_tr_simulation\")）")

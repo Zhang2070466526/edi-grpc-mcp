@@ -580,9 +580,10 @@ def start_hfss_analysis_async(
             return error_response(
                 "TASK_LIMIT_REACHED",
                 f"HFSS 任务数已达上限（{hfss_runner.max_tasks} 个未完成）",
+                retryable=True,
                 hint="等旧任务结束，或用 hfss_task_cancel 取消不需要的任务后再提交",
             )
-        return error_response("ANALYSIS_BUSY", "当前已有 HFSS 仿真正在运行")
+        return error_response("ANALYSIS_BUSY", "当前已有 HFSS 仿真正在运行", retryable=True)
 
     return submitted_response(task_id, project_name=project_name, design_name=design_name,
                               setup_name=setup_name, message="HFSS 仿真任务已提交")
@@ -605,15 +606,9 @@ def get_hfss_analysis_status(
     bounded_wait(task_id, wait_seconds, hfss_runner.snapshot)
     snap = hfss_runner.snapshot(task_id)
     if snap is None:
-        return {
-            "success": False,
-            "task_id": task_id,
-            "status": "UNKNOWN",
-            "task_success": None,
-            "outcome_known": False,
-            "error_code": "TASK_NOT_FOUND",
-            "message": "HFSS 仿真任务不存在、已过期或服务已重启",
-        }
+        err = error_response("TASK_NOT_FOUND", "HFSS 仿真任务不存在、已过期或服务已重启")
+        return {**err, "task_id": task_id, "status": "UNKNOWN",
+                "task_success": None, "outcome_known": False}
 
     meta = snap.get("metadata", {})
     result_data = snap.get("result") or {}

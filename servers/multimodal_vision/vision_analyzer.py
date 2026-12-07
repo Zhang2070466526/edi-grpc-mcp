@@ -55,7 +55,8 @@ def _validate(image_path: str) -> tuple[Path | None, dict | None]:
     except PermissionError as e:
         return None, error_response("INVALID_IMAGE", str(e))
     except FileNotFoundError as e:
-        return None, error_response("IMAGE_NOT_FOUND", str(e))
+        return None, error_response("IMAGE_NOT_FOUND", str(e),
+                                    hint="图片文件不存在；确认 image_path 是存在的绝对路径")
     except ValueError as e:
         return None, error_response("UNSUPPORTED_IMAGE_FORMAT", str(e))
 
