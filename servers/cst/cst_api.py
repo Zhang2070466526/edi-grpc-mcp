@@ -168,8 +168,9 @@ def run_cst_job(op: str, *, timeout: float = JOB_TIMEOUT_SECONDS, **payload):
                 [python_path, _WORKER_SCRIPT, "--job", job_path],
                 stdout=out_fh,
                 stderr=err_fh,
-                creationflags=_CREATE_NEW_PROCESS_GROUP,
-            )
+                creationflags=_CREATE_NEW_PROCESS_GROUP | _CREATE_NO_WINDOW,
+
+            )  # _CREATE_NO_WINDOW不创建控制台窗口
             with _proc_lock:
                 _active_proc = proc
             try:
