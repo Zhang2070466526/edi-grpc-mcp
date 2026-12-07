@@ -463,6 +463,86 @@ def test_kill_port_process(monkeypatch):
     fake_proc.wait.assert_called()
 
 
+# ── 启动自检：服务托管不算「残留」───────────────────────────────
+
+class _FakeProc:
+    def __init__(self, name, pid, parent_name=None):
+        self.info = {"name": name, "pid": pid}
+        self._parent = SimpleNamespace(name=lambda: parent_name) if parent_name else None
+
+    def parent(self):
+        return self._parent
+
+    def parents(self):
+        # 真实服务链的尾部（COM 激活：svchost ← services.exe ← wininit.exe）。只有「祖先链」式
+        # 实现会走到这里 —— 那种实现会把对照组的 pid=24/25 静音，让对照组失败。
+        tail = [SimpleNamespace(name=lambda n=n: n) for n in ("services.exe", "wininit.exe")]
+        return iter(([self._parent] if self._parent else []) + tail)
+
+
+class _NoParentAccess(_FakeProc):
+    def parent(self):
+        raise PermissionError(13)  # psutil.AccessDenied 的语义等价物；模块顶层没 import psutil
+
+
+def _run_self_check(monkeypatch, procs):
+    import sys as _sys
+
+    import psutil
+    import start_servers as ss
+
+    monkeypatch.setattr(psutil, "process_iter", lambda attrs=None: iter(procs))
+    monkeypatch.setattr(_sys, "platform", "linux")  # 跳过 drawtool 管理员分支
+    seen: list = []
+    monkeypatch.setattr(ss._log, "warning",
+                        lambda msg, *a, **k: seen.append(msg % a if a else msg))
+    ss._startup_self_check()
+    return " | ".join(seen)
+
+
+def test_self_check_ignores_service_hosted_cst_processes(monkeypatch):
+    """回归：CST 常驻服务进程不算残留（本机实测 cstd ← lmgrd、CSTDC* ← services.exe），
+    旧实现只按 "cst" 前缀无条件上报 ⇒ 每次启动刷一条假 WARN，真残留反而被淹。"""
+    procs = [
+        _FakeProc("cstd.exe", 11, "lmgrd.exe"),
+        _FakeProc("CSTDCMainController_AMD64.exe", 12, "services.exe"),
+        _FakeProc("CSTDCSolverServer_AMD64.exe", 13, "services.exe"),
+    ]
+    assert "残留" not in _run_self_check(monkeypatch, procs)
+
+
+def test_self_check_still_reports_real_leftovers(monkeypatch):
+    """对照组：GUI 残留与 COM 激活的孤壳必须照旧上报，别把真残留一起静音。
+
+    COM 激活（本服务 win32com.Dispatch）的父链是 svchost ← services.exe，所以只认直接父进程；
+    父进程查不到（权限不足/已消失）也保守地上报。"""
+    procs = [
+        _FakeProc("CST DESIGN ENVIRONMENT_AMD64.exe", 21),
+        _FakeProc("ansysedt.exe", 22, "explorer.exe"),
+        _FakeProc("ansysedt.exe", 24, "svchost.exe"),  # -Embedding 孤壳（真机锁过 AEDT 通道）
+        _FakeProc("CST DESIGN ENVIRONMENT_AMD64.exe", 25, "svchost.exe"),
+        _NoParentAccess("ansysedt.exe", 26),
+        _FakeProc("python.exe", 23, "services.exe"),  # 非目标软件，不该被扫
+    ]
+    out = _run_self_check(monkeypatch, procs)
+    # 代码里 name 统一 lower() 再匹配，所以日志里是小写
+    assert "cst design environment_amd64.exe(pid=21)" in out, out
+    assert "ansysedt.exe(pid=22)" in out, out
+    assert "ansysedt.exe(pid=24)" in out, out
+    assert "cst design environment_amd64.exe(pid=25)" in out, out
+    assert "ansysedt.exe(pid=26)" in out, out
+    assert "python.exe" not in out, out
+
+
+def test_shutdown_log_uses_laspcem_codes():
+    """服务停止的日志码统一成 LASPCEM_*；旧的 LASPECM_ 拼写全仓清零。"""
+    from pathlib import Path as _Path
+    src = (_Path(__file__).resolve().parents[1] / "start_servers.py").read_text(encoding="utf-8")
+    assert "LASPCEM_TASKS_STOPPED" in src
+    assert "LASPCEM_TASKS_STOP_FAILED" in src
+    assert "LASPECM_" not in src
+
+
 
 
 # ── get_service_logs 新工具 ─────────────────────────────────────

@@ -126,6 +126,24 @@ def _lifecycle_log(event: str, **extra) -> None:
     _log.info("%s %s", event, " ".join(parts))
 
 
+# 由 Windows 服务托管的进程不是「异常退出残留」：本机实测 cstd.exe 挂在 CST License
+# Manager 的 lmgrd 之下，CSTDCMainController / CSTDCSolverServer 直接挂在 services.exe 之下；
+# 旧的只按名字前缀匹配整个 CST 家族 ⇒ 每次启动都刷一条假 WARNING，真残留反而被淹。
+# ⚠️ 只认「直接父进程」：COM 激活的进程（本服务 win32com.Dispatch 起 AEDT/CST 就是这条路）
+# 父链是 svchost ← services.exe，按「祖先链里有 services.exe」判定会把 ansysedt.exe -Embedding
+# 孤壳这类真残留（project_manage 记过真机 PID 37316 锁死 AEDT 通道）一起静音。
+_SERVICE_HOST_NAMES = frozenset({"services.exe", "lmgrd.exe"})
+
+
+def _is_service_hosted(proc) -> bool:
+    """直接父进程是 services.exe / lmgrd.exe ⇒ Windows 服务托管，不算残留。"""
+    try:
+        parent = proc.parent()
+        return parent is not None and (parent.name() or "").lower() in _SERVICE_HOST_NAMES
+    except Exception:
+        return False  # 权限不足 / 进程已消失：保守地按「可能残留」处理
+
+
 def _startup_self_check() -> None:
     """启动自检：扫可能残留的软件进程并打 WARN，提示内存态任务已随重启丢失。
 
@@ -139,7 +157,8 @@ def _startup_self_check() -> None:
             # 实测本机常驻的 CST 进程名有 cstd.exe / CSTDCMainController_AMD64.exe /
             # CSTDCSolverServer_AMD64.exe，旧的精确匹配只认 "cst design environment_amd64.exe"
             # ⇒ 三个 CST 常驻却零 WARN（2026-10-21 复核）。改前缀匹配覆盖整个 CST 家族。
-            if name == "ansysedt.exe" or name.startswith("cst"):
+            # 服务托管的（CST DC 后台服务、许可 lmgrd/cstd）不算残留
+            if (name == "ansysedt.exe" or name.startswith("cst")) and not _is_service_hosted(proc):
                 orphans.append(f"{name}(pid={proc.info['pid']})")
         if orphans:
             _log.warning("启动自检：发现可能残留的软件进程 %s（占着软件与锁，可能是上次异常退出遗留）",
@@ -179,9 +198,9 @@ def _install_shutdown_handlers() -> None:
             from servers.laspcem.async_solve import kill_running_tasks
             handled = kill_running_tasks("服务停止")
             if handled:
-                _lifecycle_log(f"LASPECM_TASKS_STOPPED count={handled}")
+                _lifecycle_log(f"LASPCEM_TASKS_STOPPED count={handled}")
         except Exception as exc:  # noqa: BLE001 — 关闭路径绝不能抛
-            _lifecycle_log(f"LASPECM_TASKS_STOP_FAILED {exc}")
+            _lifecycle_log(f"LASPCEM_TASKS_STOP_FAILED {exc}")
         sys.exit(0)
 
     for sig in (signal.SIGINT, signal.SIGTERM):
