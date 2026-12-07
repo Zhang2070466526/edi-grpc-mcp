@@ -286,34 +286,6 @@ def _prune_old_scripts(ttl_seconds: int = _LASP_PY_TTL) -> None:
     prune_old_files(result_dir(), "laspcem_*.py", ttl_seconds)
 
 
-def _run_script(exe: str, script_text: str, timeout_seconds: int, background: bool = False) -> tuple[str, str | None, int | None]:
-    """写脚本到临时文件并执行，阻塞到完成。
-
-    求解用 `/session`（阻塞、会起 GUI），`/background /session` 是非阻塞的、跑完拿不到结果。
-    返回 (脚本路径, 错误, 退出码)。错误为 "timeout"（超时被强杀）或 OSError 文本；None = 正常退出。
-    ⚠️ 退出码 0 **不代表**脚本里的 API 成功：/session 只是把脚本喂给 GUI 的 Python 宿主，
-    API 抛的异常不会反映到进程退出码（实测 FEMAnalyze 被静默跳过时也是 rc=0）。
-    """
-    _prune_old_scripts()
-    fd, tmp = tempfile.mkstemp(prefix="laspcem_", suffix=".py", dir=result_dir())
-    os.close(fd)
-    Path(tmp).write_text(script_text, encoding="utf-8")
-    args = [exe, "/background", "/session", tmp] if background else [exe, "/session", tmp]
-    try:
-        proc = subprocess.Popen(
-            args,
-            cwd=str(Path(exe).parent),
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-    except OSError as exc:
-        return tmp, f"无法启动 laspcem.exe: {exc}", None
-    try:
-        rc = proc.wait(timeout=timeout_seconds)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        return tmp, "timeout", None
-    return tmp, None, rc
-
 
 def _new_solutions(before: list[str], after: list[str]) -> list[str]:
     """求解后新增的解序号（= 真正产生了新解）。"""
