@@ -274,6 +274,12 @@ _DEFAULT_HINTS: dict[str, str] = {
     "REPORT_TIMEOUT": "建报告超时；重试或查 logs",
     "IMPORT_FAILED": "导入 .aedt 失败；确认源文件存在、ansys_version 匹配",
     "READ_FAILED": "读 .sem 工程失败；确认文件存在且未被 LASPCEM 独占",
+    # 上游只给了 message、没给具体 error_code 时的兜底码（见 async_solve._run_solve_chain）
+    "LASPCEM_QUEUE_FULL": "排队任务过多（≥20 个未完成）；等前面的跑完再提交，不是参数错误",
+    "LASPCEM_SOLVE_FAILED": "求解失败且上游未给具体码；看 steps 与 details 原始日志，判成败看 steps 而非 laspcem_task_list 顶层 status（会误报）",
+    "LASPCEM_EXPORT_FAILED": "求解已完成但导出失败且上游未给具体码；看 steps 与 details 的 script_output，确认导出目录可写",
+    "LASPCEM_REPORT_FAILED": "求解已完成但建报告失败且上游未给具体码；看 details 的 script_output",
+    "LASPCEM_BATCH_PARTIAL": "批量里部分 design 失败；逐项看 per_sem[*].error_code，成功项的 sNp 已在 snp_paths 里",
     # ── 报告/绘图/产物 ──
     "INVALID_REPORT_JSON": "报告 JSON 结构不合法；字段见 export_simulation_report 的 report 参数说明",
     "REPORT_EXPORT_FAILED": "报告导出失败，看 details 原始错误；确认图片路径是绝对路径",

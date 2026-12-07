@@ -369,5 +369,36 @@ class TestLiftDetails:
         assert lift_details({"success": True}) == {"success": True}
 
 
+class TestLaspcemFallbackHints:
+    """兜底错误码必须有中文 hint。
+
+    这些码是「上游只给了 message、没给具体码」时的兜底（async_solve._run_solve_chain）。
+    没登记进 _DEFAULT_HINTS 时 error_response 会退化成机器码 retry_safe / do_not_retry，
+    agent 只能看到字符串 "retry_safe"，拿不到下一步该干什么。
+    """
+
+    EXPECTED = {
+        "LASPCEM_QUEUE_FULL": "排队任务过多",
+        "LASPCEM_SOLVE_FAILED": "求解失败",
+        "LASPCEM_EXPORT_FAILED": "导出失败",
+        "LASPCEM_REPORT_FAILED": "建报告失败",
+        "LASPCEM_BATCH_PARTIAL": "部分 design 失败",
+    }
+
+    def test_each_fallback_code_has_chinese_hint(self):
+        from servers.utils import error_response
+        for code, kw in self.EXPECTED.items():
+            hint = error_response(code, "x", retryable=True)["hint"]
+            assert kw in hint, f"{code} 的 hint 退化成机器码: {hint!r}"
+
+    def test_unregistered_code_still_falls_back_to_machine_code(self):
+        """对照臂：没登记的码必须仍回落机器码，证明不是把 fallback 整体改坏。"""
+        from servers.utils import error_response
+        assert error_response("HERMES_TEST_UNREGISTERED", "x",
+                              retryable=True)["hint"] == "retry_safe"
+        assert error_response("HERMES_TEST_UNREGISTERED", "x",
+                              retryable=False)["hint"] == "do_not_retry"
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "-p", "no:cacheprovider"])

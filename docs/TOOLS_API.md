@@ -2124,7 +2124,7 @@ run_laspcem_solve_batch_async(sem_paths: list[string], setup_name: string = "", 
  ]}
 ```
 
-- **部分成功**：`success=false` 但 `succeeded/failed` 与 `per_sem` 给足明细；顶层 `error_code` 取第一个失败项（或 `LASPECM_BATCH_PARTIAL`），成功项的 sNp 已在 `snp_paths` 里，不会因为另一个 design 失败而丢。
+- **部分成功**：`success=false` 但 `succeeded/failed` 与 `per_sem` 给足明细；顶层 `error_code` 取第一个失败项（或 `LASPCEM_BATCH_PARTIAL`），成功项的 sNp 已在 `snp_paths` 里，不会因为另一个 design 失败而丢。
 - 运行中 `laspcem_solve_query` 的进度字段跟着**当前在跑的 design** 走，另有 `batch_index` 表示第几个。
 - 批量内部逐个 `project_registry.acquire/release`，并发对相邻 design 调 `export_laspcem_snp` 仍会被 `PROJECT_IN_USE` 挡住，不会两个实例抢同一个 `.sem`。
 - 单个工程仍走 `run_laspcem_solve_async` 的同一套判据（早退重试 / 补 SaveAs / 卡死清洗），没有第二份实现。

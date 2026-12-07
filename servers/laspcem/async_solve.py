@@ -226,7 +226,7 @@ def _submit_laspcem_task(func, resolved: str, metadata: dict[str, Any],
     # 与 TaskRunner 的 max_tasks 构成双闸门：这里先快速拒（不占 submit 路径、不进日志噪声），
     # 保留是有意的防御性冗余 —— 有测试 `test_queue_full_rejected` 锁定该行为。
     if _runner.pending_count() >= 20:
-        return queue_full_response("LASPECM_QUEUE_FULL", message="排队任务过多，请稍后再提交")
+        return queue_full_response("LASPCEM_QUEUE_FULL", message="排队任务过多，请稍后再提交")
     event = threading.Event()
     handle: dict = {}
     state = state if state is not None else {}
@@ -235,7 +235,7 @@ def _submit_laspcem_task(func, resolved: str, metadata: dict[str, Any],
     task_id = _runner.submit(_entry_with_context(func, event, handle, owner, resolved), resolved,
                              metadata=metadata, state=state, **kwargs)
     if task_id is None:
-        return queue_full_response("LASPECM_QUEUE_FULL", message="提交失败，请稍后重试")
+        return queue_full_response("LASPCEM_QUEUE_FULL", message="提交失败，请稍后重试")
     with _events_lock:
         _cancel_events[task_id] = event
         _handles[task_id] = handle
@@ -380,7 +380,7 @@ def _run_solve_chain(
         for rest in ("export", "report"):
             _mark(steps, rest, "SKIPPED")
         return {"success": False,
-                "error_code": solve_r.get("error_code") or "LASPECM_SOLVE_FAILED",
+                "error_code": solve_r.get("error_code") or "LASPCEM_SOLVE_FAILED",
                 "message": f"求解失败，后续步骤未执行：{solve_r.get('message')}",
                 "retryable": bool(solve_r.get("retryable")),
                 "steps": steps, "solve_result": solve_r,
@@ -407,7 +407,7 @@ def _run_solve_chain(
             # 导出失败后不会建报告 ⇒ 标 SKIPPED，别留 PENDING 像"还在跑"
             _mark(steps, "report", "SKIPPED")
             out.update({"success": False,
-                        "error_code": exp.get("error_code") or "LASPECM_EXPORT_FAILED",
+                        "error_code": exp.get("error_code") or "LASPCEM_EXPORT_FAILED",
                         "message": f"求解已完成，但导出失败：{exp.get('message')}",
                         "retryable": bool(exp.get("retryable"))})
             return out
@@ -425,7 +425,7 @@ def _run_solve_chain(
             if state is not None:
                 state["phase"] = "failed"
             out.update({"success": False,
-                        "error_code": rep.get("error_code") or "LASPECM_REPORT_FAILED",
+                        "error_code": rep.get("error_code") or "LASPCEM_REPORT_FAILED",
                         "message": f"求解已完成，但建报告失败：{rep.get('message')}",
                         "retryable": bool(rep.get("retryable"))})
             return out
@@ -466,7 +466,7 @@ def _run_solve_batch_chain(
         state["steps"] = steps
         state["phase"] = "solving"
     per_sem: list[dict[str, Any]] = []
-    for idx, (sem, step) in enumerate(zip(paths, steps)):
+    for idx, (sem, step) in enumerate(zip(paths, steps, strict=False)):
         event = _ctx_event()
         if event is not None and event.is_set():
             step["status"] = "CANCELLED"
@@ -522,8 +522,8 @@ def _run_solve_batch_chain(
                     + ("" if not failed else "（失败项看 per_sem[*].error_code）")),
     }
     if failed:
-        # 顶层也要给个错误码，否则 laspcem_solve_query 只能落到兜底的 LASPECM_SOLVE_FAILED
-        out["error_code"] = str(failed[0].get("error_code") or "LASPECM_BATCH_PARTIAL")
+        # 顶层也要给个错误码，否则 laspcem_solve_query 只能落到兜底的 LASPCEM_SOLVE_FAILED
+        out["error_code"] = str(failed[0].get("error_code") or "LASPCEM_BATCH_PARTIAL")
         out["retryable"] = any(bool((rec.get("solve_result") or {}).get("retryable")) for rec in failed)
     return out
 
@@ -761,7 +761,7 @@ def laspcem_solve_query(task_id: str, wait_seconds: int = 0) -> dict[str, Any]:
     _reap(task_id, snap)
     result = snap.get("result")
     if isinstance(result, dict) and result.get("success") is False:
-        resp = error_response(result.get("error_code") or "LASPECM_SOLVE_FAILED",
+        resp = error_response(result.get("error_code") or "LASPCEM_SOLVE_FAILED",
                               result.get("message") or "任务失败",
                               task_id=task_id)
         # 业务失败：任务本身可能记为 SUCCEEDED（跑完了但求解/导出结果失败），

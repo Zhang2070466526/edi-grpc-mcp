@@ -285,7 +285,7 @@ def test_reap_clears_tables(tmp_path, monkeypatch):
 def test_queue_full_rejected(tmp_path, monkeypatch):
     monkeypatch.setattr(A._runner, "pending_count", lambda: 99)
     r = A.run_laspcem_solve_async(_sem(tmp_path))
-    assert r["error_code"] == "LASPECM_QUEUE_FULL"
+    assert r["error_code"] == "LASPCEM_QUEUE_FULL"
 
 
 # ── 批量求解（aedt 多 design 一把串完） ──────────────────────────
