@@ -1394,6 +1394,7 @@ get_hfss_analysis_status(task_id: str, refresh_from_aedt: bool = False,
 ```json
 {"success": true, "task_id": "hfss-xxx", "status": "SUCCEEDED", "completed": true,
  "task_success": true, "outcome_known": true, "result_verified": true,
+ "sweep_confirmed": true,
  "result_directory": "...\\CPW_SL.aedtresults",
  "aedt_process_closed": true,
  "aedt_close": {"attempted": true, "closed": true, "status": "quit", "method": "com",
@@ -1405,6 +1406,13 @@ get_hfss_analysis_status(task_id: str, refresh_from_aedt: bool = False,
 
 - `aedt_process_closed` / `aedt_close`：求解结束后 AEDT 有没有被收掉；没退时 `aedt_close.reason` 说明原因
   （还开着别的工程 / 调用方要求保留 / 不是本服务启动的实例）。
+- `sweep_confirmed`：扫频数据是否被证实（**三态**）——`mode=sweep` 时 True/False（有 `*_SU.txt` 或
+  `*_SOL*.sd` 才算 True）、`mode=adaptive_only`（单频）恒 False、`mode=unknown` 为 None。
+  仅 `sweep` 且 False 时任务按 UNKNOWN 处理（扫频未证实，不判死不谎报）。
+- `su_evidence.evidence_kind`：证据形态 `su_txt`（离散/Auto 扫频频点记录）/ `pass_su`（自适应 pass）/
+  `sweep_sd`（扫频解产物）/ `none`；`su_evidence.in_window` 表示是否按本次求解窗口过滤。
+- `solution_reused` / `solution_unconfirmed`：窗口内无新记录时，区分「复用了已有解」与
+  「历史有解但无法确认这轮是否重算」（后者 → `outcome_known=false` 按 UNKNOWN）。
 - 任务不存在：`{"success": false, "error_code": "TASK_NOT_FOUND", "status": "UNKNOWN"}`。
 
 ### `get_hfss_solve_logs`
