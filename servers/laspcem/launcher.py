@@ -1526,7 +1526,7 @@ def run_laspcem_solve(
             resp["gui_exit_code"] = wait.get("gui_exit_code")
             return resp
         hint = _solve_hint(setup, script_log, resolved)
-        if before:
+        if was_solved:
             hint += (f"（工程里已有解 {', '.join(before)}：也可能是 LASPCEM 认为结果已是最新而跳过；"
                      "要重算请先让模型发生变化——改变量/几何后它会自己重算）")
         # setup 名是"探测不到、退用 Setup1"时，本分支的根因很可能就是名字错（静默空转）：
@@ -1542,7 +1542,7 @@ def run_laspcem_solve(
             hint=hint,
         )
         resp.update(evidence)
-        resp["skipped_likely"] = bool(before)
+        resp["skipped_likely"] = bool(was_solved)
         return resp
 
     if wait.get("cancelled"):

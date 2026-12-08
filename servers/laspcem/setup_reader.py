@@ -157,7 +157,7 @@ def _finished_solver_log(sem_path: str) -> str:
                 tail = fh.read()
         except OSError:
             continue
-        if b"successfully finished" in tail:
+        if b"successfully finished" in tail.lower():
             return str(log)
     return ""
 
