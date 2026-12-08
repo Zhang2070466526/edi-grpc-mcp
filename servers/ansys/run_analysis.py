@@ -222,7 +222,8 @@ def _collect_hfss_messages(desktop, project_name: str, design_name: str,
 
 
 def _hfss_su_evidence(aedt_results_dir: str, design_name: str,
-                      since_ts: float | None = None, include_su: bool = True) -> dict:
+                      since_ts: float | None = None, include_su: bool = True,
+                      sweep_enabled: bool | None = None) -> dict:
     """扫 `<工程>.aedtresults/<设计>.results/` 里的求解记录，判本次求解是否真成功。
 
     求解器落盘的记录有两种，内容同构（`VersionID / Frequency / Success 1 / NumTets`），
@@ -248,26 +249,38 @@ def _hfss_su_evidence(aedt_results_dir: str, design_name: str,
     if not root.is_dir():
         return {"found": False, "files": [], "count": 0, "directory": str(root),
                 "observed": observed,
-                "sweep_solution": {"found": False, "count": 0, "newest_mtime": None}}
+                "sweep_solution": {"found": False, "count": 0, "newest_mtime": None},
+                "evidence_kind": "none", "in_window": since_ts is not None}
 
     observed["*_SU.txt"] = len(list(root.glob("*_SU.txt")))
     observed["*.su"] = len(list(root.glob("*.su")))
 
-    # 扫频解产物：`<DV>_SOL<setup号>_M<mode>_V<var>.sd`（真机 CPW_SL 见
-    # `DV201_SOL64_M1_V160.sd`）。Fast / Interpolating 扫频出解靠它，不靠 `*_SU.txt`
-    # —— 只有自适应 pass 的 `*.su` 时，「sweep 到底跑完没」只能看这个。
-    # ⚠️ 命名只在 CPW_SL + 用户现场机（SOL87）上验证过，别当成绝对规律；调用方只把它
-    # 当诊断/告警，阻塞判定仍然只按上面的求解记录。
-    sol_hits = list(root.glob("*_SOL*.sd"))
-    sol_newest = None
-    for p in sol_hits:
-        try:
-            m = p.stat().st_mtime
-        except OSError:
-            continue
-        sol_newest = m if sol_newest is None else max(sol_newest, m)
-    sweep_solution = {"found": bool(sol_hits), "count": len(sol_hits),
-                      "newest_mtime": sol_newest}
+    # 扫频解产物：`<DV>_SOL<setup号>_M<idx>_V<var>.sd`。Fast / Interpolating 出解靠它。
+    # ⚠️ 两个坑（2026-12 回归 BPF5_SINGLE 实测踩到）：
+    #   1. `_M<idx>` 且 idx ≥ 1 的是**自适应 pass 解**，不是扫频解 —— 7LP_1 里
+    #      `SOL1088_M1..M8` 各 3.1 KB，宽带解是 `SOL1090_M0` 的 27 KB。必须排除，
+    #      否则「只有 pass 解」的工程会被算成有扫频解。
+    #   2. sweep 被禁用 / setup 没有 sweep 时这些文件照样存在，光看文件名分不出来 ——
+    #      所以调用方已知「没有启用的 sweep」（sweep_enabled=False）时直接判无，不猜。
+    if sweep_enabled is False:
+        sweep_solution = {"found": False, "count": 0, "newest_mtime": None,
+                          "reason": "setup 没有启用的 sweep"}
+    else:
+        sol_hits = []
+        for cand in root.glob("*_SOL*.sd"):
+            idx = re.search(r"_M(\d+)_", cand.name)
+            if idx and int(idx.group(1)) >= 1:      # pass 解，不是扫频解
+                continue
+            sol_hits.append(cand)
+        sol_newest = None
+        for cand in sol_hits:
+            try:
+                m = cand.stat().st_mtime
+            except OSError:
+                continue
+            sol_newest = m if sol_newest is None else max(sol_newest, m)
+        sweep_solution = {"found": bool(sol_hits), "count": len(sol_hits),
+                          "newest_mtime": sol_newest}
 
     tol = 2.0  # 文件系统 mtime 精度留 2 s 容差
     hits: list[str] = []
@@ -281,9 +294,16 @@ def _hfss_su_evidence(aedt_results_dir: str, design_name: str,
                 continue
             if re.search(r"^\s*Success\s+1\s*$", text, re.MULTILINE):
                 hits.append(str(f))
+    # `found` 的语义要说清：它是「**本次窗口内**（传了 since_ts 时）有没有 Success 1
+    # 记录」，不是「目录里有没有某类文件」。evidence_kind 才描述证据形态，别混着读
+    # —— 回归报告里「同样文件形态却 found 相反」就是复用解（窗口内无新记录）造成的。
+    kind = ("su_txt" if any(h.endswith("_SU.txt") for h in hits)
+            else "pass_su" if hits
+            else "sweep_sd" if sweep_solution["found"] else "none")
     return {"found": bool(hits), "files": hits, "count": len(hits),
             "directory": str(root), "observed": observed,
-            "sweep_solution": sweep_solution}
+            "sweep_solution": sweep_solution,
+            "evidence_kind": kind, "in_window": since_ts is not None}
 
 
 _SWEEP_TYPES_CACHE: dict[tuple[str, float, int, str], list[str] | None] = {}
@@ -343,7 +363,12 @@ def _parse_setup_sweep_types(project_path: str, setup_name: str) -> list[str] | 
         sm = re.search(r"\$begin 'Sweeps'(.*?)\$end 'Sweeps'", m.group(1), re.S)
         if sm:
             for s in re.finditer(r"\$begin '([^']+)'\r?\n(.*?)\r?\n\s*\$end '\1'", sm.group(1), re.S):
-                t = re.search(r"^\s*Type='([^']+)'", s.group(2), re.M)
+                body = s.group(2)
+                # ⚠️ 被禁用的 sweep 不算「有扫频」：真机 BPF5_SINGLE.aedt 把 Sweep 的
+                # IsEnabled 改成 false 后，sweep 块仍在工程文本里，只看 Type 会误判成 fast。
+                if re.search(r"^\s*IsEnabled\s*=\s*false", body, re.M | re.IGNORECASE):
+                    continue
+                t = re.search(r"^\s*Type='([^']+)'", body, re.M)
                 types.append(t.group(1).lower() if t else "auto")
         found.append(types)
     if len(found) != 1:
@@ -437,8 +462,9 @@ def _solved_evidence_or_error(project_path: str, design_name: str, setup_name: s
     返回 (evidence, None) 或 (None, error_response)。
     """
     aedt_results_dir = str(Path(project_path).with_suffix(".aedtresults"))
-    su = _hfss_su_evidence(aedt_results_dir, design_name, include_su=True)
     sweep_types = _setup_sweep_types(project_path, setup_name)
+    su = _hfss_su_evidence(aedt_results_dir, design_name, include_su=True,
+                           sweep_enabled=(bool(sweep_types) if sweep_types is not None else None))
     mode = _evidence_mode(sweep_types)
     newest = _newest_su_mtime(su)
 
@@ -644,7 +670,9 @@ def _run_hfss_analysis_task(
         # 扫描频点的 *_SU.txt 或自适应 pass 的 *.su（Fast/Interpolating 只落后者）。
         sweep_types = _setup_sweep_types(project_path, setup_name)
         mode = _evidence_mode(sweep_types)
-        su = _hfss_su_evidence(aedt_results_dir, design_name, before_ts, include_su=True)
+        su = _hfss_su_evidence(aedt_results_dir, design_name, before_ts, include_su=True,
+                               sweep_enabled=(bool(sweep_types)
+                                              if sweep_types is not None else None))
         su["mode"] = mode
         su["sweep_types"] = sweep_types
         # 证据质量告警也带上：status 会原样透出 su_evidence，轮询侧能看到「旧解 / 混 setup 号 /

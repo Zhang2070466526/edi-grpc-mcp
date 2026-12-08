@@ -27,7 +27,7 @@ def _bump_mtime(p, delta=5.0):
     os.utime(p, (t, t))
 
 
-def _aedt(tmp_path, sweeps=("Fast",), design=DESIGN, setup=SETUP):
+def _aedt(tmp_path, sweeps=("Fast",), design=DESIGN, setup=SETUP, enabled=True):
     """按 .aedt 真实文本结构造一个最小工程（缩进与真机一致）。"""
     sw = ""
     if sweeps:
@@ -36,6 +36,7 @@ def _aedt(tmp_path, sweeps=("Fast",), design=DESIGN, setup=SETUP):
             f"\t\t\t\t\t\t\tID={i}\r\n"
             f"\t\t\t\t\t\t\tRangeType='LinearStep'\r\n"
             + (f"\t\t\t\t\t\t\tType='{t}'\r\n" if t else "")
+            + ("\t\t\t\t\t\t\tIsEnabled=false\r\n" if not enabled else "")
             + f"\t\t\t\t\t\t$end 'Sweep{i}'\r\n"
             for i, t in enumerate(sweeps))
         sw = f"\t\t\t\t\t$begin 'Sweeps'\r\n{blocks}\t\t\t\t\t$end 'Sweeps'\r\n"
@@ -203,10 +204,11 @@ def test_precheck_rejects_setup_without_sweep(tmp_path):
 # ── 扫频解产物 / 证据质量告警（不阻断）──────────────────────
 
 def test_evidence_detects_sweep_solution_artifacts(tmp_path):
-    """Fast/Interpolating 的扫频解产物是 `*_SOL*.sd`（真机 CPW_SL：DV201_SOL64_M1_V160.sd）。"""
+    """Fast/Interpolating 的扫频解是 `*_SOL*_M0_*.sd`；
+    `_M<idx>`（idx≥1）是自适应 pass 解，不算（见 test_sweep_solution_excludes_pass_records）。"""
     d = _mk(tmp_path)
     (d / "DV1_S86_SD1_V5304.su").write_text("Success 1\n", encoding="utf-8")
-    (d / "DV1_SOL64_M1_V160.sd").mkdir()
+    (d / "DV1_SOL64_M0_V160.sd").mkdir()
     su = _hfss_su_evidence(str(tmp_path / "P.aedtresults"), DESIGN)
     assert su["sweep_solution"]["found"] is True and su["sweep_solution"]["count"] == 1
 
@@ -224,7 +226,7 @@ def test_precheck_no_warning_once_sweep_solution_present(tmp_path):
     p = _aedt(tmp_path, sweeps=("Fast",))
     d = _mk(tmp_path)
     (d / "DV1_S86_SD1_V5304.su").write_text("Success 1\n", encoding="utf-8")
-    (d / "DV1_SOL64_M1_V160.sd").mkdir()
+    (d / "DV1_SOL64_M0_V160.sd").mkdir()
     su, err = _solved_evidence_or_error(str(p), DESIGN, SETUP)
     assert err is None and su["warnings"] == []
 
@@ -302,3 +304,63 @@ def test_export_result_verified_true_when_sweep_solution_present(tmp_path, monke
     _stub_export(monkeypatch, tmp_path)
     out = ra.export_hfss_snp(str(p), DESIGN, SETUP)
     assert out["result_verified"] is True and out["evidence_sweep_solution_found"] is True
+
+
+# ── 回归（BPF5_SINGLE）：禁用的 sweep / pass 解误判 ──────────────
+
+def test_disabled_sweep_is_not_counted(tmp_path):
+    """Sweep 块存在但 IsEnabled=false → 不算「有扫频」（报告 P1 第 1 点）。"""
+    p = _aedt(tmp_path, sweeps=("Fast",), enabled=False)
+    assert _setup_sweep_types(str(p), SETUP) == []
+    assert _evidence_mode([]) == "adaptive_only"
+
+
+def test_enabled_sweep_still_counted(tmp_path):
+    assert _setup_sweep_types(str(_aedt(tmp_path, sweeps=("Fast",))), SETUP) == ["fast"]
+
+
+def test_sweep_solution_excludes_pass_records(tmp_path):
+    """`_M<idx>`（idx≥1）是自适应 pass 解，不是扫频解（报告 P1 第 2 点）。"""
+    d = _mk(tmp_path)
+    for i in (1, 2, 3):
+        (d / f"DV1_SOL87_M{i}_V1.sd").write_text("x", encoding="utf-8")
+    (d / "DV1_SOL88_M0_V1.sd").write_text("x", encoding="utf-8")
+    su = _hfss_su_evidence(str(tmp_path / "P.aedtresults"), DESIGN)
+    assert su["sweep_solution"]["count"] == 1, su["sweep_solution"]
+    assert su["sweep_solution"]["found"] is True
+
+
+def test_sweep_solution_ignored_when_scan_disabled(tmp_path):
+    """已知「没有启用的 sweep」时不做文件名猜测：pass 解一个都不算扫频解。"""
+    d = _mk(tmp_path)
+    for i in (1, 2):
+        (d / f"DV1_SOL87_M{i}_V1.sd").write_text("x", encoding="utf-8")
+    (d / "DV1_SOL88_M0_V1.sd").write_text("x", encoding="utf-8")
+    su = _hfss_su_evidence(str(tmp_path / "P.aedtresults"), DESIGN, sweep_enabled=False)
+    assert su["sweep_solution"]["found"] is False
+    assert su["sweep_solution"]["reason"] == "setup 没有启用的 sweep"
+
+
+def test_evidence_kind_and_window_flag(tmp_path):
+    """found 是「本次窗口内有没有记录」，evidence_kind 才是证据形态。"""
+    d = _mk(tmp_path)
+    (d / "DV1_S_SD1_V0.su").write_text("Success 1\n", encoding="utf-8")
+    su = _hfss_su_evidence(str(tmp_path / "P.aedtresults"), DESIGN)
+    assert su["evidence_kind"] == "pass_su" and su["in_window"] is False
+
+    (d / "DV1_S_V1_F1_SU.txt").write_text("Success 1\n", encoding="utf-8")
+    assert _hfss_su_evidence(str(tmp_path / "P.aedtresults"), DESIGN)["evidence_kind"] == "su_txt"
+
+    empty = tmp_path / "Q.aedtresults" / "HFSSDesign1.results"
+    empty.mkdir(parents=True)
+    assert _hfss_su_evidence(str(tmp_path / "Q.aedtresults"), DESIGN)["evidence_kind"] == "none"
+
+
+def test_precheck_rejects_disabled_sweep_as_no_sweep_data(tmp_path):
+    """整条链路：sweep 被禁用 → NO_SWEEP_DATA（不是 NO 扫频解的假阳性通过）。"""
+    p = _aedt(tmp_path, sweeps=("Fast",), enabled=False)
+    d = _mk(tmp_path)
+    (d / "DV1_S_SD1_V0.su").write_text("Success 1\n", encoding="utf-8")
+    (d / "DV1_SOL88_M0_V1.sd").write_text("x", encoding="utf-8")
+    su, err = _solved_evidence_or_error(str(p), DESIGN, SETUP)
+    assert su is None and err["error_code"] == "NO_SWEEP_DATA"
