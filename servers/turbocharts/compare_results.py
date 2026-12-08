@@ -209,7 +209,11 @@ def compare_simulation_results(
     common_x: list[float] = []
 
     if alignment == "intersection":
-        x_sets = [set(xv) for xv, _ in raw_curves]
+        # 浮点依赖轴按 9 位有效数字量化，避免 1.0 与 1.0000000000000002 精确判不等
+        def _key(x: float) -> float:
+            return float(f"{x:.9g}")
+
+        x_sets = [{_key(x) for x in xv} for xv, _ in raw_curves]
         common_x = sorted(set.intersection(*x_sets))
         if not common_x:
             return error_response("INVALID_RAW_DATA", "所有 RAW 文件没有共同的依赖轴数据点")
@@ -217,8 +221,8 @@ def compare_simulation_results(
             # 使用 last-wins 去重：重复 X 值取最后一个（与 zip→dict 行为一致）
             x_to_y: dict[float, float] = {}
             for x, y in zip(xv, yv):
-                x_to_y[x] = y
-            curves_aligned[i] = [x_to_y[float(p)] for p in common_x]
+                x_to_y[_key(x)] = y
+            curves_aligned[i] = [x_to_y[p] for p in common_x]
     else:
         # interpolation — 所有文件 X 轴都需严格递增（np.interp 要求，否则结果未定义）
         for i, (xv, _) in enumerate(raw_curves):

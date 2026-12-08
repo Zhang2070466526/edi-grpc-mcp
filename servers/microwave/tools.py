@@ -109,6 +109,9 @@ def calculate_transline(
 
     if (err := _require_positive(er, "er")) is not None:
         return err
+    if er is not None and er < 1.0:
+        return error_response("INVALID_PARAMETERS",
+                              f"er 必须 ≥ 1（介电常数 {er} 无物理意义，公式会开负根号）")
     if (err := _require_positive(freq, "freq")) is not None:
         return err
 
@@ -125,9 +128,16 @@ def calculate_transline(
             return err
         if d_in is not None and (err := _require_positive(d_in, "d_in")) is not None:
             return err
+        if d_in is not None and d_in >= d_out:
+            return error_response("INVALID_PARAMETERS",
+                                  f"coax 需要 d_in < d_out（内径 {d_in} 不小于外径 {d_out}，"
+                                  "阻抗/损耗公式会除零或为负）")
 
     if transline_type == "gcpw" and gap is None:
         return error_response("INVALID_PARAMETERS", "gcpw 需要 gap（槽宽 mm）")
+    if transline_type == "gcpw" and er is not None and er == 1.0:
+        return error_response("INVALID_PARAMETERS",
+                              "gcpw 需要 er > 1（er=1 时 TE0 截止频率/介质损耗公式除零）")
 
     if tand is not None and (not isinstance(tand, (int, float)) or isinstance(tand, bool)
                              or not math.isfinite(tand) or tand < 0):
