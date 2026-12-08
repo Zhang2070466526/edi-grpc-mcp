@@ -1547,7 +1547,7 @@ cst_export_snp(model_path: str, output_dir: str = "", port_count: int | None = N
 | `output_dir` | str | 否 | 默认产物目录 | 导出目录；留空落到 `<result_dir>/cst_export_snp_<时间戳>/` |
 | `port_count` | int | 否 | None | 端口数（None 自动推断） |
 
-返回：`{"success": true, "snp_path": "C:/.../xxx.s2p", "artifacts": [{"type": "snp", "path": "C:/.../xxx.s2p", "name": "xxx.s2p", "generated_by": "cst_export_snp"}], "file_uri": "file:///...", "download_url": "...", "markdown_link": "..."}`；失败 `{"success": false, "error_code": "CST_EXPORT_FAILED"}`。与其余产物类工具同口径：`artifacts` + `build_file_link` 的可点链接（远程可直接下载）。
+返回：`{"success": true, "snp_path": "C:/.../xxx.s2p", "artifacts": [{"type": "snp", "path": "C:/.../xxx.s2p", "name": "xxx.s2p", "generated_by": "cst_export_snp"}], "file_uri": "file:///...", "download_url": "...", "markdown_link": "..."}`；失败 `{"success": false, "error_code": "CST_EXPORT_FAILED"}`。语义区分：从未求解（结果树为空）报 `CST_SOLVE_REQUIRED`、求解了但没 S 参数结果报 `NO_S_PARAMETER_RESULTS`——前者先 `cst_solve_async` 解完再导，后者查端口/结果是否真配了 S 参数。与其余产物类工具同口径：`artifacts` + `build_file_link` 的可点链接（远程可直接下载）。
 
 ### `cst_export_farfield`
 
@@ -2245,7 +2245,7 @@ calculate_transline(transline_type: str, er: float, freq: float, width=None, z0=
 | `d_in` / `d_out` | float | 否 | None | coax 内/外径 |
 | `tand` | float | 否 | 0.0 | 介质损耗角正切 |
 
-实测：4 种线型**往返自洽**（给 `z0` → 取 `width` → 回代 `z0'`，偏差 **0.0000%**；coax 手算校核 50.03 Ω）。⚠️ 参数只校验 `> 0`、**无物理下限**：`z0 = 1e-9` 也会 `success: true` 并回线宽 **9.08e10 mm**。
+实测：4 种线型**往返自洽**（给 `z0` → 取 `width` → 回代 `z0'`，偏差 **0.0000%**；coax 手算校核 50.03 Ω）。⚠️ 物理域校验：`er` 需 ≥ 1（gcpw 需 > 1，因 TE0 截止频率/介质损耗公式会除零）、coax 需 `d_in < d_out`（否则阻抗/损耗公式除零或为负）；其余参数仍只校验 `> 0`、**无物理下限**：`z0 = 1e-9` 也会 `success: true` 并回线宽 **9.08e10 mm**。
 
 ---
 
@@ -2923,7 +2923,7 @@ load_schematic_from_file(project_path: str, schematic_path: str, timeout_seconds
 ```python
 from servers.multimodal_vision import open_document
 
-open_document(file_path: str, mode: str = "link", disposition: str = "inline") -> dict
+open_document(file_path: str, mode: str = "link", disposition: str | None = None) -> dict
 ```
 
 打开本地文档：link 模式生成 HTTP 链接（无状态、不过期），local 模式用系统默认程序打开（os.startfile）。支持 10 种格式。仅用户明确要求时调用。
@@ -2932,9 +2932,9 @@ open_document(file_path: str, mode: str = "link", disposition: str = "inline") -
 |---|---|---|---|---|
 | `file_path` | str | 是 | — | 本地绝对路径（.pdf/.doc/.docx/.xls/.xlsx/.ppt/.pptx/.txt/.csv/.rtf） |
 | `mode` | str | 否 | "link" | "link"（生成 HTTP 链接）或 "local"（系统默认程序打开） |
-| `disposition` | str | 否 | "inline" | link 模式下：inline（预览）或 attachment（下载） |
+| `disposition` | str | 否 | None | link 模式下可选：inline（预览）或 attachment（下载）；不传按扩展名默认（.pdf→inline，其余→attachment） |
 
-返回（link 模式）：`{"success": True, "url": "http://...", "file_name": "...", "markdown_link": "[...](...)"}`（token 永久有效不过期）
+返回（link 模式）：`{"success": True, "url": "http://...", "file_name": "...", "display_mode": "inline/attachment", "markdown_link": "[...](...)"}`（token 永久有效不过期；disposition 编码进 URL 查询串，与 `display_mode` 一致）
 
 返回（local 模式）：`{"success": True, "status": "OPEN_REQUESTED", "file_path": "...", "file_type": ".pdf"}`
 
