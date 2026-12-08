@@ -138,6 +138,8 @@ class TestExportSnpValidation:
         result_3d = MagicMock()
         result_3d.get_tree_items.return_value = ["1D Results\\S-Parameters\\S1,1"]
         monkeypatch.setattr(cst_worker, "open_3d_results", lambda p: (MagicMock(), result_3d))
+        # 版本预检会 import cst.interface（本机 3.6 才有），测试环境 3.12 直接打桩跳过
+        monkeypatch.setattr(cst_worker, "check_supported_version", lambda p: None)
         with pytest.raises(RuntimeError) as exc:
             cst_worker.do_export_snp(
                 {"model_path": "C:/m.cst", "output_dir": "", "port_count": 0})
@@ -279,6 +281,8 @@ class TestDoInfoFarfieldMonitors:
         result_3d = MagicMock()
         result_3d.get_tree_items.return_value = items
         monkeypatch.setattr(cst_worker, "open_3d_results", lambda p: (MagicMock(), result_3d))
+        # 版本预检会 import cst.interface（本机 3.6 才有），测试环境 3.12 直接打桩跳过
+        monkeypatch.setattr(cst_worker, "check_supported_version", lambda p: None)
         return cst_worker.do_info({"model_path": "C:/x.cst"})
 
     def test_monitors_filled_when_only_gain_tables_exist(self, monkeypatch):
@@ -293,6 +297,36 @@ class TestDoInfoFarfieldMonitors:
         info = self._info_with_tree(monkeypatch, ["1D Results\\S-Parameters\\S1,1"])
         assert info["monitors"] == []
         assert "远场" in info["notes"]
+
+
+class TestVersionPrecheckPropagates:
+    """do_info / do_export_snp / do_open 都必须在开头做版本预检：版本不符直接抛，
+    不能落进下方误导性的「结果树不可读」空结果 /「No S-Parameter results found」。"""
+
+    def _boom(self, _path):
+        raise RuntimeError("File version mismatch: CST file was generated with version 2022.0")
+
+    def test_do_info_raises_on_version_mismatch(self, monkeypatch):
+        from servers.cst import cst_worker
+        monkeypatch.setattr(cst_worker, "check_supported_version", self._boom)
+        with pytest.raises(RuntimeError) as exc:
+            cst_worker.do_info({"model_path": "C:/x.cst"})
+        assert "version mismatch" in str(exc.value)
+
+    def test_do_export_snp_raises_on_version_mismatch(self, monkeypatch):
+        from servers.cst import cst_worker
+        monkeypatch.setattr(cst_worker, "check_supported_version", self._boom)
+        with pytest.raises(RuntimeError) as exc:
+            cst_worker.do_export_snp({"model_path": "C:/x.cst", "output_dir": "", "port_count": None})
+        assert "version mismatch" in str(exc.value)
+
+    def test_do_open_raises_on_version_mismatch(self, monkeypatch):
+        from servers.cst import cst_worker
+        monkeypatch.setattr(cst_worker, "to_writable_copy", lambda p, *a, **k: p)
+        monkeypatch.setattr(cst_worker, "check_supported_version", self._boom)
+        with pytest.raises(RuntimeError) as exc:
+            cst_worker.do_open({"model_path": "C:/x.cst"})
+        assert "version mismatch" in str(exc.value)
 
 
 class TestRunJob:

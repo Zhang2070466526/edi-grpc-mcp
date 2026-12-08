@@ -263,14 +263,16 @@ def check_supported_version(model_path):
     """
     _, cst_results = load_cst()
     texts = []
+    project_file = None
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         try:
-            cst_results.ProjectFile(model_path, allow_interactive=False)
+            project_file = cst_results.ProjectFile(model_path, allow_interactive=False)
         except Exception as exc:
             texts.append(str(exc))
         for item in caught:
             texts.append(str(getattr(item, "message", item)))
+    close_3d_results(project_file)  # 探测用的 ProjectFile 也要关（best-effort），别泄漏结果句柄
     joined = "\n".join(texts)
     if "version mismatch" in joined.lower():
         raise RuntimeError(joined.strip())
@@ -295,6 +297,8 @@ def do_solve(job):
 def do_export_snp(job):
     """读取求解后的 .cst，导出 S 参数为 Touchstone .sNp，返回文件路径。"""
     model_path = os.path.abspath(str(job["model_path"]))
+    # 版本不符先抛 CST_VERSION_MISMATCH，别落进下方误导性的 "No S-Parameter results found"
+    check_supported_version(model_path)
     output_dir = job.get("output_dir") or ""
     port_count = job.get("port_count")
     project_file, result_3d = open_3d_results(model_path)
@@ -461,6 +465,8 @@ def do_export_farfield(job):
 def do_info(job):
     """只读模型体检：读结果树返回模型状态，不解算、不开 GUI 会话。"""
     model_path = os.path.abspath(str(job["model_path"]))
+    # 版本不符直接抛，别被下方 except 吞成「结果树不可读」的空结果
+    check_supported_version(model_path)
     info = {
         "model_path": model_path,
         "solved": False,
@@ -518,6 +524,8 @@ def do_info(job):
 def do_open(job):
     """只打开并保存（解包归档模型），不求解。"""
     model_path = to_writable_copy(os.path.abspath(str(job["model_path"])), job.get("tmp_root"))
+    # 版本不符先抛，别落到 open_project 的模糊报错（如 "open_project returned None"）
+    check_supported_version(model_path)
     de, prj = open_session(model_path)
     try:
         prj.save()
