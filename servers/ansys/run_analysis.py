@@ -714,11 +714,16 @@ def _run_hfss_analysis_task(
         # 既没有 *_SU.txt 也没有 *_SOL*.sd，说明「扫频数据未被证实」——但这**不等于求解失败**
         # （Fast 是否落 *_SOL*.sd 尚未真机确认）。所以不判死、也不谎报成功：走
         # outcome_known=False → 查询侧标 UNKNOWN，并把疑点放进 warnings。
-        sweep_confirmed = True
-        if result_verified and mode == "sweep":
-            observed = su.get("observed", {})
-            sweep_confirmed = (observed.get("*_SU.txt", 0) > 0
-                               or bool(su.get("sweep_solution", {}).get("found")))
+        # 扫频数据是否被证实：按 mode 派生，别默认 True —— 否则 adaptive_only 下顶层
+        # sweep_confirmed=true 与 evidence_kind/observed 直接矛盾（回归报告 P3）。
+        observed = su.get("observed", {})
+        if mode == "adaptive_only":
+            sweep_confirmed = False
+        elif mode == "unknown":
+            sweep_confirmed = None
+        else:  # sweep
+            sweep_confirmed = bool(observed.get("*_SU.txt", 0) > 0
+                                   or su.get("sweep_solution", {}).get("found"))
         still_running = False
         try:
             still_running = desktop.AreThereSimulationsRunning(True)
@@ -770,7 +775,11 @@ def _run_hfss_analysis_task(
         # still_running 是 AEDT 全局信号（别的工程/别的 setup 在跑也返回 True），对「本次
         # 结果已知」是错信号——Analyze 同步阻塞返回，本次 setup 必然已结束，不能据此把
         # 真实成功降级成 UNKNOWN。still_running 只作诊断字段透出。
-        outcome_ok = result_verified and sweep_confirmed and not unconfirmed.get("unconfirmed")
+        # 「扫频数据未证实」只对扫频 setup 构成 UNKNOWN 降级；单频(adaptive_only)求解
+        # 成功就是成功——sweep_confirmed=False 已说明没有扫频数据，不该再影响成败（P3）。
+        outcome_ok = result_verified and not unconfirmed.get("unconfirmed")
+        if mode == "sweep" and not sweep_confirmed:
+            outcome_ok = False
         if not result_verified and not unconfirmed.get("unconfirmed"):
             # 求解没产出可验证结果时不能标 SUCCEEDED（状态绿、数据空，下游导出全错）。
             # 抛给 TaskRunner 记 FAILED，把「为什么没验证过」写进 message 供排障。
@@ -784,7 +793,7 @@ def _run_hfss_analysis_task(
         return {
             "result_directory": aedt_results_dir,
             "result_verified": result_verified,
-            # 扫频数据是否被证实（有 *_SU.txt 或 *_SOL*.sd）；False 时 outcome_known=False
+            # 扫频数据是否被证实：sweep=True/False、adaptive_only=False、unknown=None
             "sweep_confirmed": sweep_confirmed,
             # 本次是否复用已有解（True 时 warnings 里会说明；导出时间看 solution_age）
             "solution_reused": reused,

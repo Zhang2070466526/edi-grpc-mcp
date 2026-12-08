@@ -400,3 +400,18 @@ def test_nonconverge_phrase_variants(line):
 ])
 def test_nonconverge_phrase_no_false_positive(line):
     assert ra._NONCONVERGE_RE.search(line) is None, line
+
+
+def test_adaptive_only_solve_succeeds_with_sweep_confirmed_false(env, tmp_path):
+    """单频（无扫频）求解成功 = SUCCEEDED；但 sweep_confirmed 必须是 False（P3 矛盾）。"""
+    calls, run = env
+    (tmp_path / "p.aedt").write_text(
+        "$begin 'AnsoftProject'\r\n\t$begin 'HFSSModel'\r\n\t\tName='D'\r\n"
+        "\t\t$begin 'AnalysisSetup'\r\n\t\t\t$begin 'SolveSetups'\r\n"
+        "\t\t\t\t$begin 'Setup1'\r\n\t\t\t\t\tSetupType='HfssDriven'\r\n"
+        "\t\t\t\t$end 'Setup1'\r\n\t\t\t$end 'SolveSetups'\r\n"
+        "\t\t$end 'AnalysisSetup'\r\n\t$end 'HFSSModel'\r\n$end 'AnsoftProject'\r\n",
+        encoding="utf-8")
+    out = run(projects=("p",), active=1)
+    assert out["task_success"] is True and out["outcome_known"] is True
+    assert out["sweep_confirmed"] is False
