@@ -306,6 +306,9 @@ def do_export_snp(job):
         tree_items = result_3d.get_tree_items()
         s_items = sorted([t for t in tree_items if "S-Parameters" in t], key=s_param_indices)
         if not s_items:
+            if not tree_items:
+                # 结果树完全为空 = 从未求解，跟「求解了但没 S 参数结果」是两回事
+                raise RuntimeError("Model has no results: solve it first")
             raise RuntimeError("No S-Parameter results found: %s" % tree_items)
 
         sp_map = {}
@@ -389,7 +392,7 @@ def snapshot_txts(output_dir):
             st = os.stat(path)
         except OSError:
             continue
-        snap[path] = (st.st_size, st.st_mtime)
+        snap[path] = (st.st_size, st.st_mtime_ns)
     return snap
 
 
@@ -406,7 +409,7 @@ def changed_txts(output_dir, before):
             st = os.stat(path)
         except OSError:
             continue
-        if before.get(path) != (st.st_size, st.st_mtime):
+        if before.get(path) != (st.st_size, st.st_mtime_ns):
             fresh.append(path)
     return sorted(fresh)
 

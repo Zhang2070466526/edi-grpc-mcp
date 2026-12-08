@@ -153,7 +153,7 @@ def cst_plot_farfield(txt_path: str, cut: str = "phi=0", output_dir: str = "") -
         )
 
     pts = sorted(
-        (r[sweep_col], r[gain_col]) for r in parsed["rows"] if abs(r[fix_col] - target) < 1e-6
+        (r[sweep_col], r[gain_col]) for r in parsed["rows"] if round(r[fix_col], 3) == target
     )
     if not pts:
         return error_response("CST_PLOT_FAILED", "cut=%s 下没有匹配数据" % cut)

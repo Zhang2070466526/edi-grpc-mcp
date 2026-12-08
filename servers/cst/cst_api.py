@@ -312,6 +312,7 @@ def _tail(text: str, limit: int = 600) -> str:
 _CST_ERROR_RULES: tuple[tuple[str, str], ...] = (
     ("File version mismatch", "CST_VERSION_MISMATCH"),
     ("Incomplete S-matrix", "S_MATRIX_INCOMPLETE"),
+    ("Model has no results", "CST_SOLVE_REQUIRED"),
     ("No S-Parameter results found", "NO_S_PARAMETER_RESULTS"),
     ("No valid S-Parameter items parsed", "NO_S_PARAMETER_RESULTS"),
     ("CST 作业停滞", "CST_JOB_STALLED"),

@@ -26,6 +26,7 @@ class TestClassifyCstError:
         ("RuntimeError: File version mismatch: CST file was generated with version 2022.0",
          "CST_VERSION_MISMATCH"),
         ("Incomplete S-matrix: missing [(1, 2), (2, 2)]", "S_MATRIX_INCOMPLETE"),
+        ("Model has no results: solve it first", "CST_SOLVE_REQUIRED"),
         (r"No S-Parameter results found: ['1D Results\\S-Parameters']", "NO_S_PARAMETER_RESULTS"),
         ("No valid S-Parameter items parsed: []", "NO_S_PARAMETER_RESULTS"),
         ("CST 作业停滞：300 秒内工程目录零写入且 CPU 未增长（op=solve）", "CST_JOB_STALLED"),

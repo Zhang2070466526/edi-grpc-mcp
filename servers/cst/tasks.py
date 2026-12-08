@@ -70,4 +70,6 @@ def cst_task_cancel(task_id: str) -> dict[str, Any]:
         {"success": True/False, "cancelled": True/False, "reason": "..."}
     """
     cancelled, reason = cst_runner.cancel(task_id, kill=cst_cancel_active)
-    return {"success": cancelled, "cancelled": cancelled, "reason": reason}
+    # 任务已结束/不存在 = 没有可取消的活，取消目标已达成，不算操作失败
+    success = cancelled or "已结束" in reason or "不存在" in reason
+    return {"success": success, "cancelled": cancelled, "reason": reason}
