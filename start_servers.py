@@ -134,6 +134,10 @@ def _lifecycle_log(event: str, **extra) -> None:
 # 孤壳这类真残留（project_manage 记过真机 PID 37316 锁死 AEDT 通道）一起静音。
 _SERVICE_HOST_NAMES = frozenset({"services.exe", "lmgrd.exe"})
 
+#: 名字撞 cst 前缀、但**不是** CST Studio 求解器/GUI 家族的进程（会误报成残留）。
+#: 实测：cst-studio-mcp.exe 是 50028 那个兄弟 MCP 服务（用户手动起/停），跟 CST Studio 无关。
+_NON_TARGET_CST_PREFIXES = ("cst-studio-mcp",)
+
 
 def _is_service_hosted(proc) -> bool:
     """直接父进程是 services.exe / lmgrd.exe ⇒ Windows 服务托管，不算残留。"""
@@ -158,7 +162,8 @@ def _startup_self_check() -> None:
             # CSTDCSolverServer_AMD64.exe，旧的精确匹配只认 "cst design environment_amd64.exe"
             # ⇒ 三个 CST 常驻却零 WARN（2026-10-21 复核）。改前缀匹配覆盖整个 CST 家族。
             # 服务托管的（CST DC 后台服务、许可 lmgrd/cstd）不算残留
-            if (name == "ansysedt.exe" or name.startswith("cst")) and not _is_service_hosted(proc):
+            if (name == "ansysedt.exe" or name.startswith("cst")) and not _is_service_hosted(proc) \
+                    and not name.startswith(_NON_TARGET_CST_PREFIXES):
                 orphans.append(f"{name}(pid={proc.info['pid']})")
         if orphans:
             _log.warning("启动自检：发现可能残留的软件进程 %s（占着软件与锁，可能是上次异常退出遗留）",

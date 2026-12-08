@@ -321,7 +321,8 @@ class TestRunCstJob:
         assert info["stdout"] is not subprocess.PIPE
         assert info["stderr"] is not subprocess.PIPE
         assert hasattr(info["stdout"], "write") and hasattr(info["stderr"], "write")
-        assert info["popen_kwargs"].get("creationflags") == cst_api._CREATE_NEW_PROCESS_GROUP
+        assert info["popen_kwargs"].get("creationflags") == (
+            cst_api._CREATE_NEW_PROCESS_GROUP | cst_api._CREATE_NO_WINDOW)
 
     def test_timeout_kills_process_tree(self, monkeypatch):
         from servers.cst import cst_api

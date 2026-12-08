@@ -511,6 +511,16 @@ def test_self_check_ignores_service_hosted_cst_processes(monkeypatch):
     assert "残留" not in _run_self_check(monkeypatch, procs)
 
 
+def test_self_check_ignores_cst_studio_mcp_service(monkeypatch):
+    """回归：cst-studio-mcp.exe（50028 兄弟 MCP 服务）名字撞 cst 前缀但不是 CST 残留，
+    手动起停、父进程非服务 ⇒ 旧实现会误报成残留（实测日志 2 条）。"""
+    procs = [
+        _FakeProc("cst-studio-mcp.exe", 30, "cmd.exe"),
+        _FakeProc("cst-studio-mcp.exe", 31),  # 父进程取不到也按名字前缀跳过
+    ]
+    assert "残留" not in _run_self_check(monkeypatch, procs)
+
+
 def test_self_check_still_reports_real_leftovers(monkeypatch):
     """对照组：GUI 残留与 COM 激活的孤壳必须照旧上报，别把真残留一起静音。
 
