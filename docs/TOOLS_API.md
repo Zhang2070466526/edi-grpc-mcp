@@ -1317,6 +1317,8 @@ export_hfss_snp(project_path, design_name, setup_name, sweep_name="Sweep",
 导出已求解的 S 参数为 Touchstone（隔离子进程执行）。返回：
 `{"success": true, "snp_path": "...s2p", "size_bytes": 33125, "port_count": 2,
 "port_count_source": "content", "solution": "Setup1 : Sweep", "result_verified": true,
+"evidence_mode": "sweep", "evidence_setup_numbers": ["63", "66"],
+"evidence_sweep_solution_found": true,
 "solution_mtime": 1795678493.3, "solution_age_seconds": 12.4}`
 
 产物统一口径：成功时还带 `artifacts` + `build_file_link` 的 `file_uri` / `download_url` / `markdown_link`（远程可直接下载，与 CST 导出同口径）。
@@ -1324,8 +1326,18 @@ export_hfss_snp(project_path, design_name, setup_name, sweep_name="Sweep",
 - `overwrite=False`（默认）：显式给的 `output_path` 已存在 → `OUTPUT_ALREADY_EXISTS` + `suggested_path`；
   不传 `output_path` 时默认落 MCP_RESULT_DIR（`<result_dir>/export_hfss_snp_<时间戳>.sNp`，自带时间戳不会撞名）。
   2026-11-26 之前是**静默覆盖**。
+- `result_verified=True` 的含义是「**导出前预检通过**（结果目录里有带 `Success 1` 的求解记录）」，
+  不是「这次导出的数据被校验过」；证据强弱看 `evidence_mode` / `evidence_sweep_solution_found`。
+- `warnings` 恒为列表（无告警 = `[]`）：旧解、结果目录混着多个 setup 号、只有自适应 pass 没看到
+  扫频解产物都会在这里出现。
 - `solution_age_seconds` 很大 ⇒ 导出的是**旧解**（本次没有重新求解）。
 - `port_count_source` ∈ `content`（文件列数推断）/ `argument`（入参）/ `default`（兜底 2）。
+- **证据质量不再被一句 `result_verified=true` 盖住**（2026-12）：`evidence_mode` 说明证据形态
+  （`sweep` / `adaptive_only` / `unknown`）；`evidence_setup_numbers` 是结果目录里出现过的 setup 号，
+  多于一个时 `warnings` 会提示「无法确认哪份属于本 setup」；`evidence_sweep_solution_found` 表示有没有
+  看到扫频解产物（`*_SOL*.sd`）。证据超过 24 h 也会在 `warnings` 里标「旧解」。
+- `NO_SWEEP_DATA`：该 setup 是单频求解（无 sweep），没有扫频 S 参数可导 —— 与 `SOLVE_REQUIRED`
+  （有 sweep 但没求解记录）分开报。预检读的是**磁盘上的 .aedt**，刚在 GUI 改过 setup 记得先保存。
 
 ### `start_hfss_analysis_async`
 
@@ -2063,7 +2075,28 @@ LASPCEM `D:\LASPCEM_2026\bin\laspcem.exe`。
    磁盘证据证明求解成功：`CPW_SL.aedtresults/HFSSDesign1.results/current.ngmesh`（1901 tets）、
    `DV312_S61_V303_F334_SU.txt` 内 `Success 1`、`HFSSDesign1.asol_priv` 末尾
    `M(VID=312, Ver=258, File='DV312_SOL61_M0_V336.sd')` + `SolverUsage` 四个频点。
-   → 判成败只看 `<工程>.aedtresults/<Design>.results/*_SU.txt` 的 `Success 1`，别把 UNKNOWN 当失败重跑。
+   → 判成败看 `<工程>.aedtresults/<Design>.results/` 里的求解记录：`*_SU.txt`（离散/Auto
+   扫频的频点记录）或 `*.su`（自适应 pass 记录）里有 `Success 1` 即算成功；别把 UNKNOWN
+   当失败重跑。
+   > 2026-12 更正：早期版本只认 `*_SU.txt`，导致 Fast 扫频（软 IP 模板）和单频求解恒判
+   > FAILED。落盘形态取决于 **SetupType + sweep Type**，与 AEDT 版本无关（同为 HFSS2019
+   > 内核）：`HfssDriven` + `Discrete` → 每个离散频点一份 `*_SU.txt`；`HfssDrivenAuto`
+   > （扫频类型写在 setup 级，实测 `Type='Interpolating'`，1–50 GHz/501 点）→ 也落
+   > `*_SU.txt`（真机 14 份、共用同一收敛网格）；`HfssDriven` + `Fast` / `Interpolating`
+   > → 只落自适应 pass 的 `*.su`。
+   > 样本提醒：上述结论来自少数工程，同一软 IP 模板派生的多份工程（同 design ID / 同
+   > setup 号）只算一个独立样本，别把「某台机跑过的形态」当成机器属性。
+   >
+   > 次级坑：求解成功后本服务会自动收掉 AEDT，而 `export_hfss_snp` 需要 AEDT 在跑 →
+   > 先 `open_hfss_project` 再导出（否则回 `AEDT_NOT_RUNNING` + `suggested`）。
+   >
+   > 模板侧 workaround（真机实验矩阵 2026-12）：同一模板把扫频从 `Fast` 改成
+   > `Discrete`（三个频点）后，`start_hfss_analysis_async` → `export_hfss_snp` 全链通过
+   > （每离散频点落一份 `*_SU.txt`）。代价是逐点求解、1281 点会时间爆炸 —— 只适合验证，
+   > 不适合生产；回归用例工程 `work/BPF5_SWEEP_DISC.aedt`。
+   > `Fast` / `Interpolating` 是否落 `*_SOL*.sd` 尚未真机确认，因此这类 setup 若只见到
+   > `*.su`，任务按「结局未确认」处理（`sweep_confirmed=false` → `status=UNKNOWN`），
+   > 既不判死也不报成功。
 
 ---
 
