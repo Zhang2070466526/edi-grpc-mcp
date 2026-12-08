@@ -161,6 +161,41 @@ def test_keyword_without_match_is_tool_not_found():
     assert r["success"] is False and r["error_code"] == "TOOL_NOT_FOUND"
 
 
+# ── 负向能力路由（「不存在的需求」明确告知替代路径，别让词面打分误导）────
+
+def test_negative_route_start_cst_does_not_leak_laspcem():
+    """「启动 CST 软件」曾被词面打分误导向 launch_laspcem（描述带「启动…软件」）。
+    负向路由要先拦下，明确回「没有 + 替代」，绝不把 launch_laspcem 塞给调用方。"""
+    r = describe_tool("启动 CST 软件")
+    assert r["success"] is False
+    assert r["matched_by"] == "negative"
+    assert "没有" in r["message"]
+    assert "launch_laspcem" not in r["alternatives"]
+    assert "cst_open_project" in r["alternatives"]
+
+
+def test_negative_route_close_cst_points_to_task_cancel():
+    r = describe_tool("关闭cst")
+    assert r["matched_by"] == "negative"
+    assert "cst_task_cancel" in r["alternatives"]
+
+
+def test_negative_route_does_not_swallow_real_launch():
+    """负向路由只拦「不存在的需求」，真实存在的 launch_laspcem 照常命中、不被打成 negative。"""
+    r = describe_tool("启动 laspcem")
+    assert r.get("matched_by") != "negative"
+    assert r["success"] is True
+
+
+def test_negative_route_alternatives_are_real_tools():
+    """alternatives 里绝不能写不存在的工具名（否则把智能体从一处误导引向另一处）。"""
+    from servers.describe_tool import _NEGATIVE_ROUTES
+    tools = _tool_names()
+    for _, _, alts in _NEGATIVE_ROUTES:
+        for a in alts:
+            assert a in tools, f"负向路由的替代工具不存在：{a}"
+
+
 #: 已废弃的链路字段 —— 示例里绝不能再出现（新增废弃字段时加到这里）
 _DEPRECATED_FIELDS = ("requirements",)
 

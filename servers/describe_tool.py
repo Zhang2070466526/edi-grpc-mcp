@@ -364,6 +364,37 @@ def _route_hits(query: str, tools: dict[str, Any]) -> list[str]:
     return []
 
 
+#: 常见「不存在的需求」→ (触发短语组, 提示文本, 替代工具名)。
+#: 词面打分会把「启动 CST」误导向 launch_laspcem（描述里带「启动…软件」），
+#: 这类明确没有的能力要先拦下、明确告知替代路径，别让智能体去猜或误用隔壁工具。
+_NEGATIVE_ROUTES: tuple[tuple[tuple[str, ...], str, tuple[str, ...]], ...] = (
+    (("启动cst", "打开cst", "cst启动", "cst打开", "launchcst", "startcst", "开启cst"),
+     "没有「启动/打开 CST 软件」的独立工具：CST 是无会话一次性作业，引擎由 cst_* 工具按需拉起"
+     "（cst_open_project 解包、cst_solve_async 求解、cst_export_snp 导出）。要开 CST 桌面请手动双击 CST Studio Suite。",
+     ("cst_open_project", "cst_solve_async", "cst_export_snp", "cst_get_model_info")),
+    (("关闭cst", "退出cst", "cst关闭", "cst退出", "quitcst", "closecst"),
+     "没有「关闭/退出 CST」的独立工具：求解/导出结束引擎会自动收掉；要取消正在跑的任务用 cst_task_cancel。",
+     ("cst_task_cancel", "cst_task_list")),
+)
+
+
+def _negative_hit(query: str, tools: dict[str, Any]) -> dict[str, Any] | None:
+    """负向路由：查询命中「不存在的需求」时回明确提示 + 替代工具，不落回词面打分。"""
+    q = _norm(query or "")
+    for phrases, hint, alts in _NEGATIVE_ROUTES:
+        if any(_norm(p) in q for p in phrases):
+            return {
+                "success": False,
+                "error_code": "TOOL_NOT_FOUND",
+                "matched_by": "negative",
+                "query": query,
+                "message": hint,
+                "hint": "alternatives 是正确入口；或 describe_tool(\"\") 列出全部工具名",
+                "alternatives": [a for a in alts if a in tools],
+            }
+    return None
+
+
 def _keyword_match(query: str, tools: dict[str, Any],
                    limit: int = _KEYWORD_LIMIT) -> list[tuple[float, str]]:
     """按「你想做什么」给工具打分，返回 [(score, name)] 降序。
@@ -504,6 +535,8 @@ def describe_tool(name: str = "") -> dict:
                     "example_source", "notes"}
         命中 prompt → {"success": True, "kind": "prompt", "name", "summary", "doc", "notes"}
         关键词命中 → {"success": True, "matched_by": "keyword", "candidates", "detail", "hint"}
+        负向能力命中 → {"success": False, "matched_by": "negative", "message", "alternatives"}
+            （如「启动 CST」这类不存在的需求，直接回「没有 + 正确替代」，不误导）
         都不命中 → TOOL_NOT_FOUND（附 similar 相似名建议）。
     """
     tools = {t.name: t for t in registered_tools(mcp)}
@@ -546,7 +579,12 @@ def describe_tool(name: str = "") -> dict:
     if prompt is not None:
         return _prompt_detail(prompt, key)
 
-    # 精确名没命中：能力词直连优先，其次名字命中（拼错/前缀），再其次通用打分，最后相似名建议
+    # 精确名没命中：先查负向路由（「不存在的需求」明确告知，别让词面打分误导向隔壁工具），
+    # 再能力词直连，其次名字命中（拼错/前缀），再其次通用打分，最后相似名建议
+    neg = _negative_hit(key, tools)
+    if neg is not None:
+        return neg
+
     hits = _keyword_match(key, tools)
 
     # 能力词命中直连表：直接给「候选 + 最匹配工具的完整说明」。
