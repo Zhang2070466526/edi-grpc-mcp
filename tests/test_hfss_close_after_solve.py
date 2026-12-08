@@ -73,6 +73,10 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setattr(pm, "close_hfss_project", fake_close)
     monkeypatch.setattr(ra, "_collect_hfss_messages", lambda *a, **k: ["[info] done"])
     monkeypatch.setattr(ra, "_HfssMessagePump", _NoopPump)
+    # 求解产物证据：本测试验的是「解完是否收 AEDT」，不关心磁盘 *.SU.txt，直接给已求解证据
+    monkeypatch.setattr(ra, "_hfss_su_evidence",
+                        lambda *a, **k: {"found": True, "files": ["x_SU.txt"],
+                                         "count": 1, "directory": "dummy"})
 
     def run(projects=("p",), active=1, close=True):
         # ⚠️ 必须走 monkeypatch（自动还原）：直接 `ra.hfss_runner = ...` 会污染后续用例

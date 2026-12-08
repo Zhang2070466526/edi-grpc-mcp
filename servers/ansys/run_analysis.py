@@ -453,6 +453,16 @@ def _run_hfss_analysis_task(
             aedt_close["project_closed_before_quit"] = closed_project
 
         outcome_ok = result_verified and not still_running
+        if not result_verified:
+            # 求解没产出可验证结果时不能标 SUCCEEDED（状态绿、数据空，下游导出全错）。
+            # 抛给 TaskRunner 记 FAILED，把「为什么没验证过」写进 message 供排障。
+            # 只认「有没有 Success 1 证据」：still_running=True 但证据已落盘的（求解成功、
+            # AEDT 还有别的在跑）不在这里判失败，走 outcome_known=False 让查询侧标 UNKNOWN。
+            raise RuntimeError(
+                f"HFSS 求解未产出可验证结果：result_verified={result_verified}, "
+                f"still_running={still_running}；{aedt_results_dir} 里没有本次求解窗口内的 "
+                f"*_SU.txt（Success 1）证据。su_evidence={su}, aedt_close={aedt_close}"
+            )
         return {
             "result_directory": aedt_results_dir,
             "result_verified": result_verified,
@@ -595,7 +605,7 @@ def get_hfss_analysis_status(
     refresh_from_aedt: bool = False,
     wait_seconds: int = 0,
 ) -> dict[str, Any]:
-    """查询 HFSS 异步仿真状态（默认只读本地，不访问 AEDT）。
+    """查询 HFSS 异步仿真状态（默认只读本地，不访问 AEDT）。要实时刷新 AEDT 运行状态须传 refresh_from_aedt=True。
 
     Args:
         task_id: start_hfss_analysis_async 返回的 task_id。
@@ -771,7 +781,7 @@ def export_hfss_snp(
     port_count: int = 0,
     overwrite: bool = False,
 ) -> dict[str, Any]:
-    """导出 HFSS 已求解的 S 参数为 Touchstone 文件（.sNp）。
+    """导出 HFSS 已求解的 S 参数为 Touchstone 文件（.sNp）。前置：工程需已求解（先 start_hfss_analysis_async 求解出 Success 证据），否则返回 SOLVE_REQUIRED。
 
     用法："把 CPW_SL 的 S 参数导成 snp"、"导出 HFSSDesign1 的 Setup1 扫频结果"
 
@@ -802,6 +812,10 @@ def export_hfss_snp(
          "result_verified": true, "solution_mtime": 1795678493.3, "solution_age_seconds": 12}
         `solution_age_seconds` 很大 ⇒ 导出的是**旧解**（没有重新求解）。
     """
+    # 操作级日志：让每次导出都留痕（此前失败/异常都不落日志，排障时只见
+    # Processing request / Terminating session，看不到任何 export 操作记录）。
+    logger.info("export_hfss_snp project_path=%s design=%s setup=%s sweep=%s",
+                project_path, design_name, setup_name, sweep_name)
     from servers.ansys.project_manage import _call_com_child
 
     try:

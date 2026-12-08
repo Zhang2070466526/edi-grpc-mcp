@@ -282,6 +282,10 @@ def test_run_task_does_not_shadow_module_result_dir(monkeypatch, tmp_path):
     monkeypatch.setattr(pm, "close_hfss_project", lambda **k: {"success": True})
     monkeypatch.setattr(ra, "_quit_aedt_after_solve",
                         lambda **kw: {"attempted": True, "closed": False, "reason": "test"})
+    # 求解产物证据：本测试验的是消息采集，不关心磁盘 *.SU.txt，直接给「已求解」证据
+    monkeypatch.setattr(ra, "_hfss_su_evidence",
+                        lambda *a, **k: {"found": True, "files": ["x_SU.txt"],
+                                         "count": 1, "directory": "dummy"})
     try:
         out = ra._run_hfss_analysis_task(
             str(tmp_path / "p.aedt"), "p", "HFSSDesign1", "Setup1", False, "tok-shadow")
