@@ -215,3 +215,32 @@ def test_dist_checker_still_flags_foreign_ucrt(tmp_path):
     p = _run_dist_checker(d)
     out = (p.stdout or "") + (p.stderr or "")
     assert p.returncode == 1 and "redlines=1" in out, out[-600:]
+
+
+def test_lowlevel_patch_inserts_calltoolresult_early_return(tmp_path):
+    """补丁 2：给 mcp<=1.12.4 的 lowlevel 加 CallToolResult 早退。
+    否则失败信封（isError=True + structuredContent）会被 outputSchema 校验拦下，
+    客户端只拿到「no structured output returned」天书（回归报告 P2 的根因）。"""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "pmw", REPO / "scripts" / "win7" / "patch_mcp_win7.py")
+    pmw = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pmw)
+
+    f = tmp_path / "server.py"
+    f.write_text(
+        "from mcp import types\n\n"
+        "async def handler(req):\n"
+        "    results = await func()\n"
+        + pmw.LOWLEVEL_OLD +
+        "        pass\n",
+        encoding="utf-8",
+    )
+
+    assert pmw._patch_lowlevel(f, check_only=False) == 0
+    txt = f.read_text(encoding="utf-8")
+    assert "if isinstance(results, types.CallToolResult):" in txt
+    assert "return types.ServerResult(results)" in txt
+    assert pmw.LOWLEVEL_OLD not in txt
+    # 幂等：--check 应返回 0（已打补丁）
+    assert pmw._patch_lowlevel(f, check_only=True) == 0
