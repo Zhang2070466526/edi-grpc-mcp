@@ -80,7 +80,7 @@ def _register_any_file_url(file_path: str, disposition: str = "inline") -> str:
 def open_document(
     file_path: str,
     mode: str = "link",
-    disposition: str = "inline",
+    disposition: str | None = None,
 ) -> dict[str, Any]:
     """打开本地文档：link 模式生成 HTTP 链接，local 模式用系统默认程序打开。
 
@@ -92,7 +92,7 @@ def open_document(
     Args:
         file_path: 本地文档绝对路径（支持 10 种格式）。
         mode: "link"（生成 HTTP 链接，默认）或 "local"（系统默认程序打开）。
-        disposition: link 模式下，inline（预览）或 attachment（下载）。
+        disposition: 可选，inline（预览）或 attachment（下载）；不传按扩展名默认（.pdf→inline，其余→attachment）。
 
     Returns:
         link 模式：{"success": True, "file_name": "报告.docx", "mime_type": "...",
@@ -130,10 +130,10 @@ def open_document(
 
     # link 模式：生成永久 HTTP 链接（token 不过期）
     if disposition not in ("inline", "attachment"):
-        disposition = "inline"
+        disposition = None  # 未显式指定 → 按扩展名默认（.pdf→inline，其余→attachment）
 
     ext = path.suffix.lower()
-    mime, _ = _mime_and_disposition(ext)
+    mime, default_disp = _mime_and_disposition(ext)
     _, url = _doc_store.register(str(path), disposition=disposition)
 
     return {
@@ -141,7 +141,7 @@ def open_document(
         "file_name": path.name,
         "mime_type": mime,
         "url": url,
-        "display_mode": disposition,
+        "display_mode": disposition or default_disp,
         "markdown_link": f"[{path.name}]({url})",
     }
 
@@ -204,7 +204,10 @@ async def serve_document(request: Request) -> FileResponse | JSONResponse:
 
     ext = path.suffix.lower()
     mime, default_disp = _mime_and_disposition(ext)
-    disp = entry.get("disposition", default_disp)
+    # query 参数是用户可控的，必须白名单，否则会把任意字符串/CRLF 塞进 Content-Disposition 头
+    disp = request.query_params.get("disposition")
+    if disp not in ("inline", "attachment"):
+        disp = default_disp
 
     return FileResponse(
         path,

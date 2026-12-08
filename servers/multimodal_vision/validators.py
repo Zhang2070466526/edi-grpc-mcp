@@ -45,7 +45,7 @@ def validate_image_path(image_path: str, allowed: set[str] | None = None) -> Pat
         FileNotFoundError: 文件不存在。
         ValueError: 不支持的扩展名。
     """
-    exts = allowed or _ALLOWED_EXTENSIONS
+    exts = allowed if allowed is not None else _ALLOWED_EXTENSIONS
     return validate_local_file(Path(image_path).expanduser().resolve(), exts, "图片")
 
 

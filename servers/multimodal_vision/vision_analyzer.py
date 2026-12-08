@@ -53,7 +53,7 @@ def _validate(image_path: str) -> tuple[Path | None, dict | None]:
     try:
         path = validate_image_path(image_path, allowed=_VISION_ALLOWED)
     except PermissionError as e:
-        return None, error_response("INVALID_IMAGE", str(e))
+        return None, error_response("INVALID_PATH", str(e))
     except FileNotFoundError as e:
         return None, error_response("IMAGE_NOT_FOUND", str(e),
                                     hint="图片文件不存在；确认 image_path 是存在的绝对路径")
@@ -128,7 +128,7 @@ def _call_vision(path: Path, prompt: str, detail: str, max_tokens: int) -> dict:
         return error_response("VISION_AUTH_FAILED", f"API Key 无效: {VISION_MODEL}")
     if resp.status_code == 429:
         _logger.warning("vision_rate_limited model=%s", VISION_MODEL)
-        return error_response("VISION_RATE_LIMITED", "调用频率过高，请稍后重试")
+        return error_response("VISION_RATE_LIMITED", "调用频率过高，请稍后重试", retryable=True)
     if resp.status_code != 200:
         _logger.error("vision_provider_error status=%d model=%s url=%s body=%s",
                       resp.status_code, VISION_MODEL, f"{VISION_BASE_URL}/chat/completions",
@@ -146,7 +146,7 @@ def _call_vision(path: Path, prompt: str, detail: str, max_tokens: int) -> dict:
     if not choices:
         return error_response("INVALID_VISION_RESPONSE", "返回为空")
 
-    raw_content = choices[0].get("message", {}).get("content", "")
+    raw_content = (choices[0].get("message") or {}).get("content", "")
     # DashScope 可能返回数组格式 [{"type":"text","text":"..."}]
     if isinstance(raw_content, list):
         text_parts = []

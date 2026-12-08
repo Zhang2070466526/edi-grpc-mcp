@@ -20,9 +20,13 @@ class TokenStore:
         self._route = route
 
     def register(self, path: str, **extra: Any) -> tuple[str, str]:
-        """注册文件，返回 (token, url)。extra 忽略（永久、无状态）。"""
+        """注册文件，返回 (token, url)。extra 里的 disposition（inline/attachment）编码进 URL 查询串。"""
         token = urllib.parse.quote(str(path), safe="")
-        return token, f"{get_server_base_url()}{self._route}/{token}"
+        url = f"{get_server_base_url()}{self._route}/{token}"
+        disp = extra.get("disposition")
+        if disp in ("inline", "attachment"):
+            url += f"?disposition={disp}"
+        return token, url
 
     def lookup(self, token: str) -> dict[str, Any] | None:
         """按 token 解回 {"path": ...}；解不出返回 None。"""
