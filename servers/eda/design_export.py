@@ -76,12 +76,13 @@ def capture_schematic(
 
     result = call_project_grpc(ecserver_pb2.CAPTURE_SCHEMATIC, project_path, timeout_seconds,
                                img_path=img_resolved)
-    img_ok = Path(img_resolved).is_file()
-    if result.get("success") and img_ok:
+    # 权威产物路径在 details.img_path（服务端可能写到归一化后的别处）；本机请求路径只是入参
+    img_path = (result.get("details") or {}).get("img_path") or img_resolved
+    if result.get("success") and Path(img_path).is_file():
         result["img_generated"] = True
-        result["artifacts"] = [build_artifact("image", img_resolved, "capture_schematic")]
+        result["artifacts"] = [build_artifact("image", img_path, "capture_schematic")]
         result["message"] = "原理图已截图。"
-        result.update(build_file_link(img_resolved, "打开原理图"))
+        result.update(build_file_link(img_path, "打开原理图"))
     return result
 
 

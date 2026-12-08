@@ -352,7 +352,9 @@ def get_simulation_async_status(task_id: str, wait_seconds: int = 0) -> dict[str
          "ads_output": "...", "log_complete": bool}
         success 反映仿真业务结果（与 get_simulation_async_result 一致）：
         运行中 success=true；终态时 success=task_success（结果未知如 TIMEOUT 时 success=false）。
-        completed=True 且 outcome_known=False 表示 MCP 已退出但 EDI 结果未知（如 TIMEOUT）。
+        completed=True 且 outcome_known=False 表示「没有可用的仿真结论」：EDI 结果未知
+        （TIMEOUT / STREAM_DISCONNECTED），或请求压根没被受理（REJECTED，任务没跑）。
+        这两种情况 task_success 都是 None，别当成「跑了但失败」；看 status / hint 区分。
     """
     bounded_wait(task_id, wait_seconds,
                  lambda t: _get_task_snapshot(t, prune=False),

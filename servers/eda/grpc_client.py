@@ -342,9 +342,11 @@ def _call_grpc_unlocked(
                 "ads_output_chunk": "",
                 "details": {},
             })
+            # 请求没被受理（任务根本没跑）：outcome_known=False、task_success 保持 None，
+            # 别把「被拒」伪装成「任务已运行且失败」——hint=rejected 已给出正确指引。
             return finish(False, "REJECTED", message,
                           project_path=payload.get("project_path", ""),
-                          log_complete=True, outcome_known=True)
+                          log_complete=True, outcome_known=False)
 
         # ── 4. 回显校验 ──
         def _mismatch(msg: str) -> dict[str, Any]:

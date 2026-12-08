@@ -104,7 +104,7 @@ _CANCEL_CONFIRM_SECONDS = 5.0
 _JOB_INDEX_MAX = 200
 
 # EDI payload 的 state → 本服务的统一 status 词（同一任务在本地/回落两条路径上叫法一致）
-_STATE_TO_STATUS = {"success": "SUCCEEDED", "failed": "FAILED",
+_STATE_TO_STATUS = {"success": "SUCCEEDED", "ok": "SUCCEEDED", "failed": "FAILED",
                     "cancelled": "CANCELLED", "canceled": "CANCELLED",
                     "running": "RUNNING"}
 
@@ -361,7 +361,7 @@ def _run_modeling_task(task_id: str, client_uuid: str, payload: dict[str, Any],
         state = str(details.get("state") or "").strip().lower()
 
         # 成功判据：终态 SUCCESS 且 state=success（规范要求，不能只看事件状态）
-        if success and state and state not in ("success", "ok"):
+        if success and state not in ("success", "ok"):
             success = False
             status = "FAILED"
             message = f"EDI 报告 state={state}：{message or '建模未成功'}"

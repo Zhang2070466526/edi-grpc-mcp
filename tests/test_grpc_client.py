@@ -105,6 +105,19 @@ class TestGrpcStubBehavior:
         assert r["status"] == "PROTOCOL_MISMATCH"
         assert r["success"] is False
 
+    def test_rejected_is_not_reported_as_run_and_failed(self):
+        """REJECTED = 任务压根没跑：task_success 必须是 None，不能是 False。
+
+        旧实现传 outcome_known=True，`task_success = success if outcome_known else None`
+        于是变成 False —— 把「被拒」伪装成「跑了并失败」，会让 agent 误判成求解失败重跑。
+        """
+        from servers.eda.grpc_client import _terminal_result
+        r = _terminal_result(False, "REJECTED", "queue full", "u1", "t1",
+                             "RUN_SIMULATION", outcome_known=False)
+        assert r["outcome_known"] is False
+        assert r["task_success"] is None
+        assert r["success"] is False and r["hint"] == "rejected"
+
     def test_hint_field_from_status(self):
         from servers.eda.grpc_client import _terminal_result
         expected = {
