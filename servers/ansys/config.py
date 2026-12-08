@@ -80,7 +80,9 @@ def get_aedt_pids() -> list[int]:
     """返回所有 ansysedt.exe 进程的 PID 列表。"""
     try:
         return [p.pid for p in psutil.process_iter(["name"]) if p.info["name"] == "ansysedt.exe"]
-    except Exception:
+    except Exception as exc:
+        # 枚举失败 ≠ 没在跑：不能静默吞成「AEDT 未运行」，否则会误起第二个实例
+        logging.getLogger("aedt").warning("get_aedt_pids 枚举进程失败: %s", exc)
         return []
 
 

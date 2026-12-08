@@ -227,11 +227,13 @@ def cmd_open(project_path: str) -> dict:
     }
 
 
-def _snport_from_content(path) -> tuple:
+def _snport_from_content(path) -> int:
     """按 Touchstone 数据列数推断端口数。
 
-    每行 = 1 个频率 + 2·N² 列（N 端口 → N² 个复数，每个实部/虚部各 1 列）。
-    N=2 → 9 列；N=4 → 33 列。
+    标准每行 = 1 个频率 + 2·N² 列（N² 个复数，实部/虚部各 1 列）：N=2 → 9 列，N=4 → 33 列。
+    若 option 行带端口阻抗（`# ... R 50`），每行还会多 N 列（N=2 → 11 列，N=4 → 37 列），
+    之前只按 `1+2N²` 硬套，会把这种文件判成「推不出来」→ 回退默认 2 端口，后缀名写错。
+
     ⚠️ 不能信 `GetExcitations()` 的长度：CPW_SL 实测 2 端口却返回 4 项，
     会把 2 端口数据写成 `.s4p`，下游按 4 端口解析会越界。
     """
@@ -241,13 +243,17 @@ def _snport_from_content(path) -> tuple:
                 s = line.strip()
                 if not s or s.startswith(("!", "#")):
                     continue
-                cols = len(s.split())
-                n = int(round(((cols - 1) / 2) ** 0.5))
-                if n >= 1 and 1 + 2 * n * n == cols:
-                    return n
-                return 0
+                return _ports_from_cols(len(s.split()))
     except Exception:                               # noqa: BLE001 —— 推断失败交给兜底
         return 0
+    return 0
+
+
+def _ports_from_cols(cols: int) -> int:
+    """列数 → 端口数；两种合法形态（带/不带端口阻抗）都不匹配就回 0。"""
+    for n in range(1, 65):
+        if cols == 1 + 2 * n * n or cols == 1 + n + 2 * n * n:
+            return n
     return 0
 
 

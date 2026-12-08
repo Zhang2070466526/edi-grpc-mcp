@@ -222,49 +222,299 @@ def _collect_hfss_messages(desktop, project_name: str, design_name: str,
 
 
 def _hfss_su_evidence(aedt_results_dir: str, design_name: str,
-                      since_ts: float | None = None) -> dict:
-    """扫 `<工程>.aedtresults/<设计>.results/*_SU.txt` 里的收敛证据。
+                      since_ts: float | None = None, include_su: bool = True) -> dict:
+    """扫 `<工程>.aedtresults/<设计>.results/` 里的求解记录，判本次求解是否真成功。
 
-    AEDT 求解成功后 COM 仍可能抛 `GetAppDesktop.AreThereSimulationsRunning`（工具层因此
-    只能报 UNKNOWN / result_verified=false），但每个收敛频点都会落一份 `*_SU.txt`，首行
-    `Success 1` —— 这比「结果目录 mtime 变了」硬得多。`since_ts` 用来排除上一次求解留下的
-    旧文件（不传则只看有没有历史成功记录，供导出预检用）。
+    求解器落盘的记录有两种，内容同构（`VersionID / Frequency / Success 1 / NumTets`），
+    成功即正文里有一行 `Success 1`，区别只在产生时机（2026-12 真机实验矩阵）：
+
+    - `*_SU.txt`：**Discrete 扫频**的每个离散频点一份
+      （`DV.._S<setup>_V<var>_F<频点>_SU.txt`，各点共用收敛网格）；
+      `HfssDrivenAuto` 的自动扫频也会落（CPW_SL.aedt 8 份）
+    - `*.su`：**自适应 pass** 记录（`DV.._S<setup>_SD<pass>_V0.su`，同一频率、NumTets
+      逐 pass 递增）。Fast / Interpolating 扫频**只落这个，不落 `*_SU.txt`**
+
+    所以只认 `*_SU.txt` 等于只认 Discrete —— 软 IP 模板（Fast）和单频求解永远判
+    FAILED。默认 `include_su=True` 两种都算。
+
+    `since_ts` 用来排除上一次求解留下的旧文件（不传则只看有没有历史成功记录，
+    供导出预检用）。返回体里 `observed` 是目录中实际存在的两类文件数（不受
+    `include_su`/`since_ts` 影响），排障时用来看清「到底缺什么」。
 
     ⚠️ 形参名不要叫 result_dir（历史写法），会遮蔽模块级 result_dir()。
     """
     root = Path(aedt_results_dir) / f"{design_name}.results"
+    observed = {"*_SU.txt": 0, "*.su": 0}
     if not root.is_dir():
-        return {"found": False, "files": [], "count": 0, "directory": str(root)}
-    tol = 2.0  # 文件系统 mtime 精度留 2 s 容差
-    hits: list[str] = []
-    for f in sorted(root.glob("*_SU.txt")):
+        return {"found": False, "files": [], "count": 0, "directory": str(root),
+                "observed": observed,
+                "sweep_solution": {"found": False, "count": 0, "newest_mtime": None}}
+
+    observed["*_SU.txt"] = len(list(root.glob("*_SU.txt")))
+    observed["*.su"] = len(list(root.glob("*.su")))
+
+    # 扫频解产物：`<DV>_SOL<setup号>_M<mode>_V<var>.sd`（真机 CPW_SL 见
+    # `DV201_SOL64_M1_V160.sd`）。Fast / Interpolating 扫频出解靠它，不靠 `*_SU.txt`
+    # —— 只有自适应 pass 的 `*.su` 时，「sweep 到底跑完没」只能看这个。
+    # ⚠️ 命名只在 CPW_SL + 用户现场机（SOL87）上验证过，别当成绝对规律；调用方只把它
+    # 当诊断/告警，阻塞判定仍然只按上面的求解记录。
+    sol_hits = list(root.glob("*_SOL*.sd"))
+    sol_newest = None
+    for p in sol_hits:
         try:
-            if since_ts is not None and f.stat().st_mtime < since_ts - tol:
-                continue
-            text = f.read_text(encoding="utf-8", errors="replace")
+            m = p.stat().st_mtime
         except OSError:
             continue
-        if re.search(r"^\s*Success\s+1\s*$", text, re.MULTILINE):
-            hits.append(str(f))
-    return {"found": bool(hits), "files": hits, "count": len(hits), "directory": str(root)}
+        sol_newest = m if sol_newest is None else max(sol_newest, m)
+    sweep_solution = {"found": bool(sol_hits), "count": len(sol_hits),
+                      "newest_mtime": sol_newest}
+
+    tol = 2.0  # 文件系统 mtime 精度留 2 s 容差
+    hits: list[str] = []
+    for pat in (("*_SU.txt", "*.su") if include_su else ("*_SU.txt",)):
+        for f in sorted(root.glob(pat)):
+            try:
+                if since_ts is not None and f.stat().st_mtime < since_ts - tol:
+                    continue
+                text = f.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            if re.search(r"^\s*Success\s+1\s*$", text, re.MULTILINE):
+                hits.append(str(f))
+    return {"found": bool(hits), "files": hits, "count": len(hits),
+            "directory": str(root), "observed": observed,
+            "sweep_solution": sweep_solution}
 
 
-def _solved_evidence_or_error(project_path: str, design_name: str):
-    """导出前的求解预检：没有任何 `Success 1` 证据就别去调 ExportNetworkData。
+_SWEEP_TYPES_CACHE: dict[tuple[str, float, int, str], list[str] | None] = {}
+#: 缓存条目上限：真实使用只会命中「一个工程 + 一两个 setup」，超过就整体清空（简单可靠）。
+_SWEEP_TYPES_CACHE_MAX = 32
+
+
+def _setup_sweep_types(project_path: str, setup_name: str) -> list[str] | None:
+    """读 setup 的扫频类型（只读 .aedt 文本，不碰 COM）。
+
+    返回 sweep 的 `Type` 列表（`'Discrete'` / `'Fast'` / `'Interpolating'`；工程里没写
+    `Type` 的按 `'auto'` 记，对应 `HfssDrivenAuto` 的自动扫频）；setup 没有扫频时返回
+    `[]`；读不到 / 多个设计里有同名 setup 说不清时返回 `None`。
+
+    用途只有一个：判断「这个 setup 有没有扫频」。证据形态本身不靠类型推，靠磁盘上
+    实际落了什么（见 `_hfss_su_evidence`）——真机实测同一台机上 Discrete 落
+    `*_SU.txt`、Fast/Interpolating 不落、Auto 会落（CPW_SL.aedt 8 份），按类型推
+    容易推错，按文件判不会。
+
+    工程文件可能几十 MB，本函数在任务判定和导出预检各调一次，所以按
+    `(路径, mtime, 文件大小, setup 名)` 记忆化 —— 工程一保存 mtime/size 就变，缓存自然失效。
+    """
+    try:
+        st = Path(project_path).stat()
+    except OSError:
+        return None
+    key = (str(project_path), round(st.st_mtime, 3), st.st_size, setup_name)
+    if key in _SWEEP_TYPES_CACHE:
+        return _SWEEP_TYPES_CACHE[key]
+    result = _parse_setup_sweep_types(project_path, setup_name)
+    if len(_SWEEP_TYPES_CACHE) >= _SWEEP_TYPES_CACHE_MAX:
+        _SWEEP_TYPES_CACHE.clear()
+    _SWEEP_TYPES_CACHE[key] = result
+    return result
+
+
+def _parse_setup_sweep_types(project_path: str, setup_name: str) -> list[str] | None:
+    """（无缓存）解析 .aedt 文本，见 `_setup_sweep_types`。"""
+    try:
+        text = Path(project_path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    found: list[list[str]] = []
+    pos = 0
+    while True:
+        i = text.find("$begin 'AnalysisSetup'", pos)
+        if i < 0:
+            break
+        j = text.find("$end 'AnalysisSetup'", i)
+        seg = text[i:j if j > 0 else len(text)]
+        pos = i + 1
+        name = re.escape(setup_name)
+        m = re.search(rf"\$begin '{name}'\r?\n(.*?)\r?\n\s*\$end '{name}'", seg, re.S)
+        if not m:
+            continue
+        types: list[str] = []
+        sm = re.search(r"\$begin 'Sweeps'(.*?)\$end 'Sweeps'", m.group(1), re.S)
+        if sm:
+            for s in re.finditer(r"\$begin '([^']+)'\r?\n(.*?)\r?\n\s*\$end '\1'", sm.group(1), re.S):
+                t = re.search(r"^\s*Type='([^']+)'", s.group(2), re.M)
+                types.append(t.group(1).lower() if t else "auto")
+        found.append(types)
+    if len(found) != 1:
+        return None
+    return found[0]
+
+
+_EVIDENCE_HINT = {
+    "sweep": "求解记录（扫描频点的 *_SU.txt 或自适应 pass 的 *.su，Success 1）",
+    "adaptive_only": "自适应 pass 的 *.su Success 1",
+    "unknown": "求解记录（*_SU.txt 或 *.su，Success 1）",
+}
+
+#: Message Manager 里的「未收敛」字样（2020.2 实测原文：
+#: `Adaptive Passes did not converge based on specified criteria`）。
+#: 命中不代表没有数据 —— Fast/离散扫频照样会落解并导出，只是精度没到 MaxDeltaS。
+_NONCONVERGE_RE = re.compile(
+    r"did not converge"                      # 2020.2 实测原文
+    r"|not converged"
+    r"|did not meet (?:the )?(?:convergence|specified) (?:criteria|criterion)"
+    r"|reached the maximum number of passes"
+    r"|maximum number of passes (?:reached|exceeded)"
+    r"|convergence (?:criteria )?not (?:met|satisfied)"
+    r"|未收敛|未达到收敛|收敛判据", re.IGNORECASE)
+
+
+def _hfss_nonconverged(log_token: str) -> list[str]:
+    """从本次求解的 Message Manager 缓冲里挑出「未收敛」告警（只读，不改缓冲）。"""
+    with _HFSS_MSG_LOCK:
+        buf = _HFSS_MSG_BUFFERS.get(log_token)
+        msgs = list(buf["messages"]) if buf else []
+    return [m for m in msgs if _NONCONVERGE_RE.search(m)]
+
+
+def _evidence_mode(sweep_types: list[str] | None) -> str:
+    if sweep_types is None:
+        return "unknown"
+    return "adaptive_only" if not sweep_types else "sweep"
+
+
+#: 证据超过这个时长算「旧解」：只在响应里告警，不阻断导出（导旧解是合法用法）。
+_STALE_EVIDENCE_SECONDS = 86400.0
+
+
+def _evidence_setup_numbers(files: list[str]) -> list[str]:
+    """证据文件名里的 setup 号（`DV1_S1605_V2037_F2174_SU.txt` 里的 `1605`）。
+
+    用来发现「结果目录里混着多个 setup 的记录」。S 号是 AEDT 内部编号，**不能**可靠
+    反推 setup 名（真机 CPW_SL 现存只有一个 setup，却留着 S63/S65/S66 三组记录），
+    所以只能告警、不能拿来过滤。
+    """
+    nums: list[str] = []
+    for f in files:
+        m = re.search(r"_S(\d+)_", Path(f).name)
+        if m and m.group(1) not in nums:
+            nums.append(m.group(1))
+    return sorted(nums, key=int)
+
+
+def _evidence_warnings(su: dict, setup_name: str, newest: float | None) -> list[str]:
+    """证据本身的疑点：旧解 / 多 setup 混放 / 只有自适应解没看到扫频解产物。"""
+    out: list[str] = []
+    if newest is not None:
+        age = time.time() - newest
+        if age > _STALE_EVIDENCE_SECONDS:
+            out.append(f"求解记录是 {age / 86400:.1f} 天前的（工程之后又保存过），导出的是旧解；"
+                       "要新结果请重新 start_hfss_analysis_async")
+    nums = _evidence_setup_numbers(su["files"])
+    if len(nums) > 1:
+        out.append(f"该设计的结果目录里混着多个 setup 号的记录（S{'/S'.join(nums)}），"
+                   f"无法确认哪份属于 {setup_name}；导出结果以 AEDT 返回为准")
+    if not any(str(f).endswith("_SU.txt") for f in su["files"]) and \
+            not su.get("sweep_solution", {}).get("found"):
+        out.append("只有自适应 pass 记录（*.su），没看到扫频解产物（*_SOL*.sd）："
+                   "Fast/Interpolating 扫频若还没跑完，导出会拿不到数据")
+    return out
+
+
+def _solved_evidence_or_error(project_path: str, design_name: str, setup_name: str):
+    """导出前的求解预检：没有求解记录就别去调 ExportNetworkData。
+
+    证据按磁盘实际落盘判（`*_SU.txt` 或 `*.su` 里有 `Success 1`），不按扫频类型推：
+    真机实测 Discrete 落 `*_SU.txt`、Fast/Interpolating 只落自适应 pass 的 `*.su`、
+    `HfssDrivenAuto` 的自动扫频落 `*_SU.txt` —— 按类型推会漏。唯一的语义陷阱是
+    单频 setup（没有扫频）的 `*.su` 全 `Success 1`，那时并没有可导出的扫频数据，
+    所以「setup 没有扫频」这一条单独拒掉（`NO_SWEEP_DATA`）。
+
+    三个**不阻断、只告警**的疑点放进返回体的 `warnings`：证据是旧解、结果目录混着
+    多个 setup 号、只有自适应解没看到扫频解产物（`*_SOL*.sd`）。
 
     返回 (evidence, None) 或 (None, error_response)。
     """
     aedt_results_dir = str(Path(project_path).with_suffix(".aedtresults"))
-    su = _hfss_su_evidence(aedt_results_dir, design_name)
+    su = _hfss_su_evidence(aedt_results_dir, design_name, include_su=True)
+    sweep_types = _setup_sweep_types(project_path, setup_name)
+    mode = _evidence_mode(sweep_types)
+    newest = _newest_su_mtime(su)
+
     if not su["found"]:
+        # 没有任何求解记录（Success 1）→ 先求解，别管 setup 有没有扫频
         return None, error_response(
             "SOLVE_REQUIRED",
-            f"没有找到 {design_name} 的求解结果证据（{su['directory']}\\*_SU.txt 里无 Success 1），"
-            "导出会失败或拿不到数据",
+            f"没找到 {design_name}/{setup_name} 的求解记录（{su['directory']} 里"
+            f"实际有 {su['observed']['*_SU.txt']} 个 *_SU.txt、{su['observed']['*.su']} 个 *.su，"
+            f"本次没有一个带 Success 1）",
             hint="先 start_hfss_analysis_async 跑完该 setup 的扫频，再导出",
             evidence_directory=su["directory"],
+            evidence_mode=mode,
+            evidence_sweep_types=sweep_types,
+            evidence_observed=su["observed"],
+            evidence_sweep_solution=su["sweep_solution"],
         )
-    return su, None
+
+    # 磁盘上已出现扫频证据（*_SU.txt / *_SOL*.sd）时，.aedt 文本说「没扫频」多半是
+    # 文本过期/漏解析 —— 别按 adaptive_only 硬拒，否则误拒真实存在的扫频数据。
+    has_sweep_evidence = (su["observed"]["*_SU.txt"] > 0
+                          or su["sweep_solution"]["found"])
+    if mode == "adaptive_only" and not has_sweep_evidence:
+        return None, error_response(
+            "NO_SWEEP_DATA",
+            f"{design_name} 的 {setup_name} 是单频求解（没有扫频），只有自适应解，"
+            "没有可导出的扫频 S 参数",
+            hint="要导扫频 S 参数：给该 setup 添加 sweep 后重解，或改用有 sweep 的 setup；"
+                 "若刚在 GUI 里改过 setup，请先保存工程（预检读的是磁盘上的 .aedt）",
+            evidence_mode=mode,
+        )
+    return {
+        **su,
+        "mode": mode,
+        "sweep_types": sweep_types,
+        "age_seconds": (round(time.time() - newest, 1) if newest else None),
+        "setup_numbers": _evidence_setup_numbers(su["files"]),
+        "warnings": _evidence_warnings(su, setup_name, newest),
+    }, None
+
+
+def _solution_reused(aedt_results_dir: str, design_name: str, since_ts: float) -> dict:
+    """判断「本次 Analyze 复用了已有解」：窗口内没有新记录，但结果确实被本轮碰过。
+
+    AEDT 2020.2 实测（7LP_1）：对**已解且已保存**的工程再调 Analyze，会重跑自适应判定
+    （Message Manager 照样出现本轮的「未收敛」行），但**不重写** `.su` / `*_SOL*.sd`，
+    只更新 `<设计>.asol` 与结果目录 mtime。若仍用「窗口内有没有新记录」判成败，这种
+    复用会把有效解判成 FAILED —— 与「真实求解被判失败」是同一类假失败。
+
+    判据三条缺一不可：① 窗口内无新记录；② 历史有 `Success 1`；③ 结果目录或 `.asol`
+    的 mtime 落在本窗口内（证明这轮确实动过这个解，不是凭空认定）。
+    """
+    history = _hfss_su_evidence(aedt_results_dir, design_name, include_su=True)
+    base = {"reused": False, "touched": [], "history_found": history["found"],
+            "history_count": history["count"], "newest_mtime": _newest_su_mtime(history)}
+    if not history["found"]:
+        return {**base, "reason": "历史也没有 Success 1 记录"}
+    design_dir = Path(aedt_results_dir) / f"{design_name}.results"
+    asol = Path(aedt_results_dir) / f"{design_name}.asol"
+    touched: list[str] = []
+    for p in (design_dir, asol):
+        try:
+            if p.stat().st_mtime >= since_ts - 2.0:      # 容差同 _hfss_su_evidence
+                touched.append(p.name)
+        except OSError:
+            continue
+    return {**base, "reused": bool(touched), "touched": touched}
+
+
+def _project_key(name: str) -> str:
+    """工程名归一：`GetProjectList()` 可能回 `P`、`P.aedt` 或全路径。
+
+    直接比字符串会出现「明明只有自己一个工程，却被判成还有别的」→ 从不收 AEDT。
+    （这是防御性归一：真机实测返回的是不带后缀的工程名，但跨版本没保证。）
+    """
+    return Path(str(name).strip().strip('"')).stem.casefold()
 
 
 def _existing_snp(path: Path) -> Path | None:
@@ -372,8 +622,6 @@ def _run_hfss_analysis_task(
         # ⚠️ 不要把这个局部变量叫 result_dir —— 会遮蔽模块级 result_dir() 函数，
         # 导致别处 `Path(result_dir())` 变成「引用未赋值的局部变量」而 UnboundLocalError。
         aedt_results_dir = str(Path(project_path).with_suffix(".aedtresults"))
-        before_mtime = (Path(aedt_results_dir).stat().st_mtime
-                        if Path(aedt_results_dir).is_dir() else None)
 
         before_ts = time.time()
         try:
@@ -391,21 +639,58 @@ def _run_hfss_analysis_task(
                 if buf is not None:
                     buf["closed"] = True
 
-        # AEDT 的 Analyze 失败时通常不抛异常（错误只进 message manager），
-        # 所以「目录 mtime」不是可靠的成功信号。用「结果目录含结果文件」作更强信号：
-        # - 目录原本已存在且 mtime 严格增加 → 求解有进展
-        # - 目录原本不存在 → 失败求解也会创建目录，但不会生成结果文件，据此区分
-        result_verified = False
-        if Path(aedt_results_dir).is_dir():
-            if before_mtime is not None:
-                result_verified = Path(aedt_results_dir).stat().st_mtime > before_mtime
-            else:
-                result_verified = any(f.is_file() for f in Path(aedt_results_dir).rglob("*"))
-        # 硬证据优先：本次求解窗口内的 *_SU.txt 里出现 Success 1（目录 mtime 只是弱信号；
-        # COM 刷新失败时 AreThereSimulationsRunning 也拿不到，别因此判 UNKNOWN）。
-        su = _hfss_su_evidence(aedt_results_dir, design_name, before_ts)
-        if su["found"]:
-            result_verified = True
+        # AEDT 的 Analyze 失败时通常不抛异常（错误只进 message manager），所以不能只看
+        # 「Analyze 有没有抛」。成功判据 = 本次求解窗口内落了带 Success 1 的求解记录：
+        # 扫描频点的 *_SU.txt 或自适应 pass 的 *.su（Fast/Interpolating 只落后者）。
+        sweep_types = _setup_sweep_types(project_path, setup_name)
+        mode = _evidence_mode(sweep_types)
+        su = _hfss_su_evidence(aedt_results_dir, design_name, before_ts, include_su=True)
+        su["mode"] = mode
+        su["sweep_types"] = sweep_types
+        # 证据质量告警也带上：status 会原样透出 su_evidence，轮询侧能看到「旧解 / 混 setup 号 /
+        # 没看到扫频解产物」，不必等失败文案。
+        su["warnings"] = _evidence_warnings(su, setup_name, _newest_su_mtime(su))
+        # 「未收敛」是数据可信度问题，不是失败：Fast/离散扫频照常落解、照常能导出，
+        # 只是精度没到 MaxDeltaS。2020.2 实测只在 Message Manager 里写一句，不反映到
+        # COM 返回码，所以这里从日志缓冲里补一条告警，别让 agent 以为数据是收敛解。
+        nonconv = _hfss_nonconverged(log_token)
+        if nonconv:
+            su["warnings"].append(
+                "AEDT 报「自适应迭代未收敛」（Adaptive Passes did not converge）："
+                f"数据可用但精度未达 MaxDeltaS，判读/对比前先确认是否可接受（原文：{nonconv[0][:120]}）")
+        result_verified = bool(su["found"])
+        # 窗口内没有新记录不一定是失败：对已解且已保存的工程重跑，AEDT 会复用已有解、
+        # 不重写 .su / *_SOL*.sd（实测 7LP_1 2020.2，19.8 s 只更新 .asol 与目录 mtime）。
+        reused: dict = {"reused": False, "touched": []}
+        unconfirmed: dict = {"unconfirmed": False}
+        if not result_verified:
+            reused = _solution_reused(aedt_results_dir, design_name, before_ts)
+            result_verified = bool(reused.get("reused"))
+            if reused.get("reused"):
+                age = time.time() - (reused.get("newest_mtime") or time.time())
+                su["warnings"].append(
+                    f"本次求解复用了已有解：窗口内没有新的求解记录（{', '.join(reused['touched'])} "
+                    f"在本窗口内更新），最新记录在 {age:.0f}s 前 —— 要强制重算请改设计/清解后重跑")
+            elif reused.get("history_found"):
+                # 既没新记录、也没看到结果目录/asol 更新，但历史上有有效解：无法判定这轮
+                # 到底算没算（可能是 AEDT 静默复用，也可能求解没产出）。按 UNKNOWN 报，
+                # 不判死 —— 假失败（把有效解说成失败）比「不确定」危害大得多。
+                unconfirmed = {"unconfirmed": True,
+                               "history_count": reused.get("history_count"),
+                               "newest_mtime": reused.get("newest_mtime")}
+                su["warnings"].append(
+                    "本次既没有新的求解记录、也没看到结果目录或 .asol 更新，但历史上有有效解 "
+                    "—— 无法确认这轮是否重新算过，按 UNKNOWN 处理；导出/判读前请核对 "
+                    "solution_age_seconds")
+        # *.su 只是自适应 pass 收敛（Fast/Interpolating 先跑自适应再扫频）。扫频 setup 若
+        # 既没有 *_SU.txt 也没有 *_SOL*.sd，说明「扫频数据未被证实」——但这**不等于求解失败**
+        # （Fast 是否落 *_SOL*.sd 尚未真机确认）。所以不判死、也不谎报成功：走
+        # outcome_known=False → 查询侧标 UNKNOWN，并把疑点放进 warnings。
+        sweep_confirmed = True
+        if result_verified and mode == "sweep":
+            observed = su.get("observed", {})
+            sweep_confirmed = (observed.get("*_SU.txt", 0) > 0
+                               or bool(su.get("sweep_solution", {}).get("found")))
         still_running = False
         try:
             still_running = desktop.AreThereSimulationsRunning(True)
@@ -426,7 +711,8 @@ def _run_hfss_analysis_task(
             projects = [str(p) for p in (desktop.GetProjectList() or [])]
         except Exception:                                  # noqa: BLE001 —— 拿不到就按「只有自己」处理
             projects = [project_name]
-        extra_projects = [p for p in projects if p != project_name]
+        extra_projects = [p for p in projects
+                          if _project_key(p) != _project_key(project_name)]
 
         if not close_aedt_when_done:
             aedt_close["reason"] = "调用方要求保留 AEDT（close_aedt_when_done=false）"
@@ -452,22 +738,33 @@ def _run_hfss_analysis_task(
             aedt_close = {**aedt_close, **_quit_aedt_after_solve()}
             aedt_close["project_closed_before_quit"] = closed_project
 
-        outcome_ok = result_verified and not still_running
-        if not result_verified:
+        # 本次求解是否成功的唯一判据 = 有没有 Success 1 证据（result_verified）。
+        # still_running 是 AEDT 全局信号（别的工程/别的 setup 在跑也返回 True），对「本次
+        # 结果已知」是错信号——Analyze 同步阻塞返回，本次 setup 必然已结束，不能据此把
+        # 真实成功降级成 UNKNOWN。still_running 只作诊断字段透出。
+        outcome_ok = result_verified and sweep_confirmed and not unconfirmed.get("unconfirmed")
+        if not result_verified and not unconfirmed.get("unconfirmed"):
             # 求解没产出可验证结果时不能标 SUCCEEDED（状态绿、数据空，下游导出全错）。
             # 抛给 TaskRunner 记 FAILED，把「为什么没验证过」写进 message 供排障。
-            # 只认「有没有 Success 1 证据」：still_running=True 但证据已落盘的（求解成功、
-            # AEDT 还有别的在跑）不在这里判失败，走 outcome_known=False 让查询侧标 UNKNOWN。
             raise RuntimeError(
                 f"HFSS 求解未产出可验证结果：result_verified={result_verified}, "
-                f"still_running={still_running}；{aedt_results_dir} 里没有本次求解窗口内的 "
-                f"*_SU.txt（Success 1）证据。su_evidence={su}, aedt_close={aedt_close}"
+                f"still_running={still_running}, evidence_mode={mode}；"
+                f"{su['directory']} 里没有本次求解窗口内的 {_EVIDENCE_HINT[mode]}"
+                f"（实际有 {su['observed']['*_SU.txt']} 个 *_SU.txt、"
+                f"{su['observed']['*.su']} 个 *.su）。su_evidence={su}, aedt_close={aedt_close}"
             )
         return {
             "result_directory": aedt_results_dir,
             "result_verified": result_verified,
+            # 扫频数据是否被证实（有 *_SU.txt 或 *_SOL*.sd）；False 时 outcome_known=False
+            "sweep_confirmed": sweep_confirmed,
+            # 本次是否复用已有解（True 时 warnings 里会说明；导出时间看 solution_age）
+            "solution_reused": reused,
+            # 既没新记录也没看到目录更新、但历史有解 → 不判死，报「未确认」
+            "solution_unconfirmed": unconfirmed,
             "outcome_known": outcome_ok,
             "task_success": True if outcome_ok else None,
+            "still_running": still_running,
             "su_evidence": su,
             "aedt_process_closed": bool(aedt_close.get("closed")),
             "aedt_close": aedt_close,
@@ -482,7 +779,7 @@ def _validate_setups(project_path: str, design_name: str) -> dict:
             project_name = Path(project_path).stem
             projects = list(desktop.GetProjectList())
 
-            if project_name not in projects:
+            if not any(_project_key(p) == _project_key(project_name) for p in projects):
                 return error_response("PROJECT_NOT_OPEN", f"工程 {project_name} 未打开",
                                       suggested={"tool": "open_hfss_project",
                                                  "arguments": {"project_path": project_path}},
@@ -637,14 +934,23 @@ def get_hfss_analysis_status(
         "finished_at": snap["finished_at"],
         "result_directory": result_data.get("result_directory", ""),
         "result_verified": result_data.get("result_verified"),
+        # 求解证据的质量：形态（扫频点记录 / 只有自适应 pass）、疑点告警（旧解、混 setup 号、
+        # 没看到扫频解产物）。不在这里透出的话，轮询的 agent 只能从失败文案里猜。
+        "su_evidence": result_data.get("su_evidence") or {},
+        # 扫频数据是否被证实 / 本次是否复用已有解（明细在 su_evidence.warnings）
+        "sweep_confirmed": result_data.get("sweep_confirmed"),
+        "solution_reused": result_data.get("solution_reused") or {},
+        "solution_unconfirmed": result_data.get("solution_unconfirmed") or {},
+        "still_running": result_data.get("still_running"),
         # 求解结束后 AEDT 是否被收掉（没别的任务/工程时才退，见 start_hfss_analysis_async）
         "aedt_process_closed": result_data.get("aedt_process_closed"),
         "aedt_close": result_data.get("aedt_close") or {},
         "error": snap.get("error", ""),
     }
 
-    # 兼容旧状态语义：
-    # - FAILED 视为「明确失败」；SUCCEEDED 但 outcome_known=False 等价旧 "UNKNOWN"
+    # 兼容旧状态语义：FAILED 视为「明确失败」。SUCCEEDED 但 outcome_known=False 标 UNKNOWN
+    # 这条对当前的 HFSS runner 已不可达（成功路径固定 outcome_known=True，见
+    # `_run_hfss_analysis_task`），留着是防「将来某个 runner 拿不到终态」时把假成功报绿。
     if snap["status"] == "FAILED":
         result["outcome_known"] = True
         result["task_success"] = False
@@ -788,11 +1094,13 @@ def export_hfss_snp(
     对 AEDT 中**已打开且已求解**的工程调用 Solutions.ExportNetworkData（做法同
     edi-server `apps/star/hfss/hfss_export.py`），在隔离子进程里执行 —— AEDT 卡死时
     不会拖住服务。端口数会先探测，文件名按端口数落成 .s<N>p。要重新求解请先调
-    start_hfss_analysis_async。
+    start_hfss_analysis_async。求解成功后本服务会自动收掉 AEDT，而本工具需要 AEDT 在跑
+    —— 先 open_hfss_project 再调（否则回 `AEDT_NOT_RUNNING` + `suggested`）。
 
-    导出前先扫 `<工程>.aedtresults/<设计>.results/*_SU.txt` 里的 `Success 1` 作求解证据；
-    没有任何证据时直接返回 `SOLVE_REQUIRED`，不去白调 ExportNetworkData（否则只会拿到
-    EXPORT_FAILED 或空/旧数据）。
+    导出前先扫 `<工程>.aedtresults/<设计>.results/` 里的求解记录（`*_SU.txt` 或 `*.su`
+    带 `Success 1`）作证据；没有任何记录时直接返回 `SOLVE_REQUIRED`，不去白调
+    ExportNetworkData（否则只会拿到 EXPORT_FAILED 或空/旧数据）。setup 没有扫频
+    （只有自适应解）时同样提前拒掉。哪些扫频类型落哪种文件见 `_hfss_su_evidence`。
 
     Args:
         project_path: .aedt 项目文件绝对路径。
@@ -830,7 +1138,7 @@ def export_hfss_snp(
 
     project_name = Path(resolved).stem
     # 预检：没有 Success 1 证据就别白调 ExportNetworkData（它会失败或给出空/旧数据）
-    su, su_err = _solved_evidence_or_error(resolved, design_name)
+    su, su_err = _solved_evidence_or_error(resolved, design_name, setup_name)
     if su_err:
         return su_err
     if not output_path:
@@ -863,6 +1171,11 @@ def export_hfss_snp(
     result = dict(result or {})
     su_mtime = _newest_su_mtime(su)
     snp_path = result.get("snp_path", "")
+    # 「已验证」要按证据强度给，不能无条件 True：见到扫频数据（扫频点记录 *_SU.txt 或
+    # 扫频解产物 *_SOL*.sd）才算 True；只有自适应 pass 的 *.su 时回 None —— 那能证明
+    # 「解完了」，不能证明「扫频点齐了」，让 warnings 把差别说清楚。
+    sweep_points = int((su.get("observed") or {}).get("*_SU.txt", 0))
+    sweep_solution = bool((su.get("sweep_solution") or {}).get("found"))
     resp = {
         "success": True,
         "project_name": project_name,
@@ -873,12 +1186,18 @@ def export_hfss_snp(
         "port_count_source": result.get("port_count_source", ""),
         "solution": result.get("solution", ""),
         "aedt_pid": result.get("pid"),
-        # 求解证据：导出前已确认存在 `Success 1`；age 很大说明导的是旧解
-        "result_verified": True,
+        # 求解证据：True = 见到扫频数据；None = 只有自适应 pass 记录（见 warnings）
+        "result_verified": True if (sweep_points or sweep_solution) else None,
+        "evidence_mode": su.get("mode"),
+        "evidence_setup_numbers": su.get("setup_numbers") or [],
+        "evidence_sweep_solution_found": sweep_solution,
         "solution_mtime": su_mtime,
         "solution_age_seconds": (round(time.time() - su_mtime, 1) if su_mtime else None),
         "message": f"已导出 {result.get('solution', '')} 的 S 参数: {snp_path}",
     }
+    # 恒返回列表（与 get_hfss_solve_logs / eda.get_simulation_result 的警告字段口径一致）：
+    # 有疑点才有内容，没有就是空列表，调用方不必判键是否存在。
+    resp["warnings"] = su.get("warnings") or []
     if snp_path:
         resp["artifacts"] = [build_artifact("snp", snp_path, "export_hfss_snp")]
         resp.update(build_file_link(snp_path, "打开 S 参数文件"))

@@ -262,7 +262,9 @@ def _confirm_project_opened(project_name: str) -> str:
     ok, state, _err = _call_com_child("state", (), _COM_READ_TIMEOUT)
     if ok and state and project_name in (state.get("projects") or []):
         return "com"
-    if any(project_name.lower() in t.lower() for t in _aedt_window_titles()):
+    if any((t.lower() == project_name.lower()
+            or t.lower().startswith(project_name.lower() + " - "))
+           for t in _aedt_window_titles()):
         return "window-title"
     return ""
 
@@ -1353,7 +1355,7 @@ def _quit_ok(method: str, pids_before: list[int], open_projects: list[str] | Non
             "aedt_running": False,
             "pids_before": pids_before, "pids_after": [],
             "open_projects_before": open_projects,
-            "data_loss_risk": bool(open_projects),
+            "data_loss_risk": (open_projects is None) or bool(open_projects),
             "warnings": warnings,
             "message": f"AEDT 已退出（{method}）",
             "duration_s": round(time.monotonic() - t0, 1)}
@@ -1368,7 +1370,7 @@ def _quit_aedt_force(pids_before: list[int], open_projects: list[str] | None,
         "pids_before": pids_before,
         "pids_after": get_aedt_pids(),
         "open_projects_before": open_projects,
-        "data_loss_risk": bool(open_projects),
+        "data_loss_risk": (open_projects is None) or bool(open_projects),
         "warnings": warnings,
         "duration_s": round(time.monotonic() - t0, 1),
     })
@@ -1437,7 +1439,7 @@ def _quit_aedt_graceful(ok_state: bool, pids_before: list[int], timeout_seconds:
         pids_after=pids_after,
         open_projects_before=open_projects,
         modal_dialogs=dialogs,
-        data_loss_risk=bool(open_projects),
+        data_loss_risk=(open_projects is None) or bool(open_projects),
         warnings=warnings,
         duration_s=waited,
     )
@@ -1497,7 +1499,9 @@ def quit_aedt(force: bool = False, confirm: bool = False,
     open_projects = list((state or {}).get("projects") or []) if (ok_state and state) else None
 
     warnings: list[str] = []
-    if open_projects:
+    if open_projects is None:
+        warnings.append("AEDT 状态查询失败，无法确认是否有未保存的打开工程 —— 退出前请人工确认")
+    elif open_projects:
         warnings.append(
             f"AEDT 里还有 {len(open_projects)} 个打开的工程 {open_projects}：退出会连带关闭，"
             f"未保存的改动会丢 —— **请把这条转告用户确认**")

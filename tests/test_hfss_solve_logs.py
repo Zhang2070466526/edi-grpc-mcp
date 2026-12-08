@@ -252,6 +252,11 @@ def test_run_task_does_not_shadow_module_result_dir(monkeypatch, tmp_path):
 
     class _Design:
         def Analyze(self, setup):
+            # 真往磁盘落一份自适应 pass 记录，走真实证据判定（不替换 _hfss_su_evidence）
+            d = tmp_path / "p.aedtresults" / "HFSSDesign1.results"
+            d.mkdir(parents=True, exist_ok=True)
+            (d / "DV1_S1_SD1_V0.su").write_text(
+                "VersionID HFSS2019\nSuccess 1\nNumTets 48560\n", encoding="utf-8")
             return True
 
     class _Project:
@@ -282,15 +287,12 @@ def test_run_task_does_not_shadow_module_result_dir(monkeypatch, tmp_path):
     monkeypatch.setattr(pm, "close_hfss_project", lambda **k: {"success": True})
     monkeypatch.setattr(ra, "_quit_aedt_after_solve",
                         lambda **kw: {"attempted": True, "closed": False, "reason": "test"})
-    # 求解产物证据：本测试验的是消息采集，不关心磁盘 *.SU.txt，直接给「已求解」证据
-    monkeypatch.setattr(ra, "_hfss_su_evidence",
-                        lambda *a, **k: {"found": True, "files": ["x_SU.txt"],
-                                         "count": 1, "directory": "dummy"})
     try:
         out = ra._run_hfss_analysis_task(
             str(tmp_path / "p.aedt"), "p", "HFSSDesign1", "Setup1", False, "tok-shadow")
         assert out["result_directory"].endswith("p.aedtresults")
-        assert "result_verified" in out
+        # 真的走了证据判定（磁盘上有 Analyze 落的 *.su），不是被替身函数一句话放行
+        assert out["result_verified"] is True and out["su_evidence"]["count"] >= 1
         with ra._HFSS_MSG_LOCK:
             msgs = list(ra._HFSS_MSG_BUFFERS["tok-shadow"]["messages"])
         assert any("sweep complete" in m for m in msgs), msgs

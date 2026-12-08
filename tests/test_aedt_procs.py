@@ -84,7 +84,7 @@ def test_export_refuses_to_overwrite_explicit_path(tmp_path, monkeypatch):
 
     monkeypatch.setattr(RA, "aedt_is_running", lambda: True)
     monkeypatch.setattr(RA, "_solved_evidence_or_error",
-                        lambda *_a, **_k: ({"found": True, "files": [], "count": 1,
+                        lambda _p, _d, _s: ({"found": True, "files": [], "count": 1,
                                             "directory": str(tmp_path)}, None))
 
     res = RA.export_hfss_snp(str(aedt), "HFSSDesign1", "Setup1", "Sweep",
@@ -106,7 +106,7 @@ def test_export_overwrite_true_is_allowed(tmp_path, monkeypatch):
 
     monkeypatch.setattr(RA, "aedt_is_running", lambda: True)
     monkeypatch.setattr(RA, "_solved_evidence_or_error",
-                        lambda *_a, **_k: ({"found": True, "files": [], "count": 1,
+                        lambda _p, _d, _s: ({"found": True, "files": [], "count": 1,
                                             "directory": str(tmp_path)}, None))
     monkeypatch.setattr(PM, "_call_com_child",
                         lambda *a, **k: (False, None, "[attach_failed] 测试桩：不连 AEDT"))
@@ -116,6 +116,64 @@ def test_export_overwrite_true_is_allowed(tmp_path, monkeypatch):
                              output_path=str(existing), overwrite=True)
     assert res.get("error_code") != "OUTPUT_ALREADY_EXISTS"
     assert res["success"] is False                             # 撞到桩的 COM 失败
+
+
+def test_export_surfaces_evidence_quality(tmp_path, monkeypatch):
+    """导出成功要把证据形态/年龄/疑点回给 agent，不能只有一句 result_verified=true。
+
+    （2026-12：证据可能是「扫频点记录」也可能是「只有自适应 pass」，还可能是旧解、
+    或混着别的 setup 号的记录 —— 笼统判 true 会把弱证据说成强证据。）
+    """
+    aedt = tmp_path / "Demo.aedt"
+    aedt.write_text("x", encoding="utf-8")
+    out = tmp_path / "out.s2p"
+    out.write_text("! touchstone\n", encoding="utf-8")
+
+    monkeypatch.setattr(RA, "aedt_is_running", lambda: True)
+    monkeypatch.setattr(RA, "_solved_evidence_or_error", lambda _p, _d, _s: ({
+        "found": True, "files": [str(tmp_path / "DV1_S66_V160_F229_SU.txt")], "count": 1,
+        "directory": str(tmp_path), "observed": {"*_SU.txt": 1, "*.su": 0},
+        "sweep_solution": {"found": False, "count": 0, "newest_mtime": None},
+        "mode": "sweep", "setup_numbers": ["63", "66"], "age_seconds": 3 * 86400,
+        "warnings": ["求解记录是 3.0 天前的（工程之后又保存过），导出的是旧解；"],
+    }, None))
+    monkeypatch.setattr(PM, "_call_com_child", lambda *a, **k: (
+        True, {"snp_path": str(out), "size": out.stat().st_size, "port_count": 2,
+               "port_count_source": "content", "solution": "Setup1 : Sweep", "pid": 1}, ""))
+    monkeypatch.setattr(RA, "_call_com_child", PM._call_com_child, raising=False)
+
+    res = RA.export_hfss_snp(str(aedt), "HFSSDesign1", "Setup1", "Sweep",
+                             output_path=str(out), overwrite=True)
+    assert res["success"] is True
+    assert res["evidence_mode"] == "sweep"
+    assert res["evidence_setup_numbers"] == ["63", "66"]
+    assert res["evidence_sweep_solution_found"] is False
+    assert res["warnings"], "旧解/归属不明的疑点必须回给调用方"
+
+
+def test_export_warnings_is_always_a_list(tmp_path, monkeypatch):
+    """无告警时也要返回 `warnings: []`（与 get_hfss_solve_logs 等口径一致）。"""
+    aedt = tmp_path / "Demo.aedt"
+    aedt.write_text("x", encoding="utf-8")
+    out = tmp_path / "out.s2p"
+    out.write_text("! touchstone\n", encoding="utf-8")
+
+    monkeypatch.setattr(RA, "aedt_is_running", lambda: True)
+    monkeypatch.setattr(RA, "_solved_evidence_or_error", lambda _p, _d, _s: ({
+        "found": True, "files": [str(tmp_path / "DV1_S66_V160_F229_SU.txt")], "count": 1,
+        "directory": str(tmp_path), "observed": {"*_SU.txt": 1, "*.su": 0},
+        "sweep_solution": {"found": True, "count": 1, "newest_mtime": None},
+        "mode": "sweep", "setup_numbers": ["66"], "age_seconds": 12.0, "warnings": [],
+    }, None))
+    monkeypatch.setattr(PM, "_call_com_child", lambda *a, **k: (
+        True, {"snp_path": str(out), "size": out.stat().st_size, "port_count": 2,
+               "port_count_source": "content", "solution": "Setup1 : Sweep", "pid": 1}, ""))
+    monkeypatch.setattr(RA, "_call_com_child", PM._call_com_child, raising=False)
+
+    res = RA.export_hfss_snp(str(aedt), "HFSSDesign1", "Setup1", "Sweep",
+                             output_path=str(out), overwrite=True)
+    assert res["success"] is True
+    assert res["warnings"] == []
 
 
 # ── com_child 的失败分档：什么条件下抛哪个 reason（此前只有 ad-hoc 验过，套件不红） ──
@@ -197,3 +255,31 @@ def test_cmd_state_reason_permission_mismatch(monkeypatch):
         CC.cmd_state()
     assert ei.value.reason == "permission_mismatch"
     assert "100" in str(ei.value)            # 指出真实 GUI 是哪个 PID
+
+
+# ── Touchstone 端口数推断：标准形态 + 带端口阻抗形态 ────────────
+
+@pytest.mark.parametrize("cols,n", [
+    (4, 1),        # 1 端口：1 + 2*1
+    (9, 2),        # 2 端口：1 + 2*4
+    (33, 4),       # 4 端口：1 + 2*16
+    # 注：1 端口带/不带端口阻抗都是 4 列（1+2 == 1+1+2），无法区分，口径一致
+    (11, 2),       # 2 端口 + 端口阻抗：1 + 2 + 8
+    (37, 4),       # 4 端口 + 端口阻抗：1 + 4 + 32
+    (10, 0),       # 两种形态都不匹配 → 推不出来
+])
+def test_ports_from_cols(cols, n):
+    assert CC._ports_from_cols(cols) == n
+
+
+def test_snport_from_content_handles_port_impedance(tmp_path):
+    """带端口阻抗的 2 端口 Touchstone（11 列）不能被判成「推不出来」。"""
+    f = tmp_path / "x.s2p"
+    f.write_text("# HZ S RI R 50\n1.0e9 " + " ".join(["0.1"] * 10) + "\n", encoding="utf-8")
+    assert CC._snport_from_content(f) == 2
+
+
+def test_snport_from_content_standard_two_port(tmp_path):
+    f = tmp_path / "y.s2p"
+    f.write_text("# HZ S MA\n1.0e9 " + " ".join(["0.1"] * 8) + "\n", encoding="utf-8")
+    assert CC._snport_from_content(f) == 2
