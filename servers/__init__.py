@@ -79,10 +79,13 @@ anyio.to_thread 会复制 context（Host 推导的contextvar 传得进线程）�
 
 import asyncio
 import json
+import logging
 
 import anyio
 from mcp import types as _mcp_types
 from mcp.server.fastmcp.tools import base as _tb
+
+_log = logging.getLogger("mcp.tool")
 
 _orig_run = _tb.Tool.run
 
@@ -107,16 +110,24 @@ def _as_error_result(payload: dict) -> _mcp_types.CallToolResult:
 async def _offloading_run(self, arguments, context=None, convert_result=False):
     """monkeypatch Tool.run：同步工具整段丢 anyio.to_thread，防冻结事件循环。
 
-    同时承担两件事：
-      1. 失败信封（`success=False`）→ `isError=True`，见 _as_error_result；
-      2. convert_result 由本函数在判定之后统一调用，保证成功路径与原 SDK 行为等价。
+    同时承担三件事：
+      1. 工具抛异常 → 转成结构化错误信封（否则 FastMCP 会包成 isError 但无
+         structuredContent，客户端对带 outputSchema 的工具报「no structured output
+         returned」天书，真正的异常信息反而丢了）；
+      2. 失败信封（`success=False`）→ `isError=True`，见 _as_error_result；
+      3. convert_result 由本函数在判定之后统一调用，保证成功路径与原 SDK 行为等价。
     """
-    if self.is_async:
-        result = await _orig_run(self, arguments, context, False)
-    else:
-        result = await anyio.to_thread.run_sync(
-            lambda: asyncio.run(_orig_run(self, arguments, context, False))
-        )
+    try:
+        if self.is_async:
+            result = await _orig_run(self, arguments, context, False)
+        else:
+            result = await anyio.to_thread.run_sync(
+                lambda: asyncio.run(_orig_run(self, arguments, context, False))
+            )
+    except Exception as exc:  # noqa: BLE001 —— 工具抛异常也要给客户端结构化错误
+        _log.warning("tool=%s raised: %s", getattr(self, "name", "?"), exc, exc_info=True)
+        from servers.utils import error_response  # noqa: PLC0415 —— 懒 import 避开包初始化循环
+        return _as_error_result(error_response("TOOL_EXECUTION_FAILED", str(exc)))
 
     if isinstance(result, dict) and result.get("success") is False:
         return _as_error_result(result)
