@@ -130,6 +130,10 @@ async def _offloading_run(self, arguments, context=None, convert_result=False):
         return _as_error_result(error_response("TOOL_EXECUTION_FAILED", str(exc)))
 
     if isinstance(result, dict) and result.get("success") is False:
+        # 拒绝事件必须留痕：真机回归里 P2 就是「日志只有 INFO、错误码无处可查」，
+        # 排障只能靠猜。这里统一按 WARNING 记工具名 + 错误码 + 首句消息。
+        _log.warning("tool=%s failed code=%s msg=%s", getattr(self, "name", "?"),
+                     result.get("error_code"), str(result.get("message"))[:300])
         return _as_error_result(result)
 
     if convert_result:
