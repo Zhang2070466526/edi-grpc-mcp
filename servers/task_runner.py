@@ -120,13 +120,22 @@ class TaskRunner:
         with self._lock:
             self._prune_locked()
             task = self._tasks.get(task_id)
-            return dict(task) if task is not None else None
+            if task is None:
+                return None
+            snap = dict(task)
+            snap.pop("timed_out", None)      # 内部标记，不外泄
+            return snap
 
     def list(self) -> list[dict[str, Any]]:
         """返回所有未过期任务的快照列表（按创建时间排序，浅拷贝脱离锁）。"""
         with self._lock:
             self._prune_locked()
-            return [dict(t) for t in sorted(self._tasks.values(), key=lambda t: t["created_at"])]
+            out = []
+            for t in sorted(self._tasks.values(), key=lambda x: x["created_at"]):
+                snap = dict(t)
+                snap.pop("timed_out", None)  # 内部标记，不外泄
+                out.append(snap)
+            return out
 
     def cancel(self, task_id: str, kill: Callable[[], None] | None = None) -> tuple[bool, str]:
         """取消任务，返回 (是否成功取消, 原因)。
@@ -248,19 +257,26 @@ class TaskRunner:
             result = func(*args, **kwargs)
             with self._lock:
                 task = self._tasks.get(task_id)
-                # 仅当仍为 RUNNING 才写回成功：若已被超时兜底标为 FAILED，不再覆盖
-                if task is not None and task["status"] == "RUNNING":
+                # 仍为 RUNNING 才写回成功；被取消（CANCELLED）的不覆盖。
+                # 例外：被 _prune_locked 因超时暂标 FAILED 的（timed_out），真跑完仍算成功
+                # —— 否则 >max_run_seconds 的长求解会「真解成功却永久 FAILED」。
+                if task is not None and (task["status"] == "RUNNING" or task.get("timed_out")):
                     task["status"] = "SUCCEEDED"
                     task["result"] = result
+                    task["error"] = None
                     task["finished_at"] = time.time()
+                    task.pop("timed_out", None)
             _log.info("task=%s status=SUCCEEDED duration=%.1fs", task_id, time.time() - started)
         except Exception as exc:
             with self._lock:
                 task = self._tasks.get(task_id)
-                if task is not None and task["status"] == "RUNNING":
+                # 与成功分支对称：被 _prune_locked 暂标超时（timed_out）的任务，真抛异常时
+                # 也要写回真实原因，否则错误字段停在「执行超时」、真因只留在 worker 日志。
+                if task is not None and (task["status"] == "RUNNING" or task.get("timed_out")):
                     task["status"] = "FAILED"
                     task["error"] = str(exc)
                     task["finished_at"] = time.time()
+                    task.pop("timed_out", None)
             # FAILED 是异常路径：用 WARNING 并带 traceback，否则排障时只剩一行无栈的 error=
             _log.warning("task=%s status=FAILED duration=%.1fs error=%s",
                          task_id, time.time() - started, exc, exc_info=True)
@@ -275,7 +291,9 @@ class TaskRunner:
         for tid in expired:
             del self._tasks[tid]
 
-        # RUNNING 任务超时兜底：func 挂死时标记 FAILED，避免永久占用槽位
+        # RUNNING 任务超时兜底：func 挂死时标记 FAILED，避免永久占用槽位。
+        # ⚠️ 只是「暂定失败」：真实求解（尤其 HFSS 长扫频 >2h）可能比上限跑得久，
+        # 所以打 timed_out 标记，等 worker 真出结果时仍允许写回 SUCCEEDED。
         if self._max_run_seconds is not None:
             stuck = [
                 tid for tid, t in self._tasks.items()
@@ -286,3 +304,4 @@ class TaskRunner:
                 self._tasks[tid]["status"] = "FAILED"
                 self._tasks[tid]["error"] = f"执行超时（>{self._max_run_seconds:.0f}s）"
                 self._tasks[tid]["finished_at"] = now
+                self._tasks[tid]["timed_out"] = True

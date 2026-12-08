@@ -237,6 +237,50 @@ class TestRunSync:
         assert runner.run_sync(lambda a, b: a * b, 6, 7, timeout=5) == 42
 
 
+class TestRunTimeoutIsProvisional:
+    """超时兜底只是「暂定失败」：真跑完仍要写回结果。
+
+    回归：HFSS 长扫频可能超过 max_run_seconds（默认 2h），旧实现一旦被标 FAILED，
+    worker 之后即使真解成功也不再写回 —— 真解成功却永久 FAILED，证据字段全丢。
+    """
+
+    def test_long_task_that_finishes_after_timeout_is_marked_succeeded(self):
+        runner = TaskRunner(name_prefix="late-test", max_run_seconds=0.05)
+        task_id = runner.submit(lambda: time.sleep(0.3) or "late-ok")
+        saw_provisional_failed = False
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            snap = runner.snapshot(task_id) or {}
+            if snap.get("status") == "FAILED" and "超时" in (snap.get("error") or ""):
+                saw_provisional_failed = True
+            if snap.get("status") == "SUCCEEDED":
+                break
+            time.sleep(0.02)
+        assert saw_provisional_failed, "应先观察到期内的暂定超时（RUNNING → FAILED）"
+        snap = runner.snapshot(task_id)
+        assert snap["status"] == "SUCCEEDED"
+        assert snap["result"] == "late-ok"
+        assert snap["error"] is None
+        assert "timed_out" not in snap, "内部标记不该外泄"
+
+    def test_cancelled_task_is_not_overwritten(self):
+        """取消是独立终态：worker 后来跑完也不得改成 SUCCEEDED。"""
+        runner = TaskRunner(name_prefix="cancel-test")
+        started, release = threading.Event(), threading.Event()
+
+        def blocking():
+            started.set()
+            release.wait(5)
+            return "blocking"
+
+        task_id = runner.submit(blocking)
+        assert started.wait(5)
+        runner.cancel(task_id)
+        release.set()
+        time.sleep(0.2)
+        assert runner.snapshot(task_id)["status"] == "CANCELLED"
+
+
 if __name__ == "__main__":
     import pytest
     pytest.main([__file__, "-v", "-p", "no:cacheprovider"])

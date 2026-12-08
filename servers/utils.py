@@ -210,6 +210,9 @@ _DEFAULT_HINTS: dict[str, str] = {
                     "再决定重试；冷启动 AEDT 可调大 timeout_seconds",
     "SOLVE_REQUIRED": "先跑完 setup 拿到求解证据（start_hfss_analysis_async / run_laspcem_solve_async），"
                       "再导出；details 里会给出已扫描的证据目录",
+    "NO_SWEEP_DATA": "该 setup 是单频求解（无 sweep），没有扫频 S 参数可导；"
+                     "给 setup 加 sweep 重解，或改用有 sweep 的 setup",
+    "CST_SOLVE_REQUIRED": "CST 模型还没有求解结果（结果树为空）；先 cst_solve_async 解完再导出",
     "EXPORT_FAILED": "看 details 与 AEDT 日志的原始错误：确认 setup/sweep 名对、该 sweep 已求解、输出目录可写",
     # ── 任务/进程（此前退化成 do_not_retry，补 actionable 指引）──
     "TASK_NOT_FOUND": "任务不存在、已过期或服务已重启（任务状态在内存里，重启即丢）；重新提交，别当失败重试",
