@@ -1617,7 +1617,7 @@ def launch_aedt(
 
 @mcp.tool()
 def get_hfss_project_info() -> dict[str, Any]:
-    """查询当前 AEDT 打开的项目和活动设计（纯查询，不启动 AEDT）。
+    """查询当前 AEDT 打开的项目和活动设计（纯查询，不启动 AEDT）。查项目/设计名用它；查 HFSS 仿真任务进度用 get_hfss_analysis_status。
 
     用法："AEDT 现在打开了哪些工程"、"当前活动的 HFSS 设计是哪个"
 

@@ -245,7 +245,7 @@ def get_service_logs(
 
 @mcp.tool()
 def get_service_status() -> dict[str, Any]:
-    """返回 EDI gRPC 通道状态和队列占用信息（只读，不占执行槽位），用于诊断：通道是否健康、是否有任务在排队。
+    """返回 EDI gRPC 通道状态和队列占用信息（只读，不占执行槽位），用于诊断：通道是否健康、是否有任务在排队。注意：`success` 只表示「查询本身成功」，不代表 EDI 健康——通道断了也是 success=True + channel_state="unhealthy"，判健康请看 channel_state。
 
     用法："EDI 服务正常吗"、"检查 gRPC 连接状态"、"有没有任务在排队"
 

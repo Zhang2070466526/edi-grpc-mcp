@@ -215,7 +215,7 @@ def cst_export_snp(
 @mcp.tool()
 @prune_empty_default_dirs
 def cst_export_farfield(model_path: str, output_dir: str = "") -> dict[str, Any]:
-    """导出 CST 模型的远场方向图为 ASCII .txt（自动判断是否已求解）。
+    """异步导出 CST 模型的远场方向图为 ASCII .txt（自动判断是否已求解）：立即返回 task_id，用 cst_export_farfield_query 查进度和结果。
 
     用法："把这个模型的远场方向图导出来"
 

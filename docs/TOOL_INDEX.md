@@ -25,7 +25,7 @@
 - `compare_snp` — 把多个 sNp 文件对齐到同一频率网格，按端口数出全部 S(i,j) 对比曲线与 CSV（可选重归一化）。
 - `create_project` — 创建新的 EDI 工程（不显示创建向导、不自动打开）。建完用 open_edi_project 打开。
 - `create_workspace` — 创建一个新的工作区（不切换过去）。要切换用 switch_workspace，查当前工作区用 get_current_workspace_path。
-- `cst_export_farfield` — 导出 CST 模型的远场方向图为 ASCII .txt（自动判断是否已求解）。
+- `cst_export_farfield` — 异步导出 CST 模型的远场方向图为 ASCII .txt（自动判断是否已求解）：立即返回 task_id，用 cst_export_farfield_query 查进度和结果。
 - `cst_export_farfield_query` — 查询远场导出任务：返回进度，完成时附带 farfield_txts + artifacts 与可点链接。
 - `cst_export_snp` — 同步导出 CST 的 S 参数为 .sNp（阻塞等完成后返回文件路径）。
 - `cst_get_model_info` — 只读查看 CST 模型状态：是否已解、是否解包、端口数、远场监视器有无。
@@ -45,7 +45,7 @@
 - `design_schematic_topology` — 用户输入指标来设计电路拓扑（收发组件、滤波器、天线等），自动创建并打开新工程。
 - `design_wilkinson` — 设计多级威尔金森功分器（只算尺寸、不建原理图）。给定基板 h/er、中心频率 f0、级数，返回各级线宽/线长与隔离电阻。
 - `draw_chart` — 把一组或多组 XY 数据绘制为曲线图并保存为图片（PNG/JPG，固定 1600×1000）。
-- `export_hfss_snp` — 导出 HFSS 已求解的 S 参数为 Touchstone 文件（.sNp）。
+- `export_hfss_snp` — 导出 HFSS 已求解的 S 参数为 Touchstone 文件（.sNp）。前置：工程需已求解（先 start_hfss_analysis_async 求解出 Success 证据），否则返回 SOLVE_REQUIRED。
 - `export_laspcem_snp` — 导出 .sem 工程的 S 参数为 Touchstone 文件（后缀按端口数落成标准 .s<S>p）。
 - `export_project_netlist` — 查看 .epp 工程的网表；成功时网表文件路径在 details.netlist_path（统一信封顶层 result_path 为空，属正常）。
 - `export_schematic_components_to_csv` — 将工程原理图中的有效器件信息导出为 CSV，用于器件替换和 replace_schematic_components_from_csv 接口配对使用，不单独使用。
@@ -59,8 +59,8 @@
 - `get_components_static_params` — 查询器件的重量、尺寸、封装、所属厂商、成本等，传入参数 component_uuids 从 list_schematic_components 或者 get_schematic_component_info 接口返回的 component_uuid 获得。
 - `get_current_workspace_path` — 查询 EDI 当前实际加载的工作区目录。需要知道工程落在哪个工作区、或切换前确认当前位置时用。
 - `get_current_workspace_summary` — 获取当前工作区概要：工程列表与本地性能模型（uuid / 子类型 / 型号）。
-- `get_hfss_analysis_status` — 查询 HFSS 异步仿真状态（默认只读本地，不访问 AEDT）。
-- `get_hfss_project_info` — 查询当前 AEDT 打开的项目和活动设计（纯查询，不启动 AEDT）。
+- `get_hfss_analysis_status` — 查询 HFSS 异步仿真状态（默认只读本地，不访问 AEDT）。要实时刷新 AEDT 运行状态须传 refresh_from_aedt=True。
+- `get_hfss_project_info` — 查询当前 AEDT 打开的项目和活动设计（纯查询，不启动 AEDT）。查项目/设计名用它；查 HFSS 仿真任务进度用 get_hfss_analysis_status。
 - `get_hfss_solve_logs` — 获取 HFSS 仿真任务的 Message Manager 日志。
 - `get_laspcem_setup` — 读取 .sem 工程当前配置的求解设置参数（cem.EditSolution 那套键，约 64 个）。
 - `get_model_category_params` — 获取模型库全部子类及参数列表（search_public_models/search_personal_models 的前置：拿 sub_type 与参数 id）。
@@ -68,7 +68,7 @@
 - `get_schematic_component_info` — 按实例名查询器件参数与几何：支持单个名称或名称列表（批量）。
 - `get_schematic_layout_endpoints` — 获取原理图每条链路的可选布局端点（TermG / P_nToneG 器件），为 run_schematic_layout 提供起点候选。
 - `get_service_logs` — 读取日志，检查运行异常（含 ERROR/WARN/异常堆栈分析）。
-- `get_service_status` — 返回 EDI gRPC 通道状态和队列占用信息（只读，不占执行槽位），用于诊断：通道是否健康、是否有任务在排队。
+- `get_service_status` — 返回 EDI gRPC 通道状态和队列占用信息（只读，不占执行槽位），用于诊断：通道是否健康、是否有任务在排队。注意：`success` 只表示「查询本身成功」，不代表 EDI 健康——通道断了也是 success=True + channel_state="unhealthy"，判健康请看 channel_state。
 - `get_signal_chain` — 追踪工程原理图的信号链路（从源到负载）。不确定链路走向时先用，再决定测哪两个端口。
 - `get_simulation_async_result` — 获取异步仿真最终结果，完整仿真日志在 ads_output 字段。运行中返回部分日志，完成后返回完整结果。
 - `get_simulation_async_status` — 查询异步仿真进度和实时日志（仿真日志在 ads_output 字段）。运行中即可调用，不阻塞。
