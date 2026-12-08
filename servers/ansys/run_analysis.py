@@ -787,8 +787,8 @@ def _run_hfss_analysis_task(
                 f"HFSS 求解未产出可验证结果：result_verified={result_verified}, "
                 f"still_running={still_running}, evidence_mode={mode}；"
                 f"{su['directory']} 里没有本次求解窗口内的 {_EVIDENCE_HINT[mode]}"
-                f"（实际有 {su['observed']['*_SU.txt']} 个 *_SU.txt、"
-                f"{su['observed']['*.su']} 个 *.su）。su_evidence={su}, aedt_close={aedt_close}"
+                f"（实际有 {observed.get('*_SU.txt', 0)} 个 *_SU.txt、"
+                f"{observed.get('*.su', 0)} 个 *.su）。su_evidence={su}, aedt_close={aedt_close}"
             )
         return {
             "result_directory": aedt_results_dir,
