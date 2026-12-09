@@ -7,6 +7,7 @@ from typing import Any
 
 from servers import mcp
 from servers.ansys.run_analysis import hfss_runner
+from servers.utils import error_response
 
 
 def _fmt_task(t: dict[str, Any]) -> dict[str, Any]:
@@ -68,7 +69,19 @@ def hfss_task_cancel(task_id: str) -> dict[str, Any]:
         task_id: hfss_task_list 或 start_hfss_analysis_async 返回的 task_id。
 
     Returns:
-        {"success": true/false, "cancelled": true/false, "reason": "..."}
+        取消成功: {"success": true, "task_id", "status": "CANCELLED", "cancelled": true, "reason"}
+        任务不存在: {"success": false, "error_code": "TASK_NOT_FOUND", "message", ...}
+        任务已结束: {"success": false, "error_code": "TASK_ALREADY_FINISHED", "message", ...}
     """
+    snap = hfss_runner.snapshot(task_id)
+    if snap is None:
+        return error_response("TASK_NOT_FOUND", "HFSS 仿真任务不存在、已过期或服务已重启", task_id=task_id)
+    if snap.get("finished_at") is not None:
+        return error_response("TASK_ALREADY_FINISHED", "任务已结束，无法取消",
+                              task_id=task_id, status=snap.get("status"))
     cancelled, reason = hfss_runner.cancel(task_id)
-    return {"success": cancelled, "cancelled": cancelled, "reason": reason}
+    if not cancelled:
+        return error_response("TASK_ALREADY_FINISHED", reason,
+                              task_id=task_id, status=(hfss_runner.snapshot(task_id) or {}).get("status"))
+    return {"success": True, "task_id": task_id, "status": "CANCELLED",
+            "cancelled": True, "reason": reason}

@@ -427,6 +427,8 @@ def do_export_farfield(job):
     model_path = to_writable_copy(os.path.abspath(str(job["model_path"])), job.get("tmp_root"))
     check_supported_version(model_path)
     output_dir = job.get("output_dir") or os.path.dirname(model_path)
+    if '"' in output_dir:
+        raise RuntimeError("output_dir 不能包含引号（会破坏 VBA 字符串）")
     os.makedirs(output_dir, exist_ok=True)
 
     needs_solve, note = detect_farfield(model_path)
@@ -448,8 +450,6 @@ def do_export_farfield(job):
             prj.save()
             solved_now = True
             solve_seconds = round(time.time() - solve_started, 1)
-        if '"' in output_dir:
-            raise RuntimeError("output_dir 不能包含引号（会破坏 VBA 字符串）")
         vba = _FARFIELD_VBA.replace("OUTDIR", output_dir)
         if prj.schematic.execute_vba_code(vba) is False:
             raise RuntimeError("export_farfield: execute_vba_code returned False")
