@@ -784,7 +784,10 @@ def run_mixer_simulation(
     results = data.get("results") or []
     failures = _extract_failures(results)
     indicators = data.get("indicators") or []
-    condition_count = data.get("condition_count") or summary.get("condition_count")
+    # 合法 0（无工况）不能当缺失：or 会把 0 当 falsy 去取 summary 的陈旧非零值
+    condition_count = data.get("condition_count")
+    if condition_count is None:
+        condition_count = summary.get("condition_count")
 
     # 8. 失败判定（2026-12-01 版 exe 口径）：
     #    ① 命令级失败（参数/工程预检）：只回 {status:failed, errors[]}，没有 results/indicators → 报错；

@@ -125,3 +125,31 @@ def test_wilkinson_no_warning_when_no_clamp():
     assert d["success"] is True
     assert d["warnings"] == []
     assert math.isclose(d["ripple_db"], 20.0, abs_tol=1e-6)
+
+
+def test_transline_rejects_t_ge_h():
+    """MW-5：stripline t>=h 会得 NaN（STRIPLINE_A=(h-t)/2<=0），须显式拒绝而非静默假成功。"""
+    r = calculate_transline("stripline", er=4.3, freq=1.0, z0=50, h=0.02, t=0.035)
+    assert r["success"] is False and r["error_code"] == "INVALID_PARAMETERS"
+    assert "t < h" in r["message"]
+
+
+def test_transline_rejects_coax_z0_overflow():
+    """MW-3：coax z0 过大时 synthesize 的 math.exp 溢出，须上限校验。"""
+    r = calculate_transline("coax", er=1.0, freq=1.0, z0=50000, d_out=10.0)
+    assert r["success"] is False and r["error_code"] == "INVALID_PARAMETERS"
+    assert "z0 过大" in r["message"]
+
+
+def test_transline_rejects_huge_er():
+    """MW-4：er 过大时厚度修正 cosh(√(er-1)) 溢出，须上限校验。"""
+    r = calculate_transline("microstrip", er=1e6, freq=1.0, width=0.4, h=0.2)
+    assert r["success"] is False and r["error_code"] == "INVALID_PARAMETERS"
+    assert "er 过大" in r["message"]
+
+
+def test_wilkinson_rejects_ripple_db_overflow():
+    """MW-6：ripple_db 过大时 10^(-ripple_db/20) 下溢为 0 → 除零。"""
+    r = design_wilkinson(h_mm=H, er=ER, f0_ghz=F, n_sections=2, ripple_db=10000)
+    assert r["success"] is False and r["error_code"] == "INVALID_PARAMETERS"
+    assert "ripple_db" in r["message"]

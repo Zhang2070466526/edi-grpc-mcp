@@ -401,6 +401,8 @@ def analyze_mixer_spur(
     if direction not in _DIRECTIONS:
         return error_response("INVALID_PARAMETERS",
                               f"direction 必须是 {', '.join(_DIRECTIONS)} 之一")
+    if not isinstance(max_order, int) or isinstance(max_order, bool) or max_order < 1:
+        return error_response("INVALID_PARAMETERS", "max_order 必须是 >=1 的整数")
     # merge_ranges 不排序不去重，乱序输入会静默算出错误范围，这里直接拦
     for label, values in (("if_candidates_mhz", if_candidates),
                           ("chart_if_candidates_mhz", chart_candidates)):

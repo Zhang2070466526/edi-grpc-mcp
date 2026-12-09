@@ -198,7 +198,10 @@ def compare_snp(
         return error_response("INVALID_PARAMETERS", "至少一个是单端口文件，无法对比 S21",
                               port_counts=[p["nports"] for p in parsed])
 
-    aligned = align_freqs(parsed[0]["freqs"], [(p["freqs"], p["s"]) for p in parsed])
+    try:
+        aligned = align_freqs(parsed[0]["freqs"], [(p["freqs"], p["s"]) for p in parsed])
+    except ValueError as exc:
+        return error_response("INVALID_RAW_DATA", str(exc))
     if aligned is None:
         return error_response("NO_OVERLAP", "这些文件的频段没有重叠，无法对比",
                               freq_ranges=[[float(p["freqs"].min()), float(p["freqs"].max())]

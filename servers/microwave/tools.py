@@ -112,6 +112,9 @@ def calculate_transline(
     if er is not None and er < 1.0:
         return error_response("INVALID_PARAMETERS",
                               f"er 必须 ≥ 1（介电常数 {er} 无物理意义，公式会开负根号）")
+    if transline_type == "microstrip" and er is not None and er > 5e5:
+        return error_response("INVALID_PARAMETERS",
+                              f"er 过大（{er} > 5e5，microstrip 厚度修正 cosh(√(er-1)) 将在 er≈5.05e5 溢出）")
     if (err := _require_positive(freq, "freq")) is not None:
         return err
 
@@ -121,6 +124,15 @@ def calculate_transline(
             return error_response("INVALID_PARAMETERS", f"{transline_type} 需要 h（基板厚度 mm）")
         if (err := _require_positive(h, "h")) is not None:
             return err
+        if not isinstance(t, (int, float)) or isinstance(t, bool) or not math.isfinite(t) or t < 0:
+            return error_response("INVALID_PARAMETERS", "t 必须是非负有限数值")
+        if t >= h:
+            if transline_type == "stripline":
+                return error_response("INVALID_PARAMETERS",
+                                      f"stripline 需要 t < h（导体厚度 {t} 不小于基板厚度 {h}，"
+                                      "STRIPLINE_A=(h-t)/2 会 ≤0 得 NaN）")
+            return error_response("INVALID_PARAMETERS",
+                                  f"{transline_type} 需要 t < h（导体厚度 {t} 不小于基板厚度 {h}，几何无意义）")
     else:
         if d_out is None:
             return error_response("INVALID_PARAMETERS", "coax 需要 d_out（外导体内径 mm）")
@@ -178,6 +190,13 @@ def calculate_transline(
         else:
             if (err := _require_positive(z0, "z0")) is not None:
                 return err
+            # z0 上限：Coax.synthesize 里 d_in=d_out/exp(k)，k=z0·√er·2π/ZF0。
+            # math.exp(k) 在 k>ln(1.798e308)≈709.783 时溢出；er=1 对应 z0≈42557.5。
+            # 取 42557（向下取整留余量）避免 off-by-one 漏拒。
+            z0_max = 42557.0 / math.sqrt(er)
+            if z0 > z0_max:
+                return error_response("INVALID_PARAMETERS",
+                                      f"z0 过大（{z0} > {z0_max:.0f}），同轴内径计算 math.exp 会溢出")
             tl.set(P.Z0, z0).set(P.ANG_L, math.pi / 2.0)
             ok = tl.synthesize()
             if not ok:
@@ -200,6 +219,10 @@ def calculate_transline(
             if not ok:
                 return error_response("SYNTHESIS_FAILED", "综合未收敛（几何参数可能超出该传输线的有效范围）")
             result = {"z0": tl.z0, "width_mm": tl.width / MM}
+
+    if not math.isfinite(result["z0"]):
+        return error_response("SYNTHESIS_FAILED",
+                              f"计算得到非有限阻抗 z0={result['z0']}（几何参数超出该传输线的有效范围）")
 
     result.update({
         "success": True,
@@ -252,6 +275,10 @@ def design_wilkinson(
         return err
     if not isinstance(n_sections, int) or isinstance(n_sections, bool) or n_sections < 1:
         return error_response("INVALID_PARAMETERS", "n_sections 必须是 >=1 的整数")
+    if ripple_db is not None and (not isinstance(ripple_db, (int, float)) or isinstance(ripple_db, bool)
+                                   or not math.isfinite(ripple_db) or ripple_db <= 0 or ripple_db > 6466):
+        return error_response("INVALID_PARAMETERS",
+                              "ripple_db 必须是 (0, 6466] 内的有限数值（过大时 10^(-ripple_db/20) 下溢为 0 会除零）")
 
     try:
         result = _wilkinson(h_mm=h_mm, er=er, f0_GHz=f0_ghz,

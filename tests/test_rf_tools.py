@@ -253,3 +253,9 @@ def test_spur_warns_when_step_too_small_to_merge():
     # 少数手挑的稀疏点（2~3 个）不该被这条提示打扰
     sparse = analyze_mixer_spur([_mixer(30000.0)], [1000.0, 2000.0, 3000.0], max_order=1)
     assert not any("不会合并" in w for w in sparse.get("warnings", [])), sparse.get("warnings")
+
+
+def test_spur_max_order_must_be_int():
+    """RF-6：max_order 非 int 时 range(max_order+1) TypeError，须显式拒绝。"""
+    r = analyze_mixer_spur([_mixer(1000.0)], [100.0], max_order=2.5)
+    assert r["success"] is False and r["error_code"] == "INVALID_PARAMETERS"

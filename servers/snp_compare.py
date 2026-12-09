@@ -144,6 +144,11 @@ def renormalize(s: np.ndarray, z_from, z_to=50.0) -> np.ndarray:
     return s_new[0] if squeeze else s_new
 
 
+def _is_strictly_increasing(arr: np.ndarray) -> bool:
+    """频率轴是否严格单调递增（np.interp 要求，非单调会静默错值）。"""
+    return bool(np.all(np.diff(arr) > 0))
+
+
 def align_freqs(ref_freq: np.ndarray, curves: list[tuple], tol: float = 1e-9):
     """把多条 (频率轴, 复数值) 曲线对齐到 ref_freq 的公共子网格。
 
@@ -154,9 +159,13 @@ def align_freqs(ref_freq: np.ndarray, curves: list[tuple], tol: float = 1e-9):
         (grid, aligned_values...) —— 频段不重合时返回 None（调用方应报错，不要静默截断）。
     """
     ref = np.asarray(ref_freq, dtype=float).ravel()
+    if not _is_strictly_increasing(ref):
+        raise ValueError("参考频率轴不是严格递增（Touchstone 频率点必须单调递增）")
     lo, hi = float(ref.min()), float(ref.max())
     for fx, _ in curves:
         fx = np.asarray(fx, dtype=float).ravel()
+        if not _is_strictly_increasing(fx):
+            raise ValueError("某文件的频率轴不是严格递增（Touchstone 频率点必须单调递增）")
         lo = max(lo, float(fx.min()))
         hi = min(hi, float(fx.max()))
     if hi <= lo:

@@ -229,3 +229,12 @@ def test_apply_ylim_prefers_explicit():
     # 非法范围（下限 >= 上限）不接受，回退到自动/默认
     assert _apply_ylim(ax, [np.array([-2.0, -1.0])], [0.0, -5.0], False) is None
     plt.close(fig)
+
+
+def test_align_freqs_rejects_non_monotonic():
+    """RF-7：非单调频率轴喂 np.interp 会静默错值，须报错。"""
+    import pytest
+    ref = np.array([1.0, 2.0, 3.0])
+    bad = np.array([1.0, 3.0, 2.0])
+    with pytest.raises(ValueError, match="递增"):
+        align_freqs(ref, [(bad, np.array([1 + 0j, 2 + 0j, 3 + 0j]))])

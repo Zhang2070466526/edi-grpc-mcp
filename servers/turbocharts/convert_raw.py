@@ -725,10 +725,13 @@ def turbocharts_convert(
             base, seen = Path(csv_path), set()
             for group in groups:
                 stem, n = f"{base.stem}_{_safe_suffix('&'.join(group))}", 2
-                while f"{stem}{base.suffix}" in seen:  # 兜底：后缀撞名
+                # Windows 文件系统大小写不敏感：seen 用 casefold 去重，否则 db_S[2,1] 与 DB_S[2,1] 同名覆盖
+                key = f"{stem}{base.suffix}"
+                while key.casefold() in seen:  # 兜底：后缀撞名（含大小写）
                     stem, n = f"{base.stem}_{_safe_suffix('&'.join(group))}_{n}", n + 1
-                seen.add(f"{stem}{base.suffix}")
-                csv_plan.append((group, str(base.parent / f"{stem}{base.suffix}")))
+                    key = f"{stem}{base.suffix}"
+                seen.add(key.casefold())
+                csv_plan.append((group, str(base.parent / key)))
 
     for group, target_csv in csv_plan:
         err = _ensure_parent(target_csv)
