@@ -791,6 +791,24 @@ def test_launch_edi_missing_path_returns_error():
     assert r["error_code"] == "EDI_NOT_FOUND"
 
 
+def test_launch_edi_unset_grpc_server_returns_invalid_path(tmp_path, monkeypatch):
+    """EDA-6：EDA_GRPC_SERVER=None 时 .strip() 会 AttributeError，须先判 None 回 INVALID_PATH。"""
+    from servers.eda import edi_launcher
+    exe = tmp_path / "edi.exe"
+    exe.write_text("")
+    monkeypatch.setattr(edi_launcher, "EDA_GRPC_SERVER", None)
+    r = edi_launcher.launch_edi(edi_path=str(exe))
+    assert r["success"] is False and r["error_code"] == "INVALID_PATH"
+
+
+def test_design_chip_rejects_nonpositive_bandwidth():
+    """EDA-5：bandwidth=0/负 应拒绝（相对带宽必须 >0）。"""
+    from servers.eda import soft_ip
+    r = soft_ip.design_chip(description="test filter", bandwidth=0)
+    assert r["success"] is False and r["error_code"] == "INVALID_PARAMETERS"
+    assert "bandwidth" in r["message"]
+
+
 def test_list_epp_projects_skips_broken_stat(tmp_path, monkeypatch):
     from servers.eda import project_manage as pm
     (tmp_path / "a.epp").write_text("")
@@ -851,7 +869,7 @@ def test_create_project_validation(monkeypatch):
     assert r["success"] is False and r["error_code"] == "INVALID_PARAMETERS"
 
 
-def test_create_project_payload(monkeypatch):
+def test_create_project_payload(monkeypatch, tmp_path):
     from servers.eda import project_manage as pm
     from proto import ecserver_pb2
     calls = []
@@ -861,13 +879,22 @@ def test_create_project_payload(monkeypatch):
         return {"success": True, "status": "SUCCEEDED"}
 
     monkeypatch.setattr(pm, "call_grpc", _fake)
-    # 完整参数
-    pm.create_project("demo", author="JGL", path="D:/projects")
+    # 完整参数（path 用真实存在的目录，否则会被 P9 校验拒绝）
+    pm.create_project("demo", author="JGL", path=str(tmp_path))
     assert calls[-1][0] == ecserver_pb2.CREATE_PROJECT
-    assert calls[-1][1] == {"name": "demo", "author": "JGL", "path": "D:/projects"}
+    assert calls[-1][1] == {"name": "demo", "author": "JGL", "path": str(tmp_path)}
     # 只传 name（author/path 空则不进 payload）
     pm.create_project("demo")
     assert calls[-1][1] == {"name": "demo"}
+
+
+def test_create_project_rejects_missing_path(tmp_path):
+    """P9：父目录不存在 → 拒绝，不静默 mkdir（与 switch_workspace 同口径）。"""
+    from servers.eda import project_manage as pm
+    missing = str(tmp_path / "nonexistent_subdir")
+    r = pm.create_project("demo", path=missing)
+    assert r["success"] is False and r["error_code"] == "INVALID_PARAMETERS"
+    assert "不存在" in r["message"]
 
 
 # ── 读-改-写：读接口的 Value/CurrentUnit 必须能直接回灌（2026-11-27）──

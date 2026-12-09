@@ -56,8 +56,8 @@ def design_chip(
                              or not math.isfinite(freq) or freq <= 0):
         return error_response("INVALID_PARAMETERS", "freq 必须是大于 0 的有限数值")
     if bandwidth is not None and (not isinstance(bandwidth, (int, float)) or isinstance(bandwidth, bool)
-                                  or not math.isfinite(bandwidth)):
-        return error_response("INVALID_PARAMETERS", "bandwidth 必须是有限数值")
+                                  or not math.isfinite(bandwidth) or bandwidth <= 0):
+        return error_response("INVALID_PARAMETERS", "bandwidth 必须是大于 0 的有限数值")
     payload: dict[str, Any] = {
         "description": description,
         "save_path": save_path,

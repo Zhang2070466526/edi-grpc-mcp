@@ -48,6 +48,9 @@ def launch_edi(
     if not exe_path.is_file():
         return error_response("EDI_NOT_FOUND", f"EDI.exe 不存在: {exe_path}")
 
+    if not EDA_GRPC_SERVER:
+        return error_response("INVALID_PATH",
+                              "EDA_GRPC_SERVER 未配置（需要 host:port，如 127.0.0.1:50055）")
     try:
         server = EDA_GRPC_SERVER.strip()
         if server.startswith("["):  # IPv6 带方括号：[::1]:50055

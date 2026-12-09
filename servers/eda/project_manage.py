@@ -164,12 +164,13 @@ def create_project(
     重要约束：工程名必须由用户明确提供，缺失时先询问用户，不得自行编造。
 
     工程文件路径为 <path>/<name>/<name>.epp；目标已存在或名称不符合 Windows 命名
-    规则时创建失败、不覆盖已有内容。
+    规则时创建失败、不覆盖已有内容。`path` 指定的父目录必须已存在（与 switch_workspace
+    同口径），不存在则拒绝而不是静默创建整棵目录树。
 
     Args:
         name: 工程名（必填，合法的 Windows 文件名）。
         author: 作者（可选，空则默认 bm）。
-        path: 工程父目录（可选，空则用工作区 projects 目录）。
+        path: 工程父目录（可选，空则用工作区 projects 目录；**必须已存在**）。
         timeout_seconds: 最长等待时间，默认 60。
 
     Returns:
@@ -187,6 +188,11 @@ def create_project(
     if author.strip():
         payload["author"] = author.strip()
     if path.strip():
+        # 父目录必须已存在：与 switch_workspace 同口径（回归 P9）——否则会静默 mkdir
+        # 整棵目录树，与 workspace 系「路径不存在即拒绝」不一致，且悄悄创建用户没想要的目录。
+        _p = Path(path.strip()).expanduser()
+        if not _p.is_dir():
+            return error_response("INVALID_PARAMETERS", f"工程父目录不存在: {path.strip()}")
         payload["path"] = path.strip()
 
     return call_grpc(
@@ -578,21 +584,30 @@ def get_components_static_params(
         timeout_seconds: 最长等待秒数，默认 60。
 
     Returns:
-        gRPC 统一返回结构，业务字段（code/message/data）在 details 中。
-        data 与请求 UUID 顺序一一对应，未命中的 UUID 保留为 null。
+        gRPC 统一返回结构，业务字段（code/message/data/missing）在 details 中。
+        data 与请求 UUID 顺序一一对应，未命中的 UUID 保留为 null，并在 details.missing 列出。
     """
     if not component_uuids:
         return error_response("INVALID_PARAMETERS", "component_uuids 不能为空数组")
     if not all(isinstance(u, str) and u.strip() for u in component_uuids):
         return error_response("INVALID_PARAMETERS", "component_uuids 必须是非空字符串数组")
 
-    payload = {"original_uuids": [u.strip() for u in component_uuids]}
-    return call_grpc(
+    uuids = [u.strip() for u in component_uuids]
+    payload = {"original_uuids": uuids}
+    result = call_grpc(
         ecserver_pb2.GET_COMPONENTS_STATIC_PARAMS,
         payload,
         timeout_seconds,
         max_timeout_seconds=300,
     )
+    # 服务端 data 与请求 UUID 顺序一一对应，未命中项为 null。这里把未命中 UUID 显式列到
+    # details.missing，避免「success=true 但 data 里全是 null」被调用方误判成已查到数据
+    # （与 batch_query_component_rf_params 的 missing 口径一致）。
+    if result.get("success"):
+        details = result.get("details")
+        if isinstance(details, dict) and isinstance(details.get("data"), list):
+            details["missing"] = [uuid for uuid, item in zip(uuids, details["data"]) if not item]
+    return result
 
 
 @mcp.tool()
