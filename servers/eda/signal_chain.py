@@ -42,6 +42,13 @@ def _acquire_netlist(project_path: str, timeout_seconds: int) -> tuple[str | Non
             timeout_seconds,
             max_timeout_seconds=300,
         )
+        if not result.get("success"):
+            status = result.get("status", "UNKNOWN")
+            if result.get("hint") == "service_unavailable":
+                return None, "EDI 服务未连接（GRPC_UNAVAILABLE），请先 launch_edi 启动 EDI 再重试"
+            if result.get("hint") == "rejected":
+                return None, f"EDI 拒绝了网表导出请求: {result.get('message', '')}"
+            return None, f"gRPC 网表导出失败（{status}）: {result.get('message', '')}"
         details = result.get("details", {})
         netlist_path = details.get("netlist_path", "") or result.get("result_path", "")
         if netlist_path and Path(netlist_path).is_file():

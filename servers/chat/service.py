@@ -67,7 +67,17 @@ _DESTRUCTIVE_CHAT_TOOLS = {
     "load_schematic_from_file",   # 整体替换原理图，无条件确认
     "run_schematic_layout",       # 器件重排布 + 重布线并保存，覆盖现有布局
     "clear_schematic",               # 清空原理图，无条件确认
-    "close_edi_project",          # 确认时需要 need_save=true
+    "close_edi_project",
+}
+
+# 破坏性工具的必填参数（除 project_path，其已有自动补齐逻辑）。缺参拦截，避免生成 doomed 确认。
+_DESTRUCTIVE_REQUIRED_ARGS = {
+    "delete_wire": ("first_instance_name", "first_pin_index", "second_instance_name", "second_pin_index"),
+    "delete_component_from_schematic": ("instance_name",),
+    "replace_schematic_components_from_csv": ("input_csv_path",),
+    "replace_port_component": ("target_instance_name", "replacement_component_type"),
+    "load_schematic_from_file": ("schematic_path",),
+    "run_schematic_layout": ("chains",),
 }
 
 # ---------------------------------------------------------------------------
@@ -537,9 +547,6 @@ class ChatService:
                         name = fn.get("name", "")
                         args = _safe_json(fn.get("arguments", "{}"))
                         if name in _DESTRUCTIVE_CHAT_TOOLS:
-                            # 参数感知确认：仅在实际会造成破坏时才拦截
-                            if name == "close_edi_project" and not args.get("need_save"):
-                                continue
                             destructive.append(tc)
                     if destructive:
                         if len(tool_calls) > 1:
@@ -728,6 +735,15 @@ class ChatService:
                 else:
                     return False, _tool_error("MISSING_REQUIRED_ARGUMENT",
                                               "没有可查询的仿真任务，请先执行 start_simulation_async")
+
+        # 破坏性工具必填参数校验（除 project_path）：缺参拦截，避免生成 doomed 确认
+        required = _DESTRUCTIVE_REQUIRED_ARGS.get(tool_name)
+        if required:
+            for req in required:
+                val = args.get(req)
+                if val is None or (isinstance(val, str) and not val.strip()):
+                    return False, _tool_error("MISSING_REQUIRED_ARGUMENT",
+                                              f"{tool_name} 缺少必填参数 {req}")
 
         return True, args
 

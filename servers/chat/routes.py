@@ -117,6 +117,11 @@ async def tool_browser_api(request: Request):
 
 async def health_check(request: Request):
     """GET /health — 健康检查：gRPC + TurboCharts / 独立仿真 exe 状态 + 版本号。"""
+    # 启动完成门坎（与 /ready 一致）：服务还在初始化时别报半成品 tool_count
+    from start_servers import is_server_ready
+    if not is_server_ready():
+        return JSONResponse({"status": "starting", "mcp_ready": False,
+                             "message": "MCP 服务正在初始化，请稍后重试"}, status_code=503)
     eda_ready = await _check_tcp(EDA_GRPC_SERVER)
     turbocharts_ready = bool(TURBOCHARTS_PATH) and Path(TURBOCHARTS_PATH).is_file()
     simulation_tool_ready = all(Path(p).is_file() for p in (REPORT_EXPORTER_PATH, TR_SIMULATOR_PATH))
