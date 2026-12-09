@@ -25,7 +25,8 @@ from servers.utils import (build_artifact, build_file_link, default_result_path,
                            error_response, per_tool_mutex, result_dir)
 from servers.turbocharts.config import engine_report, record_run, run_turbocharts
 from servers.turbocharts.convert_raw import (detect_chart_type, resolve_curves,
-                                            usable_linenames, _validate_linename)
+                                            usable_linenames, _validate_linename,
+                                            _build_cmd, aggregate_engine_ok)
 from servers import mcp
 
 
@@ -155,16 +156,8 @@ def compare_simulation_results(
     with tempfile.TemporaryDirectory(dir=result_dir()) as tmpdir:
         for i, rp in enumerate(raw_paths):
             tmp_csv = os.path.join(tmpdir, f"tmp_{i}.csv")
-            cmd = [
-                TURBOCHARTS_PATH,
-                "--raw", rp,
-                "--csv", tmp_csv,
-                "--img", os.path.join(tmpdir, f"tmp_{i}.png"),
-                "--type", chart_type,
-                "--linename", curve,
-            ]
-            if dependency:
-                cmd.extend(["--dependcy", dependency])
+            cmd = _build_cmd(rp, os.path.join(tmpdir, f"tmp_{i}.png"), chart_type,
+                             linename=curve, csv_path=tmp_csv, dependency=dependency)
 
             try:
                 result_proc = run_turbocharts(cmd, timeout_seconds=60)
@@ -317,8 +310,7 @@ def compare_simulation_results(
         "series": series,
         "metrics": metrics,
         "command_runs": command_runs,
-        "engine_ok": (False if any(r.get("ok") is False for r in command_runs)
-                      else (True if command_runs and all(r.get("ok") is True for r in command_runs) else None)),
+        "engine_ok": aggregate_engine_ok(command_runs),
         "engine_report": engine_report(command_runs),
         "artifacts": artifacts,
         "message": "对比图已生成。" if img_ok else "对比图生成失败。",

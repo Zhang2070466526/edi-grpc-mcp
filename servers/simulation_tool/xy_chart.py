@@ -178,9 +178,9 @@ def draw_chart(
         "image_format": image_format,
     }
     try:
-        payload = json.dumps(config, ensure_ascii=False)
+        payload = json.dumps(config, ensure_ascii=False, allow_nan=False)
     except (TypeError, ValueError) as exc:
-        return _fail("INVALID_PARAMETERS", f"series/marks 含无法 JSON 序列化的值: {exc}")
+        return _fail("INVALID_PARAMETERS", f"series/marks 含无法 JSON 序列化或非有限（NaN/Inf）的值: {exc}")
 
     # 6. 写临时配置 → 跑 exe。tmp_dir 必须在 try 里创建、finally 里无条件清理，
     #    否则写配置失败（file_stem 含系统不认的字符）时会把空临时目录漏在 MCP_RESULT_DIR。

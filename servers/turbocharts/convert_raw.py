@@ -384,6 +384,16 @@ def _build_cmd(raw_path, output_path, chart_type, *, linename="", dependency="",
     return cmd
 
 
+def aggregate_engine_ok(command_runs) -> bool | None:
+    """引擎自报成败聚合：任一 False → False；全 True → True；无/混合 → None。"""
+    oks = [r.get("ok") for r in command_runs]
+    if any(o is False for o in oks):
+        return False
+    if oks and all(o is True for o in oks):
+        return True
+    return None
+
+
 def _ensure_parent(path: str) -> str | None:
     """创建输出文件的父目录。返回错误信息（None 表示成功）。
 
@@ -806,9 +816,7 @@ def turbocharts_convert(
         )
 
     # ── 执行成功判定（引擎 rc 恒 0 ⇒ 靠引擎措辞 + 产物）──
-    _oks = [r.get("ok") for r in command_runs]
-    engine_ok = (False if any(o is False for o in _oks)
-                 else (True if _oks and all(o is True for o in _oks) else None))
+    engine_ok = aggregate_engine_ok(command_runs)
     report = engine_report(command_runs)
     failures = engine_failures(command_runs)
     if engine_ok is False and failures:

@@ -767,6 +767,8 @@ def run_mixer_simulation(
     except FileNotFoundError as exc:
         return error_response("EXE_NOT_FOUND", str(exc), mixer_simulation_path=MIXER_SIMULATION_PATH,
                               hint="确认 EDI 安装目录下 simulation_tool/mixer_simulation/mixer_simulation.exe 存在")
+    except OSError as exc:
+        return error_response("EXE_START_FAILED", str(exc), mixer_simulation_path=MIXER_SIMULATION_PATH)
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
 

@@ -178,6 +178,8 @@ def _find_netlist_paths_exec(
     except FileNotFoundError as exc:
         return error_response("EXE_NOT_FOUND", str(exc), netlist_pathfinder_path=NETLIST_PATHFINDER_PATH,
                               hint="确认 EDI 安装目录下 simulation_tool/tr_simulation/Netlist_Pathfinder.exe 存在")
+    except OSError as exc:
+        return error_response("EXE_START_FAILED", str(exc), netlist_pathfinder_path=NETLIST_PATHFINDER_PATH)
 
     data = run["json"]
     if data is None:
