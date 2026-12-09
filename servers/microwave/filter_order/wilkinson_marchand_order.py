@@ -63,6 +63,9 @@ def main():
     rl_db = args.rl if args.rl is not None else RL_DEFAULT
     r = (float(args.spec[1]) / float(args.spec[0])) if len(args.spec) == 2 else float(args.spec[0])
 
+    if r < 1.0:
+        ap.error(f"频率比 ratio 必须 >= 1（给定 {r:g}；低频/高频顺序反了或比值 <1）")
+
     # Wilkinson 与 Marchand 同为切比雪夫变阻综合, R=2 时阶数相同, 合并输出
     print(f"N={order_final(r, rl_db)}")
 

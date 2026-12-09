@@ -821,7 +821,10 @@ class Microstrip(TranslineBase):
         """Hammerstad-Jensen 综合公式给出线宽初值，供牛顿迭代使用。"""
         e_r = self._p[P.EPSILONR]
         z0 = self._p[P.Z0]
-        a = ((z0 / ZF0 / 2.0 / math.pi) * math.sqrt((e_r + 1.0) / 2.0)
+        # Hammerstad-Jensen：A = (Z0/60)·√((er+1)/2) + …，而 60 = ZF0/(2π)
+        # ⇒ Z0/60 = Z0·2π/ZF0（原先误写成 Z0/(ZF0·2π)，缩了 (2π)²=39.48 倍，
+        #   使 a>1.52 的窄线分支到 z0>1980Ω 才触发，z0∈(142,1980) 错误落入宽线公式失效区）
+        a = ((z0 * 2.0 * math.pi / ZF0) * math.sqrt((e_r + 1.0) / 2.0)
              + ((e_r - 1.0) / (e_r + 1.0) * (0.23 + (0.11 / e_r))))
         b = ZF0 / 2.0 * math.pi / (z0 * math.sqrt(e_r))
 
@@ -859,6 +862,7 @@ class Microstrip(TranslineBase):
         q = (q_inf - q_t) * q_c
 
         e_r_eff_t = self._e_r_effective(e_r, q)
+        e_r_eff_t = max(e_r_eff_t, 1.0)  # 极窄线(u→0)时厚度修正 q_t∝1/√u 使 q<0，clamp 到物理下限 1.0
         e_r_eff = e_r_eff_t * (self._z0_h_1 / z0_h_r) ** 2.0
 
         self._p[P.Z0] = (z0_h_r - self._delta_z0_cover(u, h2h)) / math.sqrt(e_r_eff_t)
@@ -1409,7 +1413,7 @@ class GCPW(TranslineBase):
         # --- 有限厚度修正 ---
         if T > 0.0:
             d = (T * 1.25 / math.pi) * (1.0 + math.log(4.0 * math.pi * W / T))
-            se = S - d
+            se = max(S - d, 0.0)  # d>S 时有效槽宽为负 → ke>1 → sqrt(1-ke²) 负数，clamp 到 0
             We = W + d
             ke = We / (We + se + se)
             qe = self._elliptic_ratio(ke)

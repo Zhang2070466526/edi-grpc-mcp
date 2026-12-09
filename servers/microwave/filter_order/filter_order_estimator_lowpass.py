@@ -232,11 +232,9 @@ def evaluate_attenuation_with_Q(Omega_array, P, F, E, epsilon_sq, Q_unloaded):
         if len(poly) <= 1:
             return poly.copy()
         return np.poly(np.roots(poly) - d) * poly[0]
-    P2 = shift_poly(P, d_loss); F2 = shift_poly(F, d_loss); E2 = shift_poly(E, d_loss)
-    E0 = np.polyval(E2, 0.0 + 0j); F0 = np.polyval(F2, 0.0 + 0j); P0 = np.polyval(P2, 0.0 + 0j)
-    t = abs(F0) ** 2 + (1.0 / epsilon_sq) * abs(P0) ** 2
-    if abs(E0) > 1e-30 and t > 1e-30:
-        E2 = E2 * (np.sqrt(t) / abs(E0))
+    P2 = P  # 传输零点不平移（对齐 bandpass）：零点与 Q 无关，平移会推离 jω 轴
+    F2 = shift_poly(F, d_loss); E2 = shift_poly(E, d_loss)
+    # 不做 s=0 重归一化（对齐 bandpass）：避免把通带端损耗抵消回 0，系统性低估衰减
     return evaluate_attenuation(Omega_array, P2, F2, E2, epsilon_sq)
 
 

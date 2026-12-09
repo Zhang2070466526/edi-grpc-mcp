@@ -425,19 +425,14 @@ def evaluate_attenuation_with_d(Omega_array: np.ndarray, P: np.ndarray, F: np.nd
         lead = poly[0]
         return np.poly(roots_shifted) * lead
 
-    P_lossy = shift_poly(P, d_loss)
+    # 传输零点多项式 P 不平移（对齐 bandpass）：零点由交叉耦合决定、与 Q 无关，
+    # 平移会把阻带零点推离 jω 轴成有限深度（物理不对）。
+    P_lossy = P
     F_lossy = shift_poly(F, d_loss)
     E_lossy = shift_poly(E, d_loss)
 
-    # 损耗下能量守恒近似不再严格, 用 s=0 处重新归一化 E
-    E0 = np.polyval(E_lossy, 0.0 + 0j)
-    F0 = np.polyval(F_lossy, 0.0 + 0j)
-    P0 = np.polyval(P_lossy, 0.0 + 0j)
-    target_E0_sq = abs(F0) ** 2 + (1.0 / epsilon_sq) * abs(P0) ** 2
-    if abs(E0) > 1e-30 and target_E0_sq > 1e-30:
-        target_E0 = np.sqrt(target_E0_sq)
-        E_lossy = E_lossy * (target_E0 / abs(E0))
-
+    # 不做 s=0 处重归一化（对齐 bandpass）：重归一化会把通带中心损耗抵消回 0，
+    # 系统性低估通带衰减与「可行」判定。损耗已由根左移（等价 E(s+d)）体现。
     return evaluate_attenuation(Omega_array, P_lossy, F_lossy, E_lossy, epsilon_sq)
 
 

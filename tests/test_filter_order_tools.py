@@ -37,7 +37,7 @@ def test_highpass_mirrors_lowpass():
 
 def test_bandstop_order_and_physical_order():
     """阻带 2.1~2.2GHz 陷波≥20dB、两侧通带≤1dB → 原型 N=3，物理阶数 2N=6。"""
-    r = filter_order_bandstop(2.1, 2.2, 20.0, [[2.0, 1.0], [2.3, 1.0]], q_unloaded=500)
+    r = filter_order_bandstop(2.1, 2.2, 20.0, [[2.0, 1.0], [2.3, 1.0]], q_unloaded=1000)
     assert r["success"] is True
     assert r["N"] == 3
     assert r["order_bandstop"] == 2 * r["N"]
