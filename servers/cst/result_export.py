@@ -55,13 +55,15 @@ def _probe_model_state(model_path: str) -> dict[str, Any] | None:
 class CstResultExporter:
     """CST 结果导出器 —— S 参数（无会话）与远场方向图（需会话，自动判断求解）。"""
 
-    def export_snp(self, model_path: str, output_dir: str, port_count: int | None) -> str:
+    def export_snp(self, model_path: str, output_dir: str, port_count: int | None,
+                   ref_z: float = 50.0) -> str:
         """读取求解后的 .cst，导出 S 参数为 Touchstone .sNp，返回文件路径。"""
         return run_cst_job(
             "export_snp",
             model_path=os.path.abspath(str(model_path)),
             output_dir=output_dir,
             port_count=port_count,
+            ref_z=ref_z,
         )
 
     def export_farfield(self, model_path: str, output_dir: str) -> list[str]:
@@ -139,6 +141,7 @@ def cst_export_snp(
     model_path: str,
     output_dir: str = "",
     port_count: int | None = None,
+    ref_z: float = 50.0,
 ) -> dict[str, Any]:
     """同步导出 CST 的 S 参数为 .sNp（阻塞等完成后返回文件路径）。
 
@@ -157,6 +160,7 @@ def cst_export_snp(
         model_path: .cst 模型文件绝对路径（需已求解，存在 S 参数结果）。
         output_dir: 导出目录；空则落到默认产物目录（<result_dir>/cst_export_snp_<时间戳>/）。
         port_count: 端口数（None 则自动从结果推断）。
+        ref_z: 端口参考阻抗 Ω，写入 Touchstone 文件头 R 行；模型端口非 50Ω 时传对应值，默认 50。
 
     Returns:
         {"success": True, "snp_path": "C:/.../xxx.s2p",
@@ -187,7 +191,7 @@ def cst_export_snp(
     # 与正在求解的会话并发（读到半写结果或 CST 单实例冲突）
     try:
         snp_path = cst_runner.run_sync(
-            _result_exporter.export_snp, resolved, output_dir, port_count,
+            _result_exporter.export_snp, resolved, output_dir, port_count, ref_z,
             metadata={"op": "export_snp", "model_path": resolved}, timeout=900,
             require_idle=True, kill=cst_cancel_active,
         )

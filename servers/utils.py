@@ -259,6 +259,8 @@ _DEFAULT_HINTS: dict[str, str] = {
     "NO_S_PARAMETER_RESULTS": "结果树里没有 S 参数：先 cst_solve_async 解完（并确认求解设置算的是 S 参数）再导出",
     "CST_JOB_STALLED": "CST 停在模态对话框上（常见 Frequency Range Settings 的 Min/Max 为 0，"
                        "或「Inconsistent model information」）：到 CST 界面把框处理掉/补上频率范围后重试",
+    "CST_JOB_TIMEOUT": "CST 作业超过整体超时上限被终止：网格太密/频点太多导致求解过久，"
+                       "可加大 timeout 或简化模型后重试",
     # ── HFSS/AEDT ──
     "SETUP_NOT_FOUND": "setup 名不存在；用 get_hfss_project_info 查设计，传正确的 setup 名",
     "DESIGN_NOT_FOUND": "设计名不存在；用 get_hfss_project_info 查当前项目的设计列表",

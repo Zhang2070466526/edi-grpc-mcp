@@ -357,9 +357,12 @@ def do_export_snp(job):
             if freq is None:
                 freq = list(xdata)
                 unit = freq_unit(item.xlabel)
+            elif len(xdata) != len(freq):
+                raise RuntimeError("S%d%d 频率点数 %d 与首项 %d 不一致，无法对齐" % (i, j, len(xdata), len(freq)))
             sp_data[(i, j)] = list(ydata)
 
-        return write_touchstone(output_path, freq, sp_data, port_count, unit, ref_z=50.0)
+        ref_z = job.get("ref_z") or 50.0
+        return write_touchstone(output_path, freq, sp_data, port_count, unit, ref_z=ref_z)
     finally:
         close_3d_results(project_file)
 

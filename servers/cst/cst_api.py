@@ -310,6 +310,7 @@ def _tail(text: str, limit: int = 600) -> str:
 
 #: CST 侧原始报错 → 可操作错误码。求解/导出走同一套底层的 cst 库，同样的报错两处都会出现。
 _CST_ERROR_RULES: tuple[tuple[str, str], ...] = (
+    ("CST 作业执行超时", "CST_JOB_TIMEOUT"),
     ("File version mismatch", "CST_VERSION_MISMATCH"),
     ("Incomplete S-matrix", "S_MATRIX_INCOMPLETE"),
     ("Model has no results", "CST_SOLVE_REQUIRED"),
