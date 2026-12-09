@@ -129,7 +129,7 @@
 
 > 对外可见面 = 全量 − 内部工具（依赖 EDI gRPC / 独立 exe / 诊断）。
 
-共 64 个工具：
+共 63 个工具：
 
 - `analyze_image` — 调用视觉模型分析本地图片（⚠️ 结果可能编造——实测把电路原理图认成加法器；只作粗看，不得作工程结论）。
 - `analyze_mixer_spur` — 混频杂散分析：枚举 m×源频 ± n×LO 的杂散组合，判断是否落入目标输出频带。
@@ -140,7 +140,6 @@
 - `calculate_transline` — 计算传输线的特性阻抗或线宽（微带 / 带状 / 接地共面波导 / 同轴）。
 - `close_hfss_project` — 关闭 AEDT **工程**（File → Close Project）：不退出 AEDT、绝不杀进程。
 - `close_laspcem_project` — 关闭在 LASPCEM 中打开某个 .sem 的 GUI 实例（等价于关窗口）。
-- `compare_snp` — 把多个 sNp 文件对齐到同一频率网格，按端口数出全部 S(i,j) 对比曲线与 CSV（可选重归一化）。
 - `cst_export_farfield` — 异步导出 CST 模型的远场方向图为 ASCII .txt（自动判断是否已求解）：立即返回 task_id，用 cst_export_farfield_query 查进度和结果。
 - `cst_export_farfield_query` — 查询远场导出任务：返回进度，完成时附带 farfield_txts + artifacts 与可点链接。
 - `cst_export_snp` — 同步导出 CST 的 S 参数为 .sNp（阻塞等完成后返回文件路径）。
@@ -200,7 +199,7 @@
 
 > 白名单 = _INTERNAL_TOOLS | _CALC_TOOLS | describe_tool，其余全下架。
 
-共 62 个工具：
+共 63 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
 - `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
@@ -214,6 +213,7 @@
 - `clear_schematic` — 清空工程原理图全部器件和网段并保存（破坏性，需 confirm_clear=True 才执行）。
 - `close_edi_project` — ⚠️ 关闭当前 .epp 工程（未保存改动会丢）。打开用 open_edi_project；只是想看状态用 get_project_summary。
 - `compare_simulation_results` — 比较 2-8 个 RAW 里的同一条曲线并出对比图。曲线名用 curve 参数（先 list_result_curves 拿准确名）。
+- `compare_snp` — 把多个 sNp 文件对齐到同一频率网格，按端口数出全部 S(i,j) 对比曲线与 CSV（可选重归一化）。
 - `create_project` — 创建新的 EDI 工程（不显示创建向导、不自动打开）。建完用 open_edi_project 打开。
 - `create_workspace` — 创建一个新的工作区（不切换过去）。要切换用 switch_workspace，查当前工作区用 get_current_workspace_path。
 - `delete_component_from_schematic` — 按实例名删除原理图器件及其连接线（不可撤销，断开的连接需用 add_wire 重连）。

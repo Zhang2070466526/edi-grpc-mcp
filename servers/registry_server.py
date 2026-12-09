@@ -65,10 +65,9 @@ inline_tool_schemas(mcp)
 
 
 # ── 内部工具过滤（对智能体彻底不可见，代码保留、可逆）──────────────────────────
-# 这里列的是「依赖 EDI gRPC(127.0.0.1:50055)」的工具，即 grpc接口调用.md 里
-# ExternalCall 任务类型的 MCP 包装。开关 MCP_HIDE_INTERNAL_TOOLS=1 时下架，
-# 智能体在 tools/list、describe_tool（含相似名建议）、Chat、按名调用都感知不到。
-# 名单去掉名字（或开关回 0）重启即恢复，工具函数本体不删除。
+# 这里列的是「依赖 EDI」的工具。开关 MCP_HIDE_INTERNAL_TOOLS=1 时下架，智能体在
+# tools/list、describe_tool（含相似名建议）、Chat、按名调用都感知不到。名单去掉名字
+# （或开关回 0）重启即恢复，工具函数本体不删除。
 _INTERNAL_TOOLS: frozenset[str] = frozenset({
     # 工程管理
     "create_project", "open_edi_project", "close_edi_project",
@@ -104,8 +103,8 @@ _INTERNAL_TOOLS: frozenset[str] = frozenset({
     # gRPC 通道状态 + 异步仿真查询（start_simulation_async 的查进度/取结果配套）
     "get_service_status", "get_simulation_async_status", "get_simulation_async_result",
     "list_eda_tasks",
-    # RAW 曲线查询/对比（turbocharts 相关）
-    "list_result_curves", "compare_simulation_results",
+    # RAW 曲线查询/对比（list_result_curves 查曲线名 + compare_* 比对出图，配套使用）
+    "list_result_curves", "compare_simulation_results", "compare_snp",
 })
 
 

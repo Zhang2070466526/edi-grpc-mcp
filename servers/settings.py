@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     mcp_allowed_processes: str = "hermes_cli.main,edi-agent-service.exe"
     # 隐藏工具开关：
     #   0 = 全量暴露（默认）；
-    #   1 = 下架内部工具（registry_server._INTERNAL_TOOLS 黑名单，依赖 EDI gRPC + 独立 exe + 诊断）；
+    #   1 = 下架内部工具（registry_server._INTERNAL_TOOLS 黑名单，依赖 EDI）；
     #   2 = 只保留「内部工具 + 无依赖计算工具」（白名单），其余（ANSYS/CST/LASPCEM/图片/文档等）全下架；
     #   3 = 下架软 IP（design_chip）+ LASPCEM 电磁仿真工具。
     # 下架对智能体彻底不可见（列表/describe/按名调用都感知不到），代码保留、可逆。
