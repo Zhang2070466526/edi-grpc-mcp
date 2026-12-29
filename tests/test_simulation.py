@@ -1,6 +1,8 @@
 """测试异步仿真任务 — 注册表、回调、状态、结果、清理。"""
 import time
 
+import pytest
+
 
 
 class TestTaskRegistry:
@@ -71,6 +73,77 @@ class TestCurrentAdsOutput:
         from servers.eda.simulation import _current_ads_output
         task = {"log_chunks": [], "result": None}
         assert _current_ads_output(task) == ""
+
+
+@pytest.fixture
+def running_log_task(monkeypatch):
+    from servers.eda import simulation
+
+    task_id = "test-log-cursor"
+    monkeypatch.setitem(simulation._sim_tasks, task_id, {
+        "task_id": task_id, "client_uuid": "test", "project_path": "C:/test.epp", "result_path": "",
+        "status": "RUNNING", "message": "", "log_chunks": [], "log_chunk_ends": [], "result": None,
+        "created_at": time.time(), "started_at": time.time(), "finished_at": None,
+    })
+    for chunk in ("A中", "文🙂", "Z"):
+        simulation._handle_sim_event(task_id, {"ads_output_chunk": chunk})
+    return simulation, task_id
+
+
+def test_status_only_does_not_copy_logs(running_log_task, monkeypatch):
+    simulation, task_id = running_log_task
+
+    class UnreadableLog(list):
+        def __iter__(self):
+            pytest.fail("Status polling must not copy or join the log chunks")
+
+    task = simulation._sim_tasks[task_id]
+    monkeypatch.setitem(task, "log_chunks", UnreadableLog(task["log_chunks"]))
+    assert simulation.get_simulation_async_status(task_id, log_mode="none")["ads_output"] == ""
+
+
+def test_status_log_modes_and_incremental_cursor(running_log_task, monkeypatch):
+    simulation, task_id = running_log_task
+    monkeypatch.setattr(simulation, "_LOG_TAIL_CHARS", 3)
+    monkeypatch.setattr(simulation, "_LOG_PAGE_CHARS", 3)
+    status = simulation.get_simulation_async_status
+
+    assert status(task_id)["ads_output"] == "A中文🙂Z"
+    assert status(task_id, log_mode="tail")["ads_output"] == "文🙂Z"
+
+    first = status(task_id, log_mode="delta")
+    assert first["ads_output"] == "A中文"
+    assert first["log_has_more"] and not first["log_reset"]
+    second = status(task_id, log_mode="delta", log_cursor=first["next_log_cursor"])
+    assert second["ads_output"] == "🙂Z"
+    assert not second["log_has_more"]
+
+    simulation._handle_sim_event(task_id, {"ads_output_chunk": "新"})
+    latest = status(task_id, log_mode="delta", log_cursor=second["next_log_cursor"])
+    assert latest["ads_output"] == "新" and not latest["log_reset"]
+    assert status(task_id, log_mode="none", log_cursor=first["next_log_cursor"])["error_code"] == "INVALID_PARAMETERS"
+    assert status(task_id, log_mode="delta", log_cursor="invalid")["error_code"] == "INVALID_PARAMETERS"
+
+
+@pytest.mark.parametrize(("terminal_log", "expected_page", "reset"), [
+    ("A中文🙂Z结束", "结束", False), ("替换日志", "替换日志", True),
+])
+def test_status_cursor_across_terminal_result(running_log_task, monkeypatch, terminal_log, expected_page, reset):
+    simulation, task_id = running_log_task
+    first = simulation.get_simulation_async_status(task_id, log_mode="delta")
+
+    def fake_grpc(*args, **kwargs):
+        return {"success": True, "status": "SUCCEEDED", "message": "ok", "result_path": "C:/test.raw",
+                "ads_output": terminal_log, "log_complete": True, "outcome_known": True, "task_success": True}
+
+    monkeypatch.setattr(simulation, "call_grpc", fake_grpc)
+    simulation._run_sim_task(task_id, "test", "C:/test.epp", "test", 60)
+    final = simulation.get_simulation_async_status(task_id, log_mode="delta", log_cursor=first["next_log_cursor"])
+    assert final["completed"] and final["log_complete"] and final["log_reset"] is reset
+    assert final["ads_output"] == expected_page
+    terminal_tail = simulation.get_simulation_async_status(task_id, log_mode="delta", log_cursor=final["next_log_cursor"])
+    assert terminal_tail["ads_output"] == "" and not terminal_tail["log_reset"]
+    assert simulation.get_simulation_async_result(task_id)["ads_output"] == terminal_log
 
 
 class TestHandleSimEvent:

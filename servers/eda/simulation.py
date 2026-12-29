@@ -27,11 +27,13 @@ from __future__ import annotations
 
 import atexit
 import logging
+import re
 import threading
 import time
 import uuid
+from bisect import bisect_left, bisect_right
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any
+from typing import Any, Literal
 
 _logger = logging.getLogger("eda.simulation")
 
@@ -54,6 +56,9 @@ atexit.register(_SIM_EXECUTOR.shutdown, wait=False)
 
 # 任务保留 2 小时
 _TASK_TTL = 7200
+_LOG_TAIL_CHARS = 2000
+_LOG_PAGE_CHARS = 16000
+LogMode = Literal["full", "none", "tail", "delta"]
 
 # list_eda_tasks 的合法状态过滤值（模块级常量，避免每次调用重建）
 _VALID_TASK_STATUSES = {
@@ -107,6 +112,46 @@ def _current_ads_output(task: dict) -> str:
     return "".join(task.get("log_chunks", []))
 
 
+def _slice_log_chunks(chunks: list[str], ends: list[int], start: int, stop: int) -> str:
+    """按累计字符数定位所需分片，只拼接本次返回的日志。"""
+    if start == stop:
+        return ""
+    first = bisect_right(ends, start)
+    last = bisect_left(ends, stop)
+    parts = []
+    for index in range(first, last + 1):
+        base = ends[index - 1] if index else 0
+        parts.append(chunks[index][max(start - base, 0):stop - base])
+    return "".join(parts)
+
+
+def _bounded_log_fields(task: dict, mode: LogMode, cursor: tuple[int, int] | None) -> dict[str, Any]:
+    """在任务锁内读取定长日志尾部，或从游标读取一页增量。"""
+    if mode == "none":
+        return {"ads_output": ""}
+
+    result = task.get("result")
+    final_output = result.get("ads_output", "") if result else None
+    ends = task.get("log_chunk_ends", [])
+    length = len(final_output) if final_output is not None else (ends[-1] if ends else 0)
+
+    revision = task.get("log_revision", 0)
+    cursor_revision, offset = cursor or (revision, 0)
+    reset = cursor_revision != revision
+    if mode == "tail":
+        start, stop = max(0, length - _LOG_TAIL_CHARS), length
+    else:
+        start = 0 if reset else min(offset, length)
+        stop = min(start + _LOG_PAGE_CHARS, length)
+
+    output = (final_output[start:stop] if final_output is not None else
+              _slice_log_chunks(task.get("log_chunks", []), ends, start, stop))
+    fields: dict[str, Any] = {"ads_output": output}
+    if mode == "delta":
+        fields.update(next_log_cursor=f"{revision}:{stop}", log_has_more=stop < length, log_reset=reset)
+    return fields
+
+
 def _task_not_found(task_id: str) -> dict[str, Any]:
     """统一的 TASK_NOT_FOUND 响应（status/result 查询共用）。"""
     return {
@@ -123,7 +168,8 @@ def _task_not_found(task_id: str) -> dict[str, Any]:
     }
 
 
-def _get_task_snapshot(task_id: str, *, prune: bool = False) -> dict[str, Any] | None:
+def _get_task_snapshot(task_id: str, *, prune: bool = False, log_mode: LogMode = "full",
+                       cursor: tuple[int, int] | None = None) -> dict[str, Any] | None:
     """获取任务快照，避免并发修改问题。prune=True 时在单锁内先清理过期任务。"""
     with _sim_lock:
         if prune:
@@ -132,7 +178,12 @@ def _get_task_snapshot(task_id: str, *, prune: bool = False) -> dict[str, Any] |
         if task is None:
             return None
         snapshot = dict(task)
-        snapshot["log_chunks"] = list(task.get("log_chunks", []))
+        if log_mode == "full":
+            snapshot["log_chunks"] = list(task.get("log_chunks", []))
+        else:
+            snapshot.pop("log_chunks", None)
+            snapshot["log_fields"] = _bounded_log_fields(task, log_mode, cursor)
+        snapshot.pop("log_chunk_ends", None)
         result = task.get("result")
         snapshot["result"] = dict(result) if isinstance(result, dict) else result
         return snapshot
@@ -154,6 +205,8 @@ def _handle_sim_event(task_id: str, update: dict[str, Any]) -> None:
         details = update.get("details", {})
 
         if chunk:
+            ends = task.setdefault("log_chunk_ends", [])
+            ends.append((ends[-1] if ends else 0) + len(chunk))
             task["log_chunks"].append(chunk)
 
         if update.get("message"):
@@ -223,9 +276,15 @@ def _run_sim_task(
             task["error"] = None if result.get("success") else result.get("message")
             task["finished_at"] = time.time()
             result["completed"] = True
+            # 终态日志有时由 EDI 整体替换。仅当前缀发生变化时让增量客户端重读。
+            final_output = result.get("ads_output", "")
+            if not all(final_output.startswith(chunk, end - len(chunk))
+                       for chunk, end in zip(task["log_chunks"], task.get("log_chunk_ends", ()))):
+                task["log_revision"] = 1
             # task_success 已由 gRPC 层 _terminal_result 计算，此处不重复推导
             # 最终 result 已含完整拼接日志，清 chunk 避免双份
             task["log_chunks"] = []
+            task["log_chunk_ends"] = []
         _logger.info("task=%s status=%s outcome_known=%s task_success=%s",
                      task_id[:12], result["status"], result.get("outcome_known"), result.get("task_success"))
 
@@ -256,6 +315,7 @@ def _run_sim_task(
                 "log_complete": False,
             }
             task["log_chunks"] = []
+            task["log_chunk_ends"] = []
 
 
 # ---------------------------------------------------------------------------
@@ -314,6 +374,7 @@ def start_simulation_async(
             "status": "QUEUED",
             "message": "等待执行",
             "log_chunks": [],
+            "log_chunk_ends": [],
             "result": None,
             "error": None,
             "created_at": time.time(),
@@ -336,8 +397,9 @@ def start_simulation_async(
 
 
 @mcp.tool()
-def get_simulation_async_status(task_id: str, wait_seconds: int = 0) -> dict[str, Any]:
-    """查询异步仿真进度和实时日志（仿真日志在 ads_output 字段）。运行中即可调用，不阻塞。
+def get_simulation_async_status(task_id: str, wait_seconds: int = 0, *, log_mode: LogMode = "full",
+                                log_cursor: str | None = None) -> dict[str, Any]:
+    """查询异步仿真状态，可按需返回实时日志。
 
     用法："查一下 task_id 为 xxx 的仿真进度"、"仿真跑完了吗"
 
@@ -345,21 +407,35 @@ def get_simulation_async_status(task_id: str, wait_seconds: int = 0) -> dict[str
         task_id: 异步仿真任务 ID（由异步启动接口返回）。
         wait_seconds: 阻塞等待上限（秒），默认 0 = 立即返回；会被 clamp 到 [0, 120]。
             短仿真可以用它一次拿到终态；长仿真仍应轮询。
+        log_mode: full 返回累计日志（默认），none 仅查状态，tail 返回最后 2000 个字符，
+            delta 从游标读取最多 16000 个字符。只查进度推荐 none。
+        log_cursor: delta 模式下沿用上一次响应的 next_log_cursor。首次读取省略该参数。
 
     Returns:
         {"success": bool, "completed": bool, "task_success": bool|null,
          "outcome_known": bool, "status": "RUNNING/SUCCEEDED/FAILED/...",
          "ads_output": "...", "log_complete": bool}
+        delta 模式还返回 next_log_cursor、log_has_more 和 log_reset。
+        log_reset 为 true 时，应从本页开始替换已收集的日志。
         success 反映仿真业务结果（与 get_simulation_async_result 一致）：
         运行中 success=true；终态时 success=task_success（结果未知如 TIMEOUT 时 success=false）。
         completed=True 且 outcome_known=False 表示「没有可用的仿真结论」：EDI 结果未知
         （TIMEOUT / STREAM_DISCONNECTED），或请求压根没被受理（REJECTED，任务没跑）。
         这两种情况 task_success 都是 None，别当成「跑了但失败」；看 status / hint 区分。
     """
+    if log_mode not in ("full", "none", "tail", "delta"):
+        return error_response("INVALID_PARAMETERS", "log_mode 必须是 full、none、tail 或 delta")
+    cursor = None
+    if log_cursor is not None:
+        match = re.fullmatch(r"([01]):([0-9]{1,12})", log_cursor) if isinstance(log_cursor, str) else None
+        if log_mode != "delta" or match is None:
+            return error_response("INVALID_PARAMETERS", "log_cursor 必须使用 delta 响应返回的 next_log_cursor")
+        cursor = (int(match[1]), int(match[2]))
+
     bounded_wait(task_id, wait_seconds,
-                 lambda t: _get_task_snapshot(t, prune=False),
+                 lambda t: _get_task_snapshot(t, log_mode="none"),
                  is_done=lambda s: s is None or _task_completed(s))
-    task = _get_task_snapshot(task_id, prune=True)
+    task = _get_task_snapshot(task_id, prune=True, log_mode=log_mode, cursor=cursor)
 
     if task is None:
         return _task_not_found(task_id)
@@ -382,6 +458,7 @@ def get_simulation_async_status(task_id: str, wait_seconds: int = 0) -> dict[str
     else:
         business_success = True
 
+    log_fields = {"ads_output": _current_ads_output(task)} if log_mode == "full" else task["log_fields"]
     return {
         "success": business_success,
         "completed": completed,
@@ -393,7 +470,7 @@ def get_simulation_async_status(task_id: str, wait_seconds: int = 0) -> dict[str
         "message": task["message"],
         "project_path": task["project_path"],
         "result_path": task["result_path"],
-        "ads_output": _current_ads_output(task),
+        **log_fields,
         "log_complete": _task_log_complete(task),
         "created_at": task["created_at"],
         "started_at": task["started_at"],

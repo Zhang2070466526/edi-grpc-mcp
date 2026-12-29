@@ -31,7 +31,7 @@ def prompt_run_and_review_simulation(
     steps: list[str] = [
         "1. 调用 `get_project_summary` 确认工程中有仿真器件。",
         "2. 调用 `start_simulation_async` 启动仿真，获取 task_id。",
-        "3. 启动后最多立即查询一次 `get_simulation_async_status`。如果仍在运行，返回 task_id 告知用户稍后查询。不要紧密轮询（间隔不少于 10 秒），单次对话最多自动查询 3 次。",
+        "3. 启动后最多立即查询一次 `get_simulation_async_status`（`log_mode=none`）。如果仍在运行，返回 task_id 告知用户稍后查询。不要紧密轮询（间隔不少于 10 秒），单次对话最多自动查询 3 次。",
         "4. 完成后调用 `get_simulation_async_result` 获取完整结果和日志。",
     ]
 

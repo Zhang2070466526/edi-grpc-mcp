@@ -399,7 +399,8 @@ start_simulation_async(project_path: str, log_source: str = "mcp_client", timeou
 ```python
 from servers.eda.simulation import get_simulation_async_status
 
-get_simulation_async_status(task_id: str, wait_seconds: int = 0) -> dict
+get_simulation_async_status(task_id: str, wait_seconds: int = 0, *,
+                            log_mode: str = "full", log_cursor: str | None = None) -> dict
 ```
 
 查询异步仿真任务状态和已实时接收的 `ads_output` 日志。运行中即可查询。
@@ -409,6 +410,10 @@ get_simulation_async_status(task_id: str, wait_seconds: int = 0) -> dict
 |---|---|---|---|
 | `task_id` | str | 是 | `start_simulation_async` 返回的 task_id |
 | `wait_seconds` | int | 否 | 等待终态的上限（秒），默认 0 立即返回，限制在 0–120 秒 |
+| `log_mode` | str | 否 | `full` 返回累计日志（默认），`none` 只查状态，`tail` 返回最后 2000 个字符，`delta` 每次读取最多 16000 个字符 |
+| `log_cursor` | str | 否 | `delta` 模式沿用同一任务上次响应的 `next_log_cursor`；首次请求省略 |
+
+只查进度时传 `log_mode="none"`，此时 `ads_output` 为空字符串。持续读取日志时传 `log_mode="delta"`，把响应中的 `next_log_cursor` 原样传入下一次请求。`log_has_more=true` 表示当前还有日志可读。EDI 的终态日志替换了此前的内容时，响应会将 `log_reset` 设为 `true`，客户端须用本页重新开始收集。完整日志可用 `get_simulation_async_result` 获取。
 
 返回：
 ```python

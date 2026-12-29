@@ -823,7 +823,7 @@ class ChatService:
         sim_log_complete = False
         if session.last_simulation_task_id:
             try:
-                status_result = get_simulation_async_status(session.last_simulation_task_id)
+                status_result = get_simulation_async_status(session.last_simulation_task_id, log_mode="tail")
                 sim_status = status_result.get("status")
                 sim_ads_output = status_result.get("ads_output", "")
                 sim_log_complete = status_result.get("log_complete", False)
@@ -833,7 +833,7 @@ class ChatService:
             "current_project_name": session.current_project_name,
             "simulation_task_id": session.last_simulation_task_id,
             "simulation_status": sim_status,
-            "simulation_ads_output_tail": sim_ads_output[-2000:] if sim_ads_output else "",
+            "simulation_ads_output_tail": sim_ads_output,
             "simulation_log_complete": sim_log_complete,
         }
 

@@ -27,6 +27,7 @@ _MAX_NAME_LIST = 120
 #: 手写示例：只覆盖「结构复杂 / 高频被问」的工具；其余走自动骨架。
 #: 原则：示例必须能直接被调用（路径类用占位，但字段名/层次/类型全对）。
 _EXAMPLES: dict[str, Any] = {
+    "get_simulation_async_status": {"task_id": "<task_id>", "log_mode": "none"},
     # ── 独立仿真（三层 JSON，最容易卡住）────────────────────────────
     "run_mixer_simulation": {
         "project": {

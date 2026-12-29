@@ -806,7 +806,7 @@ else:                                 # 两者都没有
 ### 4.3 仿真
 
 - `start_simulation_async`：异步启动（见 1.3 异步任务模型），立即返回 `task_id`
-- `get_simulation_async_status` / `get_simulation_async_result`：读 `_sim_tasks` 内存注册表
+- `get_simulation_async_status` / `get_simulation_async_result` 读取 `_sim_tasks`。`log_mode=none` 跳过日志复制；`delta` 和 `tail` 用累计字符偏移定位所需分片。EDI 终态日志替换实时日志时，增量查询会返回新的游标和 `log_reset`。
 - `list_eda_tasks`：列出当前异步任务，按状态过滤
 - `simulate_netlist`：校验 `netlist_path` 存在 → `call_grpc(SIMULATE_NETLIST)` → EDI 复制网表到临时目录 → 执行 ADS → 复制 `result.raw` 到 `history/` → 清理临时目录
 

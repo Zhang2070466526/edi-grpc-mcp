@@ -71,7 +71,7 @@
 - `get_service_status` — 返回 EDI gRPC 通道状态和队列占用信息（只读，不占执行槽位），用于诊断：通道是否健康、是否有任务在排队。注意：`success` 只表示「查询本身成功」，不代表 EDI 健康——通道断了也是 success=True + channel_state="unhealthy"，判健康请看 channel_state。
 - `get_signal_chain` — 追踪工程原理图的信号链路（从源到负载）。不确定链路走向时先用，再决定测哪两个端口。
 - `get_simulation_async_result` — 获取异步仿真最终结果，完整仿真日志在 ads_output 字段。运行中返回部分日志，完成后返回完整结果。
-- `get_simulation_async_status` — 查询异步仿真进度和实时日志（仿真日志在 ads_output 字段）。运行中即可调用，不阻塞。
+- `get_simulation_async_status` — 查询异步仿真状态，可按需返回实时日志。
 - `get_simulation_component_schema` — 查询SParameter/HarmonicBalance/XDB/ParameterSweep/var控件的参数说明，用于指导在使用update_components_from_schematic时的传参设置。
 - `hfss_task_cancel` — ⚠️ 取消一个 HFSS 异步任务（尽力终止运行中的仿真）。
 - `hfss_task_list` — 列出当前所有 HFSS 异步任务及状态，无需参数直接调。查单个任务进度用 get_hfss_analysis_status。
