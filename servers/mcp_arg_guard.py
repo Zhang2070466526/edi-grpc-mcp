@@ -25,11 +25,14 @@
 from __future__ import annotations
 
 import difflib
+from time import perf_counter
 from typing import Any
 
+from mcp.types import CallToolResult
 from pydantic import ValidationError
 
 from servers import _as_error_result, mcp
+from servers.metrics import record_tool_call
 from servers.utils import error_response
 
 #: 用实例反查具体类，避免依赖 SDK 内部的模块路径（不同版本搬过家）
@@ -142,7 +145,7 @@ def _unexpected_envelope(tool_name: str, arguments: dict, fields: list[str]) -> 
 
 async def _guarded_call_tool(self, name: str, arguments: dict[str, Any],
                              context: Any = None, convert_result: bool = False) -> Any:
-    """包装 ToolManager.call_tool：校验失败回统一信封，否则转原调用。"""
+    """校验参数、执行工具，并为每次已注册工具的 MCP 调用记录指标。"""
     tool = None
     getter = getattr(self, "get_tool", None)
     if callable(getter):
@@ -151,18 +154,29 @@ async def _guarded_call_tool(self, name: str, arguments: dict[str, Any],
         except Exception:  # noqa: BLE001 — 取不到工具就交还原逻辑报「未知工具」
             tool = None
 
-    if tool is not None and isinstance(arguments, dict):
+    if tool is None:
+        return await _ORIG_CALL_TOOL(self, name, arguments, context, convert_result)
+
+    tool_name = tool.name or name
+    started = perf_counter()
+    success = False
+    try:
         model = getattr(getattr(tool, "fn_metadata", None), "arg_model", None)
-        if model is not None:
+        if model is not None and isinstance(arguments, dict):
             fields = list(getattr(model, "model_fields", {}) or {})
             try:
                 model.model_validate(arguments)
             except ValidationError as exc:
-                return _as_error_result(_build_envelope(tool.name or name, arguments, model, exc))
+                return _as_error_result(_build_envelope(tool_name, arguments, model, exc))
             # 校验通过但带了模型里没声明的键 ⇒ 参数名写错，不能静默吞掉
             if any(key not in fields for key in arguments):
-                return _as_error_result(_unexpected_envelope(tool.name or name, arguments, fields))
-    return await _ORIG_CALL_TOOL(self, name, arguments, context, convert_result)
+                return _as_error_result(_unexpected_envelope(tool_name, arguments, fields))
+        result = await _ORIG_CALL_TOOL(self, name, arguments, context, convert_result)
+        success = not (isinstance(result, CallToolResult) and result.isError
+                       or isinstance(result, dict) and result.get("success") is False)
+        return result
+    finally:
+        record_tool_call(tool_name, success, (perf_counter() - started) * 1000)
 
 
 def install() -> None:

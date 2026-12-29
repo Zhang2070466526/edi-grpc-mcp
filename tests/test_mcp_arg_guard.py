@@ -141,3 +141,24 @@ def test_unknown_argument_key_is_rejected():
     assert body["unexpected"] == {"query": None}
     assert body["accepted"] == ["name"]
     assert body["tool"] == "describe_tool"
+
+
+def test_metrics_count_direct_mcp_success_and_errors(monkeypatch):
+    from servers import metrics
+    from servers.registry_server import metrics_endpoint
+
+    monkeypatch.setattr(metrics, "_tool_metrics", {})
+
+    async def exercise_mcp():
+        manager = mcp._tool_manager
+        success = await manager.call_tool("describe_tool", {"name": "get_service_status"}, convert_result=True)
+        rejected = await manager.call_tool("describe_tool", {"query": "status"}, convert_result=True)
+        failed = await manager.call_tool("describe_tool", {"name": "zzzz_nonexistent_tool_zzzz"}, convert_result=True)
+        assert not getattr(success, "isError", False)
+        assert rejected.isError and failed.isError
+        return (await metrics_endpoint(None)).body.decode("utf-8")
+
+    payload = asyncio.run(exercise_mcp())
+    assert 'edi_tool_calls_total{tool="describe_tool"} 3\n' in payload
+    assert 'edi_tool_errors_total{tool="describe_tool"} 2\n' in payload
+    assert metrics.get_tool_metrics()["describe_tool"]["total_ms"] > 0

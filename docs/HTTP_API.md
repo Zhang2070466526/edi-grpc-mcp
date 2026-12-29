@@ -531,6 +531,8 @@ MCP 初始化中返回 HTTP 503。初始化完成后返回 HTTP 200，EDI 离线
 
 **用途**:输出 Prometheus 格式的运行时指标,供监控系统(Prometheus / Grafana)抓取。
 
+工具计数包含直连 MCP 和聊天调用。直连 MCP 中已注册工具的参数拒绝、业务失败和执行异常均计为失败。调用耗时包含参数校验及工具执行等待。
+
 **请求**:无参数。
 
 **成功响应**(HTTP 200,`Content-Type: text/plain`):
