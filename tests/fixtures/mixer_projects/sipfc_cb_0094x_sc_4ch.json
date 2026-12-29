@@ -11,20 +11,20 @@
         0.1
       ],
       "input_power_dbm": -30.0,
-      "switch_bits": [
+      "switch_controls": [
         {
           "instance": "NC16325C_1201",
-          "bits": "1"
+          "control": 1
         }
       ],
-      "attenuator_bits": [
+      "attenuator_controls": [
         {
           "instance": "BW1633",
-          "bits": "000000"
+          "control": 0
         },
         {
           "instance": "BW1634",
-          "bits": "000000"
+          "control": 0
         }
       ],
       "lo": [
@@ -113,20 +113,20 @@
           "victim": {
             "in_port": 2,
             "out_port": 7,
-            "switch_bits": [
+            "switch_controls": [
               {
                 "instance": "NC16325C_1202",
-                "bits": "1"
+                "control": 1
               }
             ],
-            "attenuator_bits": [
+            "attenuator_controls": [
               {
                 "instance": "BW1637",
-                "bits": "000000"
+                "control": 0
               },
               {
                 "instance": "BW16311",
-                "bits": "000000"
+                "control": 0
               }
             ],
             "lo": [
@@ -151,20 +151,20 @@
         0.1
       ],
       "input_power_dbm": -30.0,
-      "switch_bits": [
+      "switch_controls": [
         {
           "instance": "NC16325C_1202",
-          "bits": "1"
+          "control": 1
         }
       ],
-      "attenuator_bits": [
+      "attenuator_controls": [
         {
           "instance": "BW1637",
-          "bits": "000000"
+          "control": 0
         },
         {
           "instance": "BW16311",
-          "bits": "000000"
+          "control": 0
         }
       ],
       "lo": [
@@ -253,20 +253,20 @@
           "victim": {
             "in_port": 3,
             "out_port": 8,
-            "switch_bits": [
+            "switch_controls": [
               {
                 "instance": "NC16325C_1203",
-                "bits": "1"
+                "control": 1
               }
             ],
-            "attenuator_bits": [
+            "attenuator_controls": [
               {
                 "instance": "BW16315",
-                "bits": "000000"
+                "control": 0
               },
               {
                 "instance": "BW16334",
-                "bits": "000000"
+                "control": 0
               }
             ],
             "lo": [
@@ -291,20 +291,20 @@
         0.1
       ],
       "input_power_dbm": -30.0,
-      "switch_bits": [
+      "switch_controls": [
         {
           "instance": "NC16325C_1203",
-          "bits": "1"
+          "control": 1
         }
       ],
-      "attenuator_bits": [
+      "attenuator_controls": [
         {
           "instance": "BW16315",
-          "bits": "000000"
+          "control": 0
         },
         {
           "instance": "BW16334",
-          "bits": "000000"
+          "control": 0
         }
       ],
       "lo": [
@@ -393,20 +393,20 @@
           "victim": {
             "in_port": 4,
             "out_port": 9,
-            "switch_bits": [
+            "switch_controls": [
               {
                 "instance": "NC16325C_1204",
-                "bits": "1"
+                "control": 1
               }
             ],
-            "attenuator_bits": [
+            "attenuator_controls": [
               {
                 "instance": "BW16336",
-                "bits": "000000"
+                "control": 0
               },
               {
                 "instance": "BW16338",
-                "bits": "000000"
+                "control": 0
               }
             ],
             "lo": [
@@ -431,20 +431,20 @@
         0.1
       ],
       "input_power_dbm": -30.0,
-      "switch_bits": [
+      "switch_controls": [
         {
           "instance": "NC16325C_1204",
-          "bits": "1"
+          "control": 1
         }
       ],
-      "attenuator_bits": [
+      "attenuator_controls": [
         {
           "instance": "BW16336",
-          "bits": "000000"
+          "control": 0
         },
         {
           "instance": "BW16338",
-          "bits": "000000"
+          "control": 0
         }
       ],
       "lo": [
@@ -533,20 +533,20 @@
           "victim": {
             "in_port": 1,
             "out_port": 6,
-            "switch_bits": [
+            "switch_controls": [
               {
                 "instance": "NC16325C_1201",
-                "bits": "1"
+                "control": 1
               }
             ],
-            "attenuator_bits": [
+            "attenuator_controls": [
               {
                 "instance": "BW1633",
-                "bits": "000000"
+                "control": 0
               },
               {
                 "instance": "BW1634",
-                "bits": "000000"
+                "control": 0
               }
             ],
             "lo": [

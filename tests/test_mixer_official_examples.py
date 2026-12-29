@@ -1,9 +1,9 @@
-"""官方示例参数表 + 双通道取数：真 exe 数据的回归测试（全部来自实测，不用桩）。
+"""验证官方示例的整数控制项，以及双通道真实结果的取数。
 
 fixtures:
 - ``tests/fixtures/mixer_projects/*.json``：2026-12-01 版 ``mixer_simulation.exe`` 附带的
-  6 份官方示例参数表（4 份含 incomplete 指标、1 份四通道 ``out_port=6/7/8/9``、1 份 XDB 双变频）。
-  它们必须无条件通过包装层预检 —— 预检比 exe 严就会把这些官方合法输入拦掉。
+  6 份官方示例参数表，已迁移为新版控制字段和整数挡位，保留链路配置。
+  用于确认包装层能接受这些已迁移的参数表。
 - ``tests/fixtures/mixer_dual_channel_response.json``：2026-12-02 在 ``MixerLinkSmoke`` 双通道工程上
   真跑出来的 ``response.json``（两路 ``Mixer2`` 的 ConvGain 分别设 0 dB / 10 dB，
   ``Out1`` / ``Out2`` 两个输出节点）。用于锁住「新版 exe 按链路读各自 Out 节点」——

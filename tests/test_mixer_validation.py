@@ -10,8 +10,14 @@ orders 上移到链路级、14 指标、peer_link→victim）：
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
+
+import pytest
+
+import servers.registry_server  # noqa: F401
+from servers import mcp
 
 from servers.simulation_tool.mixer_simulation import (
     _INDICATOR_REQUIRES,
@@ -137,26 +143,26 @@ def test_indicator_input_freq_outside_band_rejected():
     assert r["error_code"] == "LINK_JSON_INVALID" and "范围" in r["message"], r
 
 
-def test_bits_instance_conflicts_rejected():
-    """同一实例不能同时出现在 switch_bits / attenuator_bits；lo 开关不能与链路开关重名、跨级 Bits 必须一致。"""
-    r = _check_project(_link(switch_bits=[{"instance": "SW1", "bits": "1"}],
-                             attenuator_bits=[{"instance": "SW1", "bits": "000000"}]))
-    assert r["error_code"] == "LINK_JSON_INVALID" and "attenuator_bits" in r["location"], r
+def test_control_instance_conflicts_rejected():
+    """同一实例不能同时出现在 switch_controls / attenuator_controls；lo 开关不能与链路开关重名、跨级 control 必须一致。"""
+    r = _check_project(_link(switch_controls=[{"instance": "SW1", "control": 1}],
+                             attenuator_controls=[{"instance": "SW1", "control": 0}]))
+    assert r["error_code"] == "LINK_JSON_INVALID" and "attenuator_controls" in r["location"], r
 
-    r = _check_project(_link(switch_bits=[{"instance": "SW1", "bits": "1"}],
+    r = _check_project(_link(switch_controls=[{"instance": "SW1", "control": 1}],
                              lo=[{"instance": "MIX1", "freq_ghz": [29.1, 33.1], "power_dbm": 4,
                                   "direction": "down", "mode": "low", "sweep_mode": "tracking",
-                                  "switch_bits": [{"instance": "SW1", "bits": "1"}]}]))
-    assert r["error_code"] == "LINK_JSON_INVALID" and "lo[0].switch_bits[0].instance" in r["location"], r
+                                  "switch_controls": [{"instance": "SW1", "control": 1}]}]))
+    assert r["error_code"] == "LINK_JSON_INVALID" and "lo[0].switch_controls[0].instance" in r["location"], r
 
     two_lo = [{"instance": "MIX1", "freq_ghz": [29.1, 33.1], "power_dbm": 4,
                "direction": "down", "mode": "low", "sweep_mode": "tracking",
-               "switch_bits": [{"instance": "LOSW", "bits": "10"}]},
+               "switch_controls": [{"instance": "LOSW", "control": 2}]},
               {"instance": "MIX2", "freq_ghz": [2.4, 2.4], "power_dbm": 4,
                "direction": "down", "mode": "high", "sweep_mode": "fixed",
-               "switch_bits": [{"instance": "LOSW", "bits": "01"}]}]
+               "switch_controls": [{"instance": "LOSW", "control": 1}]}]
     r = _check_project(_link(lo=two_lo))
-    assert r["error_code"] == "LINK_JSON_INVALID" and "Bits 必须一致" in r["message"], r
+    assert r["error_code"] == "LINK_JSON_INVALID" and "control 必须一致" in r["message"], r
 
 
 def test_non_dict_indicator_rejected():
@@ -197,13 +203,78 @@ def test_lo_required_fields_and_enums():
     assert r["error_code"] == "LINK_JSON_INVALID" and "direction" in r["message"], r
 
 
-def test_switch_bits_and_attenuator_bits_shape():
-    r = _check_project(_link(switch_bits=[{"instance": "SW1", "bits": "12"}]))
-    assert r["error_code"] == "LINK_JSON_INVALID" and "0/1" in r["message"], r
-    r = _check_project(_link(attenuator_bits=[{"instance": "", "bits": "1"}]))
-    assert r["error_code"] == "LINK_JSON_INVALID" and "instance" in r["message"], r
-    assert _check_project(_link(switch_bits=[{"instance": "SW1", "bits": "101"}],
-                                attenuator_bits=[{"instance": "ATT1", "bits": "000000"}])) is None
+@pytest.mark.parametrize("control", ["1", True, -1, 1.0, 1.5, None])
+def test_control_requires_nonnegative_integer(control):
+    r = _check_project(_link(switch_controls=[{"instance": "SW1", "control": control}]))
+    assert r["error_code"] == "LINK_JSON_INVALID"
+    assert r["location"] == "links[0].switch_controls[0].control"
+
+
+def test_rejects_legacy_controls_at_all_levels():
+    project = _link(switch_bits=[], attenuator_controls=[{"instance": "ATT1", "bits": "01"}])
+    link = project["links"][0]
+    link["lo"][0]["switch_bits"] = []
+    link["indicators"] = [{"name": "通道间隔离度", "victim": {
+        "in_port": 3, "out_port": 4, "attenuator_bits": None,
+        "lo": [{"instance": "MIX2", "switch_bits": []}],
+    }}]
+    errors = _check_project(project)["all_errors"]
+    assert {e["location"] for e in errors} == {
+        "links[0].switch_bits", "links[0].attenuator_controls[0].bits", "links[0].lo[0].switch_bits",
+        "links[0].indicators[0].victim.attenuator_bits", "links[0].indicators[0].victim.lo[0].switch_bits",
+    }
+
+
+def test_phase_shifter_conflicts_and_malformed_lo_controls():
+    project = _link(switch_controls=[{"instance": "SW1", "control": 0}],
+                    phase_shifter_controls=[{"instance": "SW1", "control": 0}])
+    project["links"][0]["lo"][0]["switch_controls"] = 1
+    errors = _check_project(project)["all_errors"]
+    assert {e["location"] for e in errors} == {"links[0].phase_shifter_controls", "links[0].lo[0].switch_controls"}
+
+
+def _lo_sweep_project():
+    project = _link(input_freq_ghz=[1.1, 1.1, 1.0])
+    project["links"][0]["lo"][0].update(
+        freq_ghz=[4.8, 5.6], direction="up", mode="difference", sweep_mode="sweep", step_freq_ghz=0.2,
+    )
+    return project
+
+
+@pytest.mark.parametrize("step", [0, -0.1, float("inf"), float("nan"), True, "0.2"])
+def test_lo_sweep_requires_finite_positive_step(step):
+    project = _lo_sweep_project()
+    project["links"][0]["lo"][0]["step_freq_ghz"] = step
+    assert _check_project(project)["location"] == "links[0].lo[0].step_freq_ghz"
+
+
+def test_lo_sweep_requires_one_stage_and_single_tone():
+    project = _lo_sweep_project()
+    link = project["links"][0]
+    other = dict(link["lo"][0], instance="MIX2")
+    link["lo"].append(other)
+    link["input_freq_ghz"] = [1.1, 1.2, 0.1]
+    del link["lo"][0]["step_freq_ghz"]
+    errors = _check_project(project)["all_errors"]
+    assert {e.get("location") or e.get("missing_field") for e in errors} == {
+        "links[0].lo", "links[0].input_freq_ghz", "step_freq_ghz",
+    }
+
+
+@pytest.mark.parametrize("mode", ["fixed", "tracking"])
+def test_lo_sweep_step_is_rejected_for_other_modes(mode):
+    project = _lo_sweep_project()
+    project["links"][0]["lo"][0].update(sweep_mode=mode, freq_ghz=[5, 5])
+    assert _check_project(project)["location"] == "links[0].lo[0].step_freq_ghz"
+
+
+@pytest.mark.parametrize("name", ["镜像抑制", "输入P1dB", "输出P1dB", "Psat"])
+def test_lo_sweep_rejects_unsupported_indicators(name):
+    project = _lo_sweep_project()
+    project["links"][0]["indicators"] = [{"name": name}]
+    result = _check_project(project)
+    assert result["location"] == "links[0].indicators[0].name"
+    assert "fixed" in result["message"]
 
 
 def test_victim_shape():
@@ -349,9 +420,11 @@ def test_all_conditions_failed_is_error(tmp_path, monkeypatch):
 
 # ── 网表一致性预检：端口 / 开关实例 / LO 数量 ────────────────────────────────
 _NETLIST = """Options ResourceUsage=yes
-TableMixer:MIX1 N__1 N__2 N__3 Bits="0"  Model="M"  Temp=25
-LinearDevice:SW1 N__4 N__5 Bits="0"  Model="SW"  Temp=25
-AmplifierDevice:AMP1 N__6 N__7 Bits="0"  Model="A"  Temp=25
+MixerDevice:MIX1 N__1 N__2 N__3 IN_Freq=FREQ LO_Freq=LO Model="M" Temp=25
+LinearDevice:SW1 N__4 N__5 Control=0 Model="SW" Temp=25
+LinearDevice:ATT1 N__6 N__7 Control=0 Model="A" Temp=25
+LinearDevice:PS1 N__5 N__6 Control=0 Model="PS" Temp=25
+LinearDevice:LOSW N__8 N__9 Control=1 Model="LOS" Temp=25
 Port:P1 N__1 0 Num=1 Z=50 Ohm
 Port:P2 N__7 0 Num=2 Z=50 Ohm
 Port:PLO N__3 0 Num=3 Z=50 Ohm
@@ -373,7 +446,7 @@ def _project_with(**over):
 def test_read_netlist_facts(tmp_path):
     facts = _read_netlist_facts(_netlist_file(tmp_path))
     assert facts["ports"] == {1, 2, 3}
-    assert facts["switches"] == {"MIX1", "SW1", "AMP1"}
+    assert facts["controls"] == {"SW1", "ATT1", "PS1", "LOSW"}
     assert facts["mixers"] == 1
 
 
@@ -384,35 +457,47 @@ def test_port_not_found(tmp_path):
 
 def test_switch_not_found(tmp_path):
     p = _project_with()
-    p["links"][0]["switch_bits"] = [{"instance": "NOPE", "bits": "1"}]
+    p["links"][0]["switch_controls"] = [{"instance": "NOPE", "control": 1}]
     r = _check_netlist_consistency(p, _netlist_file(tmp_path))
     assert r["error_code"] == "SWITCH_NOT_FOUND", r
 
 
-def test_attenuator_bits_instance_checked_against_netlist(tmp_path):
-    """衰减器实例名写错也要拦（此前只校验 switch_bits）。"""
+def test_attenuator_controls_instance_checked_against_netlist(tmp_path):
+    """衰减器实例名写错也要拦（此前只校验 switch_controls）。"""
     p = _project_with()
-    p["links"][0]["attenuator_bits"] = [{"instance": "NOPE_ATT", "bits": "000000"}]
+    p["links"][0]["attenuator_controls"] = [{"instance": "NOPE_ATT", "control": 0}]
     r = _check_netlist_consistency(p, _netlist_file(tmp_path))
     assert r["error_code"] == "SWITCH_NOT_FOUND", r
-    assert "attenuator_bits" in r["message"], r
+    assert "attenuator_controls" in r["message"], r
 
 
-def test_lo_switch_bits_instance_checked_against_netlist(tmp_path):
+def test_lo_switch_controls_instance_checked_against_netlist(tmp_path):
     """LO 链路上的开关实例同样要在网表里。"""
     p = _project_with()
-    p["links"][0]["lo"][0]["switch_bits"] = [{"instance": "NOPE_LO_SW", "bits": "1"}]
+    p["links"][0]["lo"][0]["switch_controls"] = [{"instance": "NOPE_LO_SW", "control": 1}]
     r = _check_netlist_consistency(p, _netlist_file(tmp_path))
     assert r["error_code"] == "SWITCH_NOT_FOUND", r
-    assert "lo[0].switch_bits" in r["message"], r
+    assert "lo[0].switch_controls" in r["message"], r
 
 
-def test_attenuator_and_lo_switch_valid_instances_pass(tmp_path):
-    """网表里确实带 Bits 的实例（含衰减器 AMP1）不该被误拦。"""
-    p = _project_with()
-    p["links"][0]["attenuator_bits"] = [{"instance": "AMP1", "bits": "000000"}]
-    p["links"][0]["lo"][0]["switch_bits"] = [{"instance": "SW1", "bits": "1"}]
-    assert _check_netlist_consistency(p, _netlist_file(tmp_path)) is None
+def test_phase_shifter_and_victim_controls_checked_against_netlist(tmp_path):
+    project = _link(phase_shifter_controls=[{"instance": "UNKNOWN_PS", "control": 0}])
+    project["links"][0]["indicators"] = [{"name": "通道间隔离度", "victim": {
+        "in_port": 3, "out_port": 2, "lo": [{"instance": "MIX1", "switch_controls": [
+            {"instance": "UNKNOWN_LO_SW", "control": 1},
+        ]}],
+    }}]
+    result = _check_netlist_consistency(project, _netlist_file(tmp_path))
+    assert [error["error_code"] for error in result["all_errors"]] == ["SWITCH_NOT_FOUND"] * 2
+    assert "links[0].phase_shifter_controls[0].instance" in result["all_errors"][0]["message"]
+    assert "links[0].indicators[0].victim.lo[0].switch_controls[0].instance" in result["all_errors"][1]["message"]
+
+
+def test_netlist_with_only_legacy_bits_cannot_apply_controls(tmp_path):
+    netlist = tmp_path / "netlist.log"
+    netlist.write_text('LinearDevice:SW1 A B Bits="0"\n', encoding="utf-8")
+    result = _check_netlist_consistency(_link(switch_controls=[{"instance": "SW1", "control": 1}]), netlist)
+    assert result["error_code"] == "SWITCH_NOT_FOUND" and "Control" in result["message"]
 
 
 def test_lo_count_exceeds_netlist_mixers(tmp_path):
@@ -437,7 +522,7 @@ def test_empty_links_rejected(tmp_path):
 
 def test_netlist_check_collects_all_errors(tmp_path):
     p = _project_with(in_port=9)
-    p["links"][0]["switch_bits"] = [{"instance": "NOPE", "bits": "1"}]
+    p["links"][0]["switch_controls"] = [{"instance": "NOPE", "control": 1}]
     p["links"][0]["lo"] = [{"instance": "MIX1", "freq_ghz": [1, 1], "power_dbm": 0,
                             "direction": "down", "mode": "low", "sweep_mode": "fixed"}] * 2
     r = _check_netlist_consistency(p, _netlist_file(tmp_path))
@@ -611,23 +696,49 @@ def test_model_limit_note_only_for_model_capability_hints():
     assert "调高" in _INCOMPLETE_HINTS["输入P1dB"]
 
 
-def test_multistage_note_flags_single_stage_noise_and_image():
-    """多级链路上 噪声/镜像抑制 仍按单级反算 → 必须给 warning；单级链路不打扰。"""
-    from servers.simulation_tool.mixer_simulation import _multistage_note
+def test_mcp_controls_and_lo_gain_axis(tmp_path, monkeypatch):
+    import servers.simulation_tool.mixer_simulation as mixer_mod
 
-    two_stage = {"lo": [{"instance": "MIX1"}, {"instance": "HBM1"}],
-                 "indicators": [{"name": "噪声"}, {"name": "镜像抑制"}, {"name": "变频增益"}]}
-    note = _multistage_note([two_stage])
-    assert "单级" in note and "噪声" in note and "镜像抑制" in note, note
-    assert "变频增益" not in note, note
-    assert "calculate_cascade" in note, note
+    epp = tmp_path / "p.epp"
+    epp.touch()
+    _netlist_file(tmp_path)
+    project = _lo_sweep_project()
+    project["epp"] = str(epp)
+    link = project["links"][0]
+    link.update(switch_controls=[{"instance": "SW1", "control": 1}],
+                attenuator_controls=[{"instance": "ATT1", "control": 0}],
+                phase_shifter_controls=[{"instance": "PS1", "control": 0}])
+    link["lo"][0]["switch_controls"] = [{"instance": "LOSW", "control": 2}]
 
-    single = {"lo": [{"instance": "MIX1"}], "indicators": [{"name": "噪声"}]}
-    assert _multistage_note([single]) == ""
+    def fake_run_exe(exe, args, timeout):
+        payload = json.loads(Path(args[args.index("--project") + 1]).read_text(encoding="utf-8"))
+        assert payload == project
+        return {"json": {"status": "ok", "condition_count": 1, "results": [{
+            "link_index": 0, "status": "ok", "indicator": "变频增益", "postprocess": {"sweep_var": "LO", "points": [
+                {"input_freq_ghz": 1.1, "sweep_freq_ghz": 4.8, "output_freq_ghz": 3.7, "gain_db": 2.0},
+                {"input_freq_ghz": 1.1, "sweep_freq_ghz": 5.0, "output_freq_ghz": 3.9, "gain_db": 2.1},
+            ]},
+        }]}}
 
-    two_stage_no_affected = {"lo": [{"instance": "MIX1"}, {"instance": "HBM1"}],
-                             "indicators": [{"name": "变频增益"}]}
-    assert _multistage_note([two_stage_no_affected]) == ""
+    monkeypatch.setattr(mixer_mod, "run_exe", fake_run_exe)
+    monkeypatch.setattr(mixer_mod, "tcp_port_open", lambda *args: True)
+    result = asyncio.run(mcp._tool_manager.call_tool(
+        "run_mixer_simulation", {"project": project, "out_dir": str(tmp_path / "out")},
+    ))
+    if isinstance(result, tuple):
+        result = result[1]
+    assert result["success"] is True
+    points = result["gain_points"]
+    assert [(p["input_freq_ghz"], p["sweep_freq_ghz"], p["sweep_var"]) for p in points] == [
+        (1.1, 4.8, "LO"), (1.1, 5.0, "LO"),
+    ]
+
+    link["switch_bits"] = None
+    rejected = asyncio.run(mcp._tool_manager.call_tool(
+        "run_mixer_simulation", {"project": project, "out_dir": str(tmp_path / "out")},
+    ))
+    assert rejected.isError is True
+    assert rejected.structuredContent["location"] == "links[0].switch_bits"
 
 
 def test_mixer_types_cover_mixerwithlo(tmp_path):

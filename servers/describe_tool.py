@@ -5,10 +5,8 @@
 * MCP `tools/list` 只暴露 docstring **首行**（`Tool.description`，例：`filter_order_lowpass`
   只有 24 字），完整 docstring（603 字，含「用法」、Args、Returns）agent 看不到。
 * 参数级 description 已由 FastMCP 从 docstring 的 `Args:` 自动生成，所以**简单参数能填对**。
-* 但 `list` 型参数的元素结构是 `{"items": {}}` —— `run_mixer_simulation.links` 要
-  `name/direction/f_rf/f_if/bw/pin/p_lo` + `stages[]`，`filter_order_*` 的
-  `stopband_specs` 要 `[f, A]` 或 `[f_lo, f_hi, A]`，schema 里一个字都没有 ⇒
-  agent 只能猜，猜不中就跑去翻仓库/反编译。
+* 对复杂参数，字段树和整套示例可以补足调用上下文。例如混频工程的控制项、独立扫 LO 约束，
+  以及 `filter_order_*` 的 `[f, A]` 和 `[f_lo, f_hi, A]` 阻带规范。
 
 本模块把这些缺口补上：`describe_tool(name)` 回完整 docstring + 参数表（含数组元素提示）
 + **最小可运行示例**（复杂参数手写，其余自动骨架）+ 相似名建议（工具名拼错也能自愈）。
@@ -38,18 +36,19 @@ _EXAMPLES: dict[str, Any] = {
                 {
                     "in_port": 1,
                     "out_port": 2,
-                    "input_freq_ghz": [33, 37, 0.04],
+                    "input_freq_ghz": [1.1, 1.1, 1.0],
                     "input_power_dbm": -30,
                     "orders": {"FREQ": 5, "LO": 5},
-                    "lo": [{"instance": "<混频器实例名>", "freq_ghz": [29.1, 33.1], "power_dbm": 4,
-                            "direction": "down", "mode": "low", "sweep_mode": "tracking",
-                            "output_bw_ghz": 0.4}],
-                    "switch_bits": [{"instance": "<开关实例名>", "bits": "1"}],
+                    "lo": [{"instance": "<混频器实例名>", "freq_ghz": [4.8, 5.6], "power_dbm": 2.2,
+                            "direction": "up", "mode": "difference", "sweep_mode": "sweep",
+                            "step_freq_ghz": 0.2}],
+                    "switch_controls": [{"instance": "<开关实例名>", "control": 1}],
+                    "attenuator_controls": [{"instance": "<衰减器实例名>", "control": 0}],
+                    "phase_shifter_controls": [{"instance": "<移相器实例名>", "control": 0}],
                     "indicators": [
                         {"name": "变频增益"},
-                        {"name": "镜像抑制"},
-                        {"name": "带外杂散", "output_freq_ghz": [0.06, 0.08]},
-                        {"name": "噪声"},
+                        {"name": "增益平坦度"},
+                        {"name": "带外杂散", "output_freq_ghz": [3.7, 4.5]},
                     ],
                 }
             ],

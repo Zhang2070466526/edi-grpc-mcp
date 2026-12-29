@@ -105,7 +105,7 @@
 - `replace_schematic_components_from_csv` — 按 CSV 批量替换工程原理图下的器件。先用 export_schematic_components_to_csv 导出、改好后传回。
 - `run_laspcem_solve_async` — 提交 LASPCEM 求解任务（异步，立即返回 task_id）。
 - `run_laspcem_solve_batch_async` — 批量求解 + 导出：一次提交多个 .sem（如 import_aedt_as_sem 返回的 sem_paths），串行跑完逐个出 sNp。
-- `run_mixer_simulation` — 执行混频链路仿真（含混频器、LO 本振、上下变频，14 个指标）。不含变频的纯链路请用 run_tr_simulation。
+- `run_mixer_simulation` — 执行混频链路仿真（上下变频、多通道、独立扫 LO，14 个指标）。纯射频链路使用 run_tr_simulation。
 - `run_schematic_layout` — 按指定端点执行原理图优化布局（器件重排布 + 网络重布线 + 保存工程）。
 - `run_tr_simulation` — 跑 TR 收发链路仿真（纯链路：增益/噪声/P−1dB，不含混频器与变频）。有混频/本振/镜像指标请用 run_mixer_simulation。
 - `search_personal_models` — 个人模型库检索（自己导入的件）：按子类列出型号与参数。官方件在公共库，用 search_public_models。

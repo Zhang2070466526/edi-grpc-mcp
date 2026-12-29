@@ -11,14 +11,14 @@
         0.1
       ],
       "input_power_dbm": -60,
-      "switch_bits": [
+      "switch_controls": [
         {
           "instance": "NC1628C_1121",
-          "bits": "1"
+          "control": 1
         },
         {
           "instance": "NC1628C_1122",
-          "bits": "1"
+          "control": 1
         }
       ],
       "lo": [

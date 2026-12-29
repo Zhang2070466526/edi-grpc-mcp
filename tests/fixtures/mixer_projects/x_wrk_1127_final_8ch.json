@@ -11,22 +11,22 @@
         0.1
       ],
       "input_power_dbm": -60.0,
-      "switch_bits": [
+      "switch_controls": [
         {
           "instance": "NC16133C_1181",
-          "bits": "01"
+          "control": 1
         },
         {
           "instance": "NC16133C_1182",
-          "bits": "10"
+          "control": 2
         },
         {
           "instance": "NC16133C_1183",
-          "bits": "01"
+          "control": 1
         },
         {
           "instance": "NC1631C_112PD1",
-          "bits": "1"
+          "control": 1
         }
       ],
       "lo": [
@@ -127,22 +127,22 @@
           "victim": {
             "in_port": 2,
             "out_port": 11,
-            "switch_bits": [
+            "switch_controls": [
               {
                 "instance": "NC16133C_1181",
-                "bits": "01"
+                "control": 1
               },
               {
                 "instance": "NC16133C_1182",
-                "bits": "10"
+                "control": 2
               },
               {
                 "instance": "NC16133C_1183",
-                "bits": "01"
+                "control": 1
               },
               {
                 "instance": "NC1631C_112PD1",
-                "bits": "1"
+                "control": 1
               }
             ],
             "lo": [
@@ -170,22 +170,22 @@
         0.1
       ],
       "input_power_dbm": -60.0,
-      "switch_bits": [
+      "switch_controls": [
         {
           "instance": "NC16133C_1181",
-          "bits": "01"
+          "control": 1
         },
         {
           "instance": "NC16133C_1182",
-          "bits": "10"
+          "control": 2
         },
         {
           "instance": "NC16133C_1183",
-          "bits": "01"
+          "control": 1
         },
         {
           "instance": "NC1631C_112PD1",
-          "bits": "1"
+          "control": 1
         }
       ],
       "lo": [
@@ -286,22 +286,22 @@
           "victim": {
             "in_port": 3,
             "out_port": 10,
-            "switch_bits": [
+            "switch_controls": [
               {
                 "instance": "NC16133C_1181",
-                "bits": "01"
+                "control": 1
               },
               {
                 "instance": "NC16133C_1182",
-                "bits": "10"
+                "control": 2
               },
               {
                 "instance": "NC16133C_1183",
-                "bits": "01"
+                "control": 1
               },
               {
                 "instance": "NC1631C_112PD1",
-                "bits": "1"
+                "control": 1
               }
             ],
             "lo": [
@@ -329,22 +329,22 @@
         0.1
       ],
       "input_power_dbm": -60.0,
-      "switch_bits": [
+      "switch_controls": [
         {
           "instance": "NC16133C_1181",
-          "bits": "01"
+          "control": 1
         },
         {
           "instance": "NC16133C_1182",
-          "bits": "10"
+          "control": 2
         },
         {
           "instance": "NC16133C_1183",
-          "bits": "01"
+          "control": 1
         },
         {
           "instance": "NC1631C_112PD1",
-          "bits": "1"
+          "control": 1
         }
       ],
       "lo": [
@@ -445,22 +445,22 @@
           "victim": {
             "in_port": 4,
             "out_port": 9,
-            "switch_bits": [
+            "switch_controls": [
               {
                 "instance": "NC16133C_1181",
-                "bits": "01"
+                "control": 1
               },
               {
                 "instance": "NC16133C_1182",
-                "bits": "10"
+                "control": 2
               },
               {
                 "instance": "NC16133C_1183",
-                "bits": "01"
+                "control": 1
               },
               {
                 "instance": "NC1631C_112PD1",
-                "bits": "1"
+                "control": 1
               }
             ],
             "lo": [
@@ -488,22 +488,22 @@
         0.1
       ],
       "input_power_dbm": -60.0,
-      "switch_bits": [
+      "switch_controls": [
         {
           "instance": "NC16133C_1181",
-          "bits": "01"
+          "control": 1
         },
         {
           "instance": "NC16133C_1182",
-          "bits": "10"
+          "control": 2
         },
         {
           "instance": "NC16133C_1183",
-          "bits": "01"
+          "control": 1
         },
         {
           "instance": "NC1631C_112PD1",
-          "bits": "1"
+          "control": 1
         }
       ],
       "lo": [
@@ -604,22 +604,22 @@
           "victim": {
             "in_port": 5,
             "out_port": 8,
-            "switch_bits": [
+            "switch_controls": [
               {
                 "instance": "NC16133C_1181",
-                "bits": "01"
+                "control": 1
               },
               {
                 "instance": "NC16133C_1182",
-                "bits": "10"
+                "control": 2
               },
               {
                 "instance": "NC16133C_1183",
-                "bits": "01"
+                "control": 1
               },
               {
                 "instance": "NC1631C_112PD1",
-                "bits": "1"
+                "control": 1
               }
             ],
             "lo": [
@@ -647,22 +647,22 @@
         0.1
       ],
       "input_power_dbm": -60.0,
-      "switch_bits": [
+      "switch_controls": [
         {
           "instance": "NC16133C_1181",
-          "bits": "01"
+          "control": 1
         },
         {
           "instance": "NC16133C_1182",
-          "bits": "10"
+          "control": 2
         },
         {
           "instance": "NC16133C_1183",
-          "bits": "01"
+          "control": 1
         },
         {
           "instance": "NC1631C_112PD1",
-          "bits": "1"
+          "control": 1
         }
       ],
       "lo": [
@@ -763,22 +763,22 @@
           "victim": {
             "in_port": 1,
             "out_port": 12,
-            "switch_bits": [
+            "switch_controls": [
               {
                 "instance": "NC16133C_1181",
-                "bits": "01"
+                "control": 1
               },
               {
                 "instance": "NC16133C_1182",
-                "bits": "10"
+                "control": 2
               },
               {
                 "instance": "NC16133C_1183",
-                "bits": "01"
+                "control": 1
               },
               {
                 "instance": "NC1631C_112PD1",
-                "bits": "1"
+                "control": 1
               }
             ],
             "lo": [
@@ -806,22 +806,22 @@
         0.1
       ],
       "input_power_dbm": -32.0,
-      "switch_bits": [
+      "switch_controls": [
         {
           "instance": "NC16133C_1181",
-          "bits": "01"
+          "control": 1
         },
         {
           "instance": "NC16133C_1182",
-          "bits": "10"
+          "control": 2
         },
         {
           "instance": "NC16133C_1183",
-          "bits": "01"
+          "control": 1
         },
         {
           "instance": "NC1631C_112PD1",
-          "bits": "1"
+          "control": 1
         }
       ],
       "lo": [
@@ -922,22 +922,22 @@
           "victim": {
             "in_port": 5,
             "out_port": 8,
-            "switch_bits": [
+            "switch_controls": [
               {
                 "instance": "NC16133C_1181",
-                "bits": "01"
+                "control": 1
               },
               {
                 "instance": "NC16133C_1182",
-                "bits": "10"
+                "control": 2
               },
               {
                 "instance": "NC16133C_1183",
-                "bits": "01"
+                "control": 1
               },
               {
                 "instance": "NC1631C_112PD1",
-                "bits": "1"
+                "control": 1
               }
             ],
             "lo": [
@@ -965,22 +965,22 @@
         0.1
       ],
       "input_power_dbm": -6.0,
-      "switch_bits": [
+      "switch_controls": [
         {
           "instance": "NC16133C_1181",
-          "bits": "01"
+          "control": 1
         },
         {
           "instance": "NC16133C_1182",
-          "bits": "01"
+          "control": 1
         },
         {
           "instance": "NC16133C_1183",
-          "bits": "10"
+          "control": 2
         },
         {
           "instance": "NC1631C_112PD1",
-          "bits": "1"
+          "control": 1
         }
       ],
       "lo": [
@@ -1088,22 +1088,22 @@
         0.1
       ],
       "input_power_dbm": -6.0,
-      "switch_bits": [
+      "switch_controls": [
         {
           "instance": "NC16133C_1181",
-          "bits": "10"
+          "control": 2
         },
         {
           "instance": "NC16133C_1182",
-          "bits": "01"
+          "control": 1
         },
         {
           "instance": "NC16133C_1183",
-          "bits": "01"
+          "control": 1
         },
         {
           "instance": "NC1631C_112PD1",
-          "bits": "1"
+          "control": 1
         }
       ],
       "lo": [

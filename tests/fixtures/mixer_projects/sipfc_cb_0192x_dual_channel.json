@@ -11,14 +11,14 @@
         0.1
       ],
       "input_power_dbm": -30.0,
-      "switch_bits": [
+      "switch_controls": [
         {
           "instance": "HGC1011",
-          "bits": "10"
+          "control": 2
         },
         {
           "instance": "HGC1012",
-          "bits": "10"
+          "control": 2
         }
       ],
       "lo": [
@@ -107,14 +107,14 @@
           "victim": {
             "in_port": 6,
             "out_port": 3,
-            "switch_bits": [
+            "switch_controls": [
               {
                 "instance": "HGC1013",
-                "bits": "10"
+                "control": 2
               },
               {
                 "instance": "HGC1014",
-                "bits": "10"
+                "control": 2
               }
             ],
             "lo": [
@@ -139,14 +139,14 @@
         0.1
       ],
       "input_power_dbm": -30.0,
-      "switch_bits": [
+      "switch_controls": [
         {
           "instance": "HGC1013",
-          "bits": "10"
+          "control": 2
         },
         {
           "instance": "HGC1014",
-          "bits": "10"
+          "control": 2
         }
       ],
       "lo": [
@@ -235,14 +235,14 @@
           "victim": {
             "in_port": 5,
             "out_port": 1,
-            "switch_bits": [
+            "switch_controls": [
               {
                 "instance": "HGC1011",
-                "bits": "10"
+                "control": 2
               },
               {
                 "instance": "HGC1012",
-                "bits": "10"
+                "control": 2
               }
             ],
             "lo": [

@@ -48,6 +48,11 @@ def test_mixer_project_param_has_handwritten_example():
     link = ex["project"]["links"][0]
     assert {"in_port", "out_port", "input_freq_ghz", "input_power_dbm", "orders", "lo", "indicators"} <= set(link)
     assert {"instance", "freq_ghz", "power_dbm", "direction", "mode", "sweep_mode"} <= set(link["lo"][0])
+    assert link["lo"][0]["sweep_mode"] == "sweep"
+    assert link["phase_shifter_controls"][0]["control"] == 0
+    from servers.simulation_tool.mixer_simulation import _check_project
+
+    assert _check_project(ex["project"]) is None
 
 
 def test_mixer_project_schema_is_explicit_in_tools_list():
@@ -67,7 +72,17 @@ def test_mixer_project_schema_is_explicit_in_tools_list():
     assert {"in_port", "out_port", "input_freq_ghz", "input_power_dbm", "orders", "lo"} <= set(link_obj["properties"])
     lo = link_obj["properties"]["lo"]
     lo_arr = next(a for a in (lo.get("anyOf") or [lo]) if a.get("type") == "array")
-    assert {"instance", "freq_ghz", "power_dbm", "direction", "mode", "sweep_mode"} <= set(lo_arr["items"]["properties"])
+    lo_props = lo_arr["items"]["properties"]
+    assert {"instance", "freq_ghz", "power_dbm", "direction", "mode", "sweep_mode",
+            "step_freq_ghz", "switch_controls"} <= set(lo_props)
+    sweep = next(a for a in lo_props["sweep_mode"]["anyOf"] if a.get("type") == "string")
+    assert set(sweep["enum"]) == {"fixed", "tracking", "sweep"}
+    props = link_obj["properties"]
+    assert {"switch_controls", "attenuator_controls", "phase_shifter_controls"} <= props.keys()
+    phase = next(a for a in props["phase_shifter_controls"]["anyOf"] if a.get("type") == "array")
+    control = next(a for a in phase["items"]["properties"]["control"]["anyOf"] if a.get("type") == "integer")
+    assert control["minimum"] == 0
+    assert "switch_bits" not in props and "switch_bits" not in lo_props and "attenuator_bits" not in props
     # 自包含：不许留悬空 $ref
     import json as _json
     assert "$ref" not in _json.dumps(tool.parameters, ensure_ascii=False)
@@ -80,6 +95,8 @@ def test_describe_tool_gives_field_tree_for_nested_project():
     tree = " | ".join(row.get("field_tree") or [])
     assert "project.links[].in_port" in tree
     assert "project.links[].lo[]" in tree
+    assert "project.links[].lo[].step_freq_ghz" in tree
+    assert "project.links[].phase_shifter_controls[].control" in tree
 
 
 def test_empty_name_lists_all_tools():

@@ -10,36 +10,37 @@
 负责 —— 它给的是带 `location` / `missing_field` 的中文报错，比 pydantic 的 422 好用。
 这里只负责"把结构写进 schema"，不抢校验的活。
 
-**2026-12-02 对齐新版 exe（Mixer_Simulator使用说明.md）**：
-- `defaults` 包装层删除，链路参数平铺到 link 顶层；
-- `lo[]` 每级新增 `instance` / `direction` / `mode` / `sweep_mode` / `switch_bits`；
-- `orders` 从指标级上移到**链路级**；
-- 指标去掉 `orders` / `frequency_sweep_ghz` / `tone_frequencies_ghz` / `peer_link`，
-  新增 `output_freq_ghz`（杂散）/ `victim`（隔离度）；「交调抑制」指标随新版移除（15→14）。
-
-注意：`model_dump(exclude_none=True)` 会丢掉未提供的字段，因此下游校验仍能看出"缺字段"。
+参数表包含整数 `control`、移相器、独立扫 LO 和受害链路。
 """
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class SwitchBit(BaseModel):
-    """开关 / 衰减器挡位（bits 原样透传）。"""
+class ControlSetting(BaseModel):
+    """开关、衰减器或移相器的十进制挡位。"""
 
     model_config = ConfigDict(extra="allow")
 
-    instance: str | None = Field(default=None, description="器件实例名（如 SW1 / ATT1）")
-    bits: str | None = Field(default=None, description='挡位字符串，只含 0 和 1，如 "01"')
+    instance: str | None = Field(default=None, description="器件实例名（如 SW1 / ATT1 / PS1）")
+    control: int | None = Field(default=None, strict=True, ge=0, description="非负十进制整数挡位")
 
 
-class LoStage(BaseModel):
-    """一级本振（按信号路径混频器顺序，一个混频器一项）。"""
+class LoPath(BaseModel):
+    """混频器实例和本级 LO 通路开关，受害链路使用这两个字段。"""
 
     model_config = ConfigDict(extra="allow")
 
     instance: str | None = Field(default=None, description="混频器网表实例名（如 MIX1）")
+    switch_controls: list[ControlSetting] | None = Field(default=None, description="该级 LO 通路的开关控制项")
+
+
+class LoStage(LoPath):
+    """一级本振，按信号路径中的混频器顺序填写。"""
+
     freq_ghz: list[float] | None = Field(
         default=None, description="本振频率范围 [min, max] GHz；sweep_mode=fixed 时 min==max")
     power_dbm: float | None = Field(default=None, description="本振功率 dBm")
@@ -48,12 +49,13 @@ class LoStage(BaseModel):
     mode: str | None = Field(
         default=None,
         description="下变频 `low`(IF=RF-LO)/`high`(IF=LO-RF)；上变频 `sum`(RF=IF+LO)/`difference`(RF=LO-IF)")
-    sweep_mode: str | None = Field(
-        default=None, description="`fixed`（固定本振）或 `tracking`（跟踪扫频）")
+    sweep_mode: Literal["fixed", "tracking", "sweep"] | None = Field(
+        default=None, description="fixed 固定本振，tracking 跟踪扫频，sweep 独立扫 LO。每条链路最多一个 sweep LO")
+    step_freq_ghz: float | None = Field(
+        default=None, strict=True, gt=0, allow_inf_nan=False,
+        description="独立扫 LO 的步长（GHz），仅 sweep 模式填写且必填")
     output_bw_ghz: float | None = Field(
-        default=None, description="末级输出中频带宽 GHz；仅末级可给，用于单通道线性动态范围")
-    switch_bits: list[SwitchBit] | None = Field(
-        default=None, description="LO 链路多掷开关状态")
+        default=None, description="末级输出带宽 GHz，用于单通道线性动态范围")
 
 
 class VictimLink(BaseModel):
@@ -63,10 +65,10 @@ class VictimLink(BaseModel):
 
     in_port: int | None = Field(default=None, description="受害输入端口号")
     out_port: int | None = Field(default=None, description="受害输出端口号")
-    switch_bits: list[SwitchBit] | None = Field(default=None, description="受害链路信号开关状态")
-    attenuator_bits: list[SwitchBit] | None = Field(default=None, description="受害链路衰减器挡位")
-    lo: list[LoStage] | None = Field(
-        default=None, description="受害链路各级本振（与源链路级数一致；只需 instance 与必要的 switch_bits）")
+    switch_controls: list[ControlSetting] | None = Field(default=None, description="受害链路信号开关控制项")
+    attenuator_controls: list[ControlSetting] | None = Field(default=None, description="受害链路衰减器控制项")
+    lo: list[LoPath] | None = Field(
+        default=None, description="受害链路各级本振，与源链路逐级对应，共用同一级外部 LO 端口")
 
 
 class IndicatorSpec(BaseModel):
@@ -96,7 +98,7 @@ class MixerLink(BaseModel):
     in_port: int | None = Field(default=None, description="输入端口号（≥1，不能等于 out_port）")
     out_port: int | None = Field(default=None, description="输出端口号（必须连到具名网络，如 Out1）")
     input_freq_ghz: list[float] | None = Field(
-        default=None, description="输入频率范围 [start, stop, step] GHz（start>0、start<=stop、step>0）")
+        default=None, description="输入频率范围 [start, stop, step] GHz（start>0、start<=stop、step>0）。独立扫 LO 时 start==stop")
     input_power_dbm: float | None = Field(default=None, description="默认输入功率 dBm")
     lo: list[LoStage] | None = Field(
         default=None, description="本振数组（非空，按信号路径混频器顺序一一配对）")
@@ -104,10 +106,10 @@ class MixerLink(BaseModel):
         default=None, description='HB 阶数（链路级，全部 HB 指标共用）：单级 {"FREQ":5,"LO":5}；'
                                   '多级按该链路 lo[] 的级数逐个给 {"FREQ":5,"LO1":5,"LO2":5}'
                                   '（多通道工程网表混频器更多，但每条路径仍按自己的 lo[] 算）')
-    switch_bits: list[SwitchBit] | None = Field(
-        default=None, description="信号链路多掷开关状态（省略则用网表默认值）")
-    attenuator_bits: list[SwitchBit] | None = Field(
-        default=None, description="信号链路衰减器挡位")
+    switch_controls: list[ControlSetting] | None = Field(
+        default=None, description="信号链路多掷开关控制项（省略则用网表默认值）")
+    attenuator_controls: list[ControlSetting] | None = Field(default=None, description="信号链路衰减器控制项")
+    phase_shifter_controls: list[ControlSetting] | None = Field(default=None, description="信号链路数控移相器控制项")
     indicators: list[IndicatorSpec] | None = Field(
         default=None, description="指标列表（≥1），name 取 14 个标准名之一")
 

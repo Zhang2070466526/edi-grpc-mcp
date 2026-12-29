@@ -21,7 +21,7 @@ from servers import mcp
 _GUIDES: dict[str, tuple[str, str, str]] = {
     "mixer-simulator": (
         "Mixer_Simulator使用说明.md", "Mixer Simulator Guide",
-        "混频链路仿真参数表：project 的 links/lo/orders/switch_bits/attenuator_bits 结构、14 指标名与逐指标必填字段。"),
+        "混频链路仿真参数表。支持整数 control、开关、衰减器、移相器、独立扫 LO 和 14 项指标。"),
     "tr-simulator": (
         "TR_Simulator使用说明.md", "TR Simulator Guide",
         "TR 收发链路仿真说明：13 个链路字段、23 个指标名与单位。"),

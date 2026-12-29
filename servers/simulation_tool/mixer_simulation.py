@@ -7,7 +7,7 @@ stdout 是 **GBK(cp936)** 单行摘要 JSON `{status, condition_count, runs}`（
 退出码：0 成功 / 2 参数或工程预检失败、仿真失败 / 1 参数表文件读不了（traceback）。
 
 参数表（--project JSON）结构：{name, epp, links:[{in_port, out_port, input_freq_ghz, input_power_dbm,
-orders, lo, switch_bits?, attenuator_bits?, indicators}]}，
+orders, lo, switch_controls?, attenuator_controls?, phase_shifter_controls?, indicators}]}，
 网表 netlist.log 固定从 epp 同目录读取，不在命令行传；component.json 不再是前置条件
 （2026-12-01 版 exe 已不读它，存在时只用来给「开关类实例」提示排序）。
 """
@@ -19,6 +19,7 @@ import math
 import re
 import shutil
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -73,6 +74,11 @@ _INDICATOR_REQUIRES: dict[str, tuple[str, ...]] = {
     "单通道线性动态范围": ("snr_min_db",),
 }
 
+_LO_SWEEP_UNSUPPORTED = frozenset({"镜像抑制", "输入P1dB", "输出P1dB", "Psat"})
+_VICTIM_CONTROL_FIELDS = ("switch_controls", "attenuator_controls")
+_LINK_CONTROL_FIELDS = (*_VICTIM_CONTROL_FIELDS, "phase_shifter_controls")
+_REMOVED_CONTROLS = {"switch_controls": "switch_bits", "attenuator_controls": "attenuator_bits"}
+
 
 #: 旧版参数表留下、新版 exe 会报「未定义字段」的指标级字段 → 提示文案
 _REMOVED_INDICATOR_FIELDS: dict[str, str] = {
@@ -110,7 +116,12 @@ _MINIMAL_PROJECT: str = (
 
 def _is_num(v: Any) -> bool:
     """有限数值（排除 bool、NaN、Inf）。"""
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+    if not isinstance(v, (int, float)) or isinstance(v, bool):
+        return False
+    try:
+        return math.isfinite(v)
+    except OverflowError:
+        return False
 
 
 def _range_reason(value: Any, *, allow_equal: bool = True, positive: bool = False) -> str:
@@ -164,7 +175,7 @@ def _invalid(where: str, reason: str) -> dict:
     """参数表结构不合法 → LINK_JSON_INVALID（带定位）。"""
     resp = error_response(
         "LINK_JSON_INVALID", f"{where} {reason}",
-        hint="逐项核对 links[i].in_port/out_port/input_freq_ghz/orders/lo/switch_bits/indicators 的结构；字段表见 describe_tool(run_mixer_simulation)",
+        hint="按 location 核对链路字段、LO 和 control 的结构；字段表见 describe_tool(run_mixer_simulation)",
     )
     resp["location"] = where
     return resp
@@ -182,11 +193,78 @@ def _aggregate(errors: list[dict]) -> dict | None:
     return head
 
 
-def _check_project(project: dict) -> dict | None:
-    """按新版 exe 说明书校验参数表：link 顶层字段 / lo / orders / switch_bits / attenuator_bits / indicators。
+def _control_groups(
+    chain: dict, label: str, fields: tuple[str, ...],
+) -> Iterator[tuple[dict, str, tuple[str, ...]]]:
+    yield chain, label, fields
+    lo = chain.get("lo")
+    if isinstance(lo, list):
+        for j, stage in enumerate(lo):
+            if isinstance(stage, dict):
+                yield stage, f"{label}.lo[{j}]", ("switch_controls",)
 
-    只拦「exe 报错也说不清怎么改」的项：结构、必填字段、指标名、lo 的 direction/mode 枚举、
-    victim 形状。功率扫描等形状未固化的字段只校验存在性，形状交给 exe。
+
+def _check_control_list(container: dict, label: str, field: str, errors: list[dict]) -> dict[str, tuple[int, str]]:
+    location = f"{label}.{field}"
+    if (old := _REMOVED_CONTROLS.get(field)) is not None and old in container:
+        errors.append(_invalid(f"{label}.{old}", f"已移除，请使用 {field} 和整数 control"))
+
+    controls = container.get(field)
+    if controls is None:
+        return {}
+    if not isinstance(controls, list):
+        errors.append(_invalid(location, "必须是数组（无则可省略）"))
+        return {}
+
+    entries: dict[str, tuple[int, str]] = {}
+    for j, item in enumerate(controls):
+        loc = f"{location}[{j}]"
+        if not isinstance(item, dict):
+            errors.append(_invalid(loc, "必须是对象 {instance, control}"))
+            continue
+        if "bits" in item:
+            errors.append(_invalid(f"{loc}.bits", "已移除，请填写非负整数 control"))
+            continue
+        instance = item.get("instance")
+        control = item.get("control")
+        if not isinstance(instance, str) or not instance.strip():
+            errors.append(_invalid(f"{loc}.instance", "实例名必须是非空字符串"))
+            continue
+        if not isinstance(control, int) or isinstance(control, bool) or control < 0:
+            errors.append(_invalid(f"{loc}.control", f"必须是非负整数（当前 {control!r}）"))
+            continue
+        instance = instance.strip()
+        if instance in entries:
+            errors.append(_invalid(f"{loc}.instance", f"{instance!r} 在 {field} 中重复"))
+            continue
+        entries[instance] = (control, loc)
+    return entries
+
+
+def _check_controls(chain: dict, label: str, fields: tuple[str, ...], errors: list[dict]) -> None:
+    signal_switches: dict[str, tuple[int, str]] = {}
+    lo_switches: dict[str, int] = {}
+    for container, where, group_fields in _control_groups(chain, label, fields):
+        groups = {field: _check_control_list(container, where, field, errors) for field in group_fields}
+        switches = groups["switch_controls"]
+        if container is chain:
+            signal_switches = switches
+            for field in group_fields[1:]:
+                for instance in sorted(signal_switches.keys() & groups[field].keys()):
+                    errors.append(_invalid(f"{where}.{field}", f"{instance!r} 同时出现在 switch_controls 与 {field}"))
+            continue
+        for instance, (control, loc) in switches.items():
+            if instance in signal_switches:
+                errors.append(_invalid(f"{loc}.instance", f"{instance!r} 已出现在链路 switch_controls 里"))
+            previous = lo_switches.setdefault(instance, control)
+            if previous != control:
+                errors.append(_invalid(f"{loc}.control", f"同一本振开关 {instance!r} 在不同 LO 级的 control 必须一致"))
+
+
+def _check_project(project: dict) -> dict | None:
+    """校验链路、LO 控制项及指标，并汇总能在启动 exe 前定位的问题。
+
+    路径寻路、频率规划和仿真由 exe 完成。
 
     **一次收集全部问题**：顶层 error_code / message 取第一条（与旧版单错行为兼容），
     另带 all_errors[] 列出全部，避免调用方为 N 个错跑 N 轮。
@@ -219,8 +297,9 @@ def _check_project(project: dict) -> dict | None:
                 and link["in_port"] == link["out_port"]:
             errors.append(_invalid(f"{label}.out_port",
                                    f"不能与 in_port 相同（当前都是 {link['in_port']}）"))
-        if reason := _freq_range_reason(link["input_freq_ghz"]):
-            errors.append(_invalid(f"{label}.input_freq_ghz", reason))
+        input_range_error = _freq_range_reason(link["input_freq_ghz"])
+        if input_range_error:
+            errors.append(_invalid(f"{label}.input_freq_ghz", input_range_error))
         if not _is_num(link["input_power_dbm"]):
             errors.append(_invalid(f"{label}.input_power_dbm",
                                    f"必须是数值 dBm（当前 {link['input_power_dbm']!r}）"))
@@ -243,6 +322,7 @@ def _check_project(project: dict) -> dict | None:
 
         # lo：非空数组，每级校验必填字段 + direction/mode/sweep_mode 枚举 + freq_ghz 形状
         lo = link["lo"]
+        sweep_count = 0
         if not isinstance(lo, list) or not lo:
             errors.append(_invalid(f"{label}.lo",
                                    "必须是非空数组（按信号路径混频器顺序一一配对）"))
@@ -277,74 +357,29 @@ def _check_project(project: dict) -> dict | None:
                 if "mode" in item and item["mode"] not in ("low", "high", "sum", "difference"):
                     errors.append(_invalid(f"{loc}.mode",
                                            f"只能是 low/high/sum/difference（当前 {item['mode']!r}）"))
-                if "sweep_mode" in item and item["sweep_mode"] not in ("fixed", "tracking"):
+                sweep_mode = item.get("sweep_mode")
+                if "sweep_mode" in item and sweep_mode not in ("fixed", "tracking", "sweep"):
                     errors.append(_invalid(f"{loc}.sweep_mode",
-                                           f"只能是 fixed/tracking（当前 {item['sweep_mode']!r}）"))
+                                           f"只能是 fixed、tracking 或 sweep（当前 {sweep_mode!r}）"))
+                if sweep_mode == "sweep":
+                    sweep_count += 1
+                    step = item.get("step_freq_ghz")
+                    if "step_freq_ghz" not in item:
+                        errors.append(_missing_field(loc, "step_freq_ghz"))
+                    elif not _is_num(step) or step <= 0:
+                        errors.append(_invalid(f"{loc}.step_freq_ghz", "独立扫 LO 的步长必须是有限正数 GHz"))
+                elif "step_freq_ghz" in item:
+                    errors.append(_invalid(f"{loc}.step_freq_ghz", "仅 sweep 模式可填写"))
                 bw = item.get("output_bw_ghz")
                 if bw is not None and (not _is_num(bw) or bw < 0):
                     errors.append(_invalid(f"{loc}.output_bw_ghz", f"必须是非负数 GHz（当前 {bw!r}）"))
 
-        # ---- switch_bits / attenuator_bits：instance + 只含 0/1 的 bits ----
-        # exe 侧硬规则：同链路内实例不能重复；衰减器实例不能出现在 switch_bits 里。
-        link_switch_instances: set[str] = set()
-        att_instances: set[str] = set()
-        for kind in ("switch_bits", "attenuator_bits"):
-            bits_arr = link.get(kind)
-            if bits_arr is None:
-                continue
-            if not isinstance(bits_arr, list):
-                errors.append(_invalid(f"{label}.{kind}", "必须是数组（无则可省略）"))
-                continue
-            seen: set[str] = set()
-            for j, item in enumerate(bits_arr):
-                loc = f"{label}.{kind}[{j}]"
-                if not isinstance(item, dict) or "instance" not in item or "bits" not in item:
-                    errors.append(_invalid(loc, "必须是对象 {instance, bits}"))
-                    continue
-                inst = str(item["instance"]).strip()
-                if not inst:
-                    errors.append(_invalid(f"{loc}.instance", "不能为空（实例名）"))
-                elif inst in seen:
-                    errors.append(_invalid(
-                        f"{loc}.instance",
-                        f"{inst!r} 在同一链路 {kind} 里重复（exe 会报「同一链路内不能重复」）"))
-                else:
-                    seen.add(inst)
-                bits = str(item["bits"])
-                if not bits or set(bits) - {"0", "1"}:
-                    errors.append(_invalid(f"{loc}.bits", f"只能含 0/1 的 Bits 字符串（当前 {bits!r}）"))
-            (link_switch_instances if kind == "switch_bits" else att_instances).update(seen)
-        for inst in sorted(att_instances & link_switch_instances):
-            errors.append(_invalid(
-                f"{label}.attenuator_bits",
-                f"{inst!r} 同时出现在 switch_bits 与 attenuator_bits（exe 会报「不能与 switch_bits 中的实例重复」）"))
+        if sweep_count > 1:
+            errors.append(_invalid(f"{label}.lo", "一条链路最多一个 sweep 本振"))
+        if sweep_count and not input_range_error and link["input_freq_ghz"][0] != link["input_freq_ghz"][1]:
+            errors.append(_invalid(f"{label}.input_freq_ghz", "独立扫 LO 时输入必须是点频（start == stop）"))
 
-        # ---- lo[].switch_bits：不能与链路 switch_bits 重名；同一实例跨 LO 级 Bits 必须一致 ----
-        seen_lo_bits: dict[str, str] = {}
-        for j, item in enumerate(lo if isinstance(lo, list) else []):
-            if not isinstance(item, dict):
-                continue
-            for k, sw in enumerate(item.get("switch_bits") or []):
-                loc = f"{label}.lo[{j}].switch_bits[{k}]"
-                if not isinstance(sw, dict):
-                    errors.append(_invalid(loc, "必须是对象 {instance, bits}"))
-                    continue
-                inst = str(sw.get("instance", "")).strip()
-                bits = str(sw.get("bits", "")).strip()
-                if not inst:
-                    errors.append(_invalid(f"{loc}.instance", "不能为空（实例名）"))
-                if not bits or set(bits) - {"0", "1"}:
-                    errors.append(_invalid(f"{loc}.bits", f"只能含 0/1 的 Bits 字符串（当前 {bits!r}）"))
-                    continue
-                if inst and inst in link_switch_instances:
-                    errors.append(_invalid(
-                        f"{loc}.instance",
-                        f"{inst!r} 已出现在链路 switch_bits 里（exe 会报「不能与链路 switch_bits 中的实例重复」）"))
-                prev = seen_lo_bits.setdefault(inst, bits)
-                if prev != bits:
-                    errors.append(_invalid(
-                        f"{loc}.bits",
-                        f"同一本振开关 {inst!r} 在不同 LO 级的 Bits 必须一致（当前 {prev!r} vs {bits!r}）"))
+        _check_controls(link, label, _LINK_CONTROL_FIELDS, errors)
 
         # ---- indicators：名称（归一化）+ 必填字段 + victim 形状 ----
         indicators = link.get("indicators")
@@ -390,6 +425,8 @@ def _check_project(project: dict) -> dict | None:
                 errors.append(_invalid(f"{where}.name",
                                        f"同一链路里 {name!r} 重复（exe 会报「同一链路内指标名不能重复」）"))
             seen_indicators.add(name)
+            if sweep_count and name in _LO_SWEEP_UNSUPPORTED:
+                errors.append(_invalid(f"{where}.name", f"{name} 不支持独立扫 LO，请按 LO 点拆成 fixed 工况"))
 
             for field, why in _REMOVED_INDICATOR_FIELDS.items():
                 if field in ind:
@@ -437,12 +474,25 @@ def _check_project(project: dict) -> dict | None:
                     errors.append(_invalid(f"{where}.input_power_sweep_dbm.step",
                                            f"step 必须 > 0（当前 {sweep['step']}）"))
 
-            if name == "通道间隔离度":
-                victim = ind.get("victim")
-                if not isinstance(victim, dict) or not isinstance(victim.get("in_port"), int) \
-                        or not isinstance(victim.get("out_port"), int):
-                    errors.append(_invalid(f"{where}.victim",
-                                           "必须是对象 {in_port, out_port, lo, ...}（受害链路）"))
+            if name == "通道间隔离度" and "victim" in ind:
+                victim = ind["victim"]
+                victim_label = f"{where}.victim"
+                if not isinstance(victim, dict):
+                    errors.append(_invalid(victim_label, "必须是受害链路对象 {in_port, out_port, lo, ...}"))
+                    continue
+                for field in ("in_port", "out_port"):
+                    port = victim.get(field)
+                    if not isinstance(port, int) or isinstance(port, bool) or port < 1:
+                        errors.append(_invalid(f"{victim_label}.{field}", "必须是大于等于 1 的整数端口号"))
+                victim_lo = victim.get("lo")
+                if not isinstance(victim_lo, list) or (isinstance(lo, list) and len(victim_lo) != len(lo)):
+                    errors.append(_invalid(f"{victim_label}.lo", "须提供本振数组，级数与源链路一致"))
+                else:
+                    for k, stage in enumerate(victim_lo):
+                        instance = stage.get("instance") if isinstance(stage, dict) else None
+                        if not isinstance(instance, str) or not instance.strip():
+                            errors.append(_invalid(f"{victim_label}.lo[{k}].instance", "混频器实例名必须是非空字符串"))
+                _check_controls(victim, victim_label, _VICTIM_CONTROL_FIELDS, errors)
 
     return _aggregate(errors)
 
@@ -470,22 +520,18 @@ def _read_component_types(epp_dir: Path) -> dict[str, str]:
 
 
 def _read_netlist_facts(netlist_path: Path) -> dict[str, Any]:
-    """从 netlist.log 抽端口号、带 Bits 的实例名、混频器数量；读不了返回空 dict（不拦）。
-
-    `switches` 是**所有**带 `Bits=` 的实例，放行判断用它 —— 这个工程里衰减器
-    （NC1314C_108A `Bits="00000"`、WSDQ300400 一位衰减）也是靠 Bits 控制的，
-    收窄成「只认开关类」会把合法用法判死。`switch_like` 只是给 hint 用的真·开关子集。
-    """
+    """读取端口号、带 Control 的器件实例和混频器数量。"""
     try:
         text = netlist_path.read_text(encoding="utf-8", errors="ignore")
     except OSError:
         return {}
     comp_types = _read_component_types(netlist_path.parent)
     ports: set[int] = set()
-    switches: set[str] = set()
+    controls: set[str] = set()
     switch_like: set[str] = set()
     mixers = 0
     for line in text.splitlines():
+        line = line.lstrip()
         if line.startswith("Port:"):
             m = re.search(r"\bNum=(\d+)", line)
             if m:
@@ -497,72 +543,54 @@ def _read_netlist_facts(netlist_path: Path) -> dict[str, Any]:
         dev_type, inst = m.group(1), m.group(2)
         if dev_type in _MIXER_TYPES:
             mixers += 1
-        if ' Bits="' in line:
-            switches.add(inst)
+        if re.search(r"(?<!\S)Control\s*=\s*[0-9]+(?=\s|$)", line):
+            controls.add(inst)
             mm = re.search(r'Model="([^"]+)"', line)
             model_type = comp_types.get(mm.group(1), "").upper() if mm else ""
             if any(h in model_type for h in _SWITCH_TYPE_HINTS):
                 switch_like.add(inst)
-    return {"ports": ports, "switches": switches, "switch_like": switch_like, "mixers": mixers}
+    return {"ports": ports, "controls": controls, "switch_like": switch_like, "mixers": mixers}
+
+
+def _netlist_chain_errors(
+    chain: dict, label: str, fields: tuple[str, ...], facts: dict[str, Any],
+) -> Iterator[dict]:
+    for field in ("in_port", "out_port"):
+        port = chain.get(field)
+        if facts["ports"] and port not in facts["ports"]:
+            yield error_response(
+                "PORT_NOT_FOUND",
+                f"{label}.{field}={port} 不在网表端口里",
+                hint=f"网表可用端口号：{sorted(facts['ports'])}（取自 Port 行的 Num= 值）",
+            )
+    for container, where, group_fields in _control_groups(chain, label, fields):
+        for field in group_fields:
+            for j, item in enumerate(container.get(field) or []):
+                instance = item["instance"].strip()
+                if instance in facts["controls"]:
+                    continue
+                candidates = facts["switch_like"] if field == "switch_controls" else set()
+                shown = sorted(candidates or facts["controls"])[:20]
+                yield error_response(
+                    "SWITCH_NOT_FOUND",
+                    f"{where}.{field}[{j}].instance={instance!r} 不在网表带 Control 的实例里",
+                    hint=f"核对实例名和新版网表的 Control 参数。可用实例（最多 20 个）：{shown}",
+                )
 
 
 def _check_netlist_consistency(project: dict, netlist_path: Path) -> dict | None:
-    """端口 / 开关实例 / LO 数量与网表对不上一律提前拦。
-
-    这三类错误 exe 侧表现很差：端口不存在会让 exe 直接崩（只有 traceback），
-    开关实例名写错会被当成「没配开关」而默认全导通（结果看起来正常但是错的）。
-    """
+    """在启动 exe 前核对网表端口、控制项和本振级数。"""
     facts = _read_netlist_facts(netlist_path)
     if not facts:
         return None
     errors: list[dict] = []
     for i, link in enumerate(project.get("links") or []):
-        for field in ("in_port", "out_port"):
-            p = link.get(field)
-            if facts["ports"] and p not in facts["ports"]:
-                errors.append(error_response(
-                    "PORT_NOT_FOUND",
-                    f"links[{i}].{field}={p} 不在网表端口里",
-                    hint=f"网表可用端口号：{sorted(facts['ports'])}（取自 Port 行的 Num= 值）",
-                ))
-        # 开关 / 衰减器 / LO 链路开关：实例名都必须在网表「带 Bits=」的实例里。
-        # 写错时 exe 会沿用网表默认 Bits —— 这类工程常是断路（整条链路 ≈0 dB），
-        # 结果看起来正常但其实是错的，所以在启动 exe 前就拦。
-        if facts["switches"]:
-            switch_like = facts.get("switch_like") or set()
-            pool = sorted(switch_like) if switch_like else sorted(facts["switches"])
-            non_switch = len(facts["switches"]) - len(switch_like) if switch_like else 0
-            shown = pool[:20]
-            more = f"（共 {len(pool)} 个，只列前 20）" if len(pool) > 20 else ""
-            kind_cn = "开关类实例" if switch_like else "带 Bits= 的实例"
-            targets: list[tuple[str, str]] = []
-            for j, item in enumerate(link.get("switch_bits") or []):
-                targets.append((f"switch_bits[{j}]", str(item.get("instance", "")).strip()))
-            for j, item in enumerate(link.get("attenuator_bits") or []):
-                targets.append((f"attenuator_bits[{j}]", str(item.get("instance", "")).strip()))
-            for k, lo_item in enumerate(link.get("lo") or []):
-                if not isinstance(lo_item, dict):
-                    continue
-                for j, sw in enumerate(lo_item.get("switch_bits") or []):
-                    if isinstance(sw, dict):
-                        targets.append((f"lo[{k}].switch_bits[{j}]",
-                                        str(sw.get("instance", "")).strip()))
-            for where, inst in targets:
-                if not inst or inst in facts["switches"]:
-                    continue
-                if where.startswith("attenuator_bits"):
-                    advice = "衰减器实例同样必须在网表里带 Bits=；"
-                elif where.startswith("lo["):
-                    advice = "LO 链路的开关也必须是网表里带 Bits= 的实例；"
-                else:
-                    advice = (f"另有 {non_switch} 个带 Bits 的非开关器件（如衰减器），"
-                              "改用 attenuator_bits 控制；")
-                errors.append(error_response(
-                    "SWITCH_NOT_FOUND",
-                    f"links[{i}].{where}.instance={inst!r} 不在网表带 Bits 的实例里",
-                    hint=f"网表里的{kind_cn}：{shown}{more}；{advice}"
-                         "实例名写错会**沿用网表默认 Bits=**（这类工程常是断路，整条链路 ≈0 dB，"
-                         "结果看起来正常但其实是错的）",
+        label = f"links[{i}]"
+        errors.extend(_netlist_chain_errors(link, label, _LINK_CONTROL_FIELDS, facts))
+        for j, indicator in enumerate(link.get("indicators") or []):
+            if indicator.get("name") == "通道间隔离度":
+                errors.extend(_netlist_chain_errors(
+                    indicator["victim"], f"{label}.indicators[{j}].victim", _VICTIM_CONTROL_FIELDS, facts,
                 ))
         lo = link.get("lo") or []
         if facts["mixers"] and len(lo) > facts["mixers"]:
@@ -602,7 +630,7 @@ def run_mixer_simulation(
     workers: int = 10,
     timeout_seconds: int = 1800,
 ) -> dict[str, Any]:
-    """执行混频链路仿真（含混频器、LO 本振、上下变频，14 个指标）。不含变频的纯链路请用 run_tr_simulation。
+    """执行混频链路仿真（上下变频、多通道、独立扫 LO，14 个指标）。纯射频链路使用 run_tr_simulation。
 
     用法："仿真这个混频工程的下变频链路，提取变频增益、镜像抑制、本振泄漏、噪声"
 
@@ -610,14 +638,17 @@ def run_mixer_simulation(
     （工具先查，缺了直接点名，不启动 exe）。component.json 不再是前置条件（2026-12-01 版 exe 不读它），
     存在时只用来把「开关类实例」排在报错提示前面。
 
-    project 是参数表 JSON（{name, epp, links}），结构如下（2026-12-01 版 exe）：
+    project 是混频工程参数表（{name, epp, links}）：
       links[i] = {in_port, out_port, input_freq_ghz:[start,stop,step], input_power_dbm, orders,
-      lo:[{instance, freq_ghz:[min,max], power_dbm, direction, mode, sweep_mode, output_bw_ghz?,
-      switch_bits?}], switch_bits?, attenuator_bits?, indicators}；
+      lo:[{instance, freq_ghz:[min,max], power_dbm, direction, mode, sweep_mode, step_freq_ghz?, output_bw_ghz?,
+      switch_controls?}], switch_controls?, attenuator_controls?, phase_shifter_controls?, indicators}。
+      控制项为 {instance, control}，control 是非负十进制整数。
       orders 是**链路级** HB 阶数（全部 HB 指标共用）：单级 {"FREQ":5,"LO":5}、多级 {"FREQ":5,"LO1":5,"LO2":5}
       （级数按该链路 `lo[]` 长度算，不按网表混频器总数 —— 多通道工程网表可能有多个混频器，但每条路径仍只 1 级，这时仍写 {"FREQ":5,"LO":5}）；
       FREQ2 已随「交调抑制」指标废弃；direction=up/down；mode 下变频 low/high、上变频 sum/difference；
-      sweep_mode=fixed（LO 必须点频 min==max）/tracking。
+      sweep_mode=fixed（LO 必须点频 min==max）、tracking（跟踪）或 sweep（独立扫 LO）。
+      每条链路最多一个 sweep LO，必须填写有限正数 step_freq_ghz，输入频率保持 [F,F,step]。
+      镜像抑制、输入P1dB、输出P1dB 和 Psat 使用多个固定 LO 工况。噪声扫 noisefreq。
     14 个合法指标名（与 exe 内部常量逐字一致，P1dB 不带空格）：变频增益, 增益平坦度, 镜像抑制, 本振泄漏,
     输入P1dB, 输出P1dB, Psat, 噪声, 带内杂散, 带内杂散抑制, 带外杂散, 带外杂散抑制, 通道间隔离度,
     单通道线性动态范围。指标名做归一化（去空白 + 忽略大小写），`输入 P1dB` / `PSAT` 会自动纠正成标准名
@@ -625,17 +656,18 @@ def run_mixer_simulation(
     必填字段：输入P1dB / 输出P1dB / Psat **各自写两项**
       input_freq_ghz（标量 GHz，须在链路输入频率范围内）+ input_power_sweep_dbm（{start,stop,step} dBm）；
     带内杂散 / 带外杂散需 output_freq_ghz（最终输出频带 [min,max] GHz）；
-    通道间隔离度需 victim（受害链路对象 {in_port, out_port, lo, switch_bits?, attenuator_bits?}）；
+    通道间隔离度需 victim（{in_port, out_port, lo, switch_controls?, attenuator_controls?}）。
+    受害链路 lo 各项只填 instance 和需要的 switch_controls，与源链路逐级对应。
     单通道线性动态范围需 snr_min_db（并依赖同链路 输入P1dB + 噪声 + 末级 lo[-1].output_bw_ghz>0）。
     指标对象里不要写 orders / frequency_sweep_ghz / tone_frequencies_ghz / peer_link（exe 报「未定义字段」）；
     指标级字段是**逐指标校验**的。参数表在调用 exe 前就会校验（结构/必填字段/指标名/频率正负与范围/
-    Bits 冲突/victim 形状），**一次收集全部问题**：顶层 error_code/message 取第一条，另带 error_count
+    控制项冲突/victim 形状），顶层 error_code/message 取第一条，另带 error_count
     与 all_errors[]（含 location / missing_field）。
     结果直接读返回的 indicators / artifacts，**新版不生成 PDF/DOCX 报告**，别再去翻报告。
 
     Args:
-        project: 参数表（`MixerProject` 模型，结构已进 tools/list 的 JSON Schema：name / epp / links；
-            links[] 平铺 in_port/out_port/input_freq_ghz/input_power_dbm/orders/lo/switch_bits/attenuator_bits/indicators）。
+        project: 参数表的结构见 tools/list 中 `MixerProject` 的 JSON Schema。
+            links[] 含端口、输入频率与功率、本振、orders、控制项和指标。
         out_dir: 结果目录；留空则落到默认产物目录下的子目录（<result_dir>/run_mixer_simulation_<时间戳>/）。response.json / condition_matrix.json / runs 都落这里。
         workers: 并发进程数（正整数），默认 10；EDI 不稳定时降到 5。
         timeout_seconds: 最长等待秒数，默认 1800（上限 3600）。
@@ -644,10 +676,10 @@ def run_mixer_simulation(
         {"success": True, "out_dir": "...", "status": "ok|failed", "condition_count": N,
          "indicators": [...], "non_ok_indicators": [...], "gain_points": [...],
          "failures": [...], "artifacts": [...], "warnings"?: [...]}
-        indicators 是 exe `indicators[]` 的原样透传，实际形状（2026-12-01 版）：
+        indicators 是 exe `indicators[]` 的原样透传：
           - 变频增益**不单独出条目**，明细在 `results[].postprocess.points[]` —— 包装层已把它提成
-            **`gain_points[]`**（`{link_index, input_freq_ghz, output_freq_ghz, gain_db}`，最多 2000 点），
-            要增益曲线直接读这个字段，不用翻 run.json；
+            `gain_points[]`（每点包含 link_index、输入/输出频率和 gain_db，最多 2000 点）。
+            独立扫 LO 时保留 exe 提供的 sweep_freq_ghz 和 sweep_var；
           - 本振泄漏用 `value_dbc`（+ per_lo / per_point），没有 `value`；
           - 增益平坦度用 `min_gain_db` / `max_gain_db` / `mean_gain_db`；
           - status 为 incomplete/failed 时原因常在**嵌套**里（`per_lo[].points[].reason` 等），
@@ -658,10 +690,9 @@ def run_mixer_simulation(
         若 incomplete 是因为**理想模型没有该效应**（无 LO 泄漏 / 无压缩点 / 无饱和 / 无杂散 / 无镜频响应 /
         未给 NF），`warnings` 里会多一条「器件模型能力限制」的归因，别按仿真失败去查工程。
     """
-    # 0. 兼容两种入参：FastMCP 传的是 MixerProject 实例；测试/内部直调可传 dict
-    #    （exclude_none ⇒ 未提供的字段不会凭空出现，下游"缺字段"校验照旧生效）
-    if hasattr(project, "model_dump"):
-        project = project.model_dump(exclude_none=True)
+    # 保留明确传入的值，便于区分遗漏字段和显式填入的无效值。
+    if isinstance(project, MixerProject):
+        project = project.model_dump(exclude_unset=True)
 
     # 1. project 参数表 + epp 校验
     if not isinstance(project, dict) or not project:
@@ -727,7 +758,7 @@ def run_mixer_simulation(
     tmp_dir = tempfile.mkdtemp(prefix="edi_mixer_", dir=result_dir())
     project_file = Path(tmp_dir) / "project.json"
     try:
-        project_file.write_text(json.dumps(project, ensure_ascii=False), encoding="utf-8")
+        project_file.write_text(json.dumps(project, ensure_ascii=False, allow_nan=False), encoding="utf-8")
     except (TypeError, ValueError) as exc:
         shutil.rmtree(tmp_dir, ignore_errors=True)
         return error_response("LINK_JSON_INVALID", f"project 含无法 JSON 序列化的值: {exc}")
@@ -754,11 +785,10 @@ def run_mixer_simulation(
     try:
         run = run_exe(MIXER_SIMULATION_PATH, args, timeout_seconds)
     except ExeNeedsElevation as exc:
-        # 2026-12-01 版 exe 清单是 asInvoker，正常不会走到这里；保留是为了换回旧版 exe 时的可读报错。
         return error_response(
             "EXE_NEEDS_ELEVATION", str(exc), retryable=True,
             exe=MIXER_SIMULATION_PATH, winerror=740,
-            hint="当前 exe 清单要求管理员（旧版才有），而调用方未提权：以管理员身份重启 EDI MCP 服务后重试")
+            hint="核对仿真程序的部署版本和运行账户权限")
     except RuntimeError as exc:
         return error_response("TOOL_TIMEOUT", str(exc), retryable=True,
                               hint="链路/指标多时把 timeout_seconds 调大（上限 3600）后重试")
@@ -848,8 +878,6 @@ def run_mixer_simulation(
         warnings.append(f"结果目录文件较多，artifacts 只列了前 {_MAX_ARTIFACTS} 个关键文件（完整清单见 out_dir）。")
     if model_limited := _model_limit_note(non_ok):
         warnings.append(model_limited)
-    if multistage := _multistage_note(links):
-        warnings.append(multistage)
     if floor_warn := _numeric_floor_warning(indicators):
         warnings.append(floor_warn)
 
@@ -982,31 +1010,6 @@ _MODEL_LIMIT_PATTERNS: dict[str, tuple[str, ...]] = {
 }
 
 
-#: 多级链路上 exe 仍按单级反算的指标（噪声 / 镜像抑制）—— 见 `_multistage_note`
-_SINGLE_STAGE_ONLY = ("噪声", "镜像抑制")
-
-
-def _multistage_note(links: list) -> str:
-    """多级链路里仍按**单级**反算的指标要点名（exe 限制，包装层补提示）。
-
-    文档里写了「噪声和镜频的逐级反算目前按单级实现」，但接口层原来没有任何提示：
-    两三级变频工程请求 `噪声` / `镜像抑制` 时，agent 会直接采信数值。
-    """
-    hits: list[str] = []
-    for i, link in enumerate(links or []):
-        if not isinstance(link, dict) or len(link.get("lo") or []) <= 1:
-            continue
-        names = [str(ind.get("name")) for ind in (link.get("indicators") or [])
-                 if isinstance(ind, dict) and ind.get("name") in _SINGLE_STAGE_ONLY]
-        if names:
-            hits.append(f"links[{i}]（{len(link['lo'])} 级）的 " + "、".join(dict.fromkeys(names)))
-    if not hits:
-        return ""
-    return ("以下指标在多级变频链路上仍由 exe 按**单级**反算，只能当粗估：" + "；".join(hits) +
-            "。逐级噪声/镜频请按级联自己算（`calculate_cascade` 或 Friis），"
-            "或把链路拆成单级分别仿真后再合成。")
-
-
 def _model_limit_note(non_ok: list) -> str:
     """把「模型没有该效应」导致的 incomplete 单独归因，避免被读成仿真失败。"""
     hits: list[str] = []
@@ -1097,8 +1100,7 @@ def _non_ok_indicators(indicators: list) -> list[dict]:
 def _gain_points(results: list, limit: int = 2000) -> list[dict]:
     """从 `results[]` 抽 变频增益 的逐点数据 —— 新版 exe 不把它放进 `indicators[]`。
 
-    不抽出来，agent 只看返回体就拿不到增益（必须自己翻 run.json）。每点压成
-    {link_index, input_freq_ghz, output_freq_ghz, gain_db}，最多 `limit` 点。
+    保留输入频率、输出频率、增益和可用的 LO 扫频坐标，最多 `limit` 点。
     """
     out: list[dict] = []
     for r in results or []:
@@ -1110,10 +1112,16 @@ def _gain_points(results: list, limit: int = 2000) -> list[dict]:
                 return out  # 全局上限：多链路多 result 时也最多 limit 点，别让首条 result 占满
             if not isinstance(p, dict):
                 continue
-            out.append({"link_index": r.get("link_index"),
-                        "input_freq_ghz": p.get("input_freq_ghz"),
-                        "output_freq_ghz": p.get("output_freq_ghz"),
-                        "gain_db": p.get("gain_db")})
+            point = {"link_index": r.get("link_index"),
+                     "input_freq_ghz": p.get("input_freq_ghz"),
+                     "output_freq_ghz": p.get("output_freq_ghz"),
+                     "gain_db": p.get("gain_db")}
+            if "sweep_freq_ghz" in p:
+                point["sweep_freq_ghz"] = p["sweep_freq_ghz"]
+                sweep_var = p.get("sweep_var") or pp.get("sweep_var")
+                if sweep_var is not None:
+                    point["sweep_var"] = sweep_var
+            out.append(point)
     return out
 
 
