@@ -1,12 +1,12 @@
 # 混频链路仿真工具（mixer_simulation.exe）
 
-输入一个已选型的 EDI 工程（`.epp`）和参数表 JSON，程序自动完成：取网表/器件库 → 寻路 → 频率规划 → 工况矩阵 → 改网表 → 跑 EDI gRPC → 解析 RAW → 派生指标。stdout 输出一行 `response.json`，方便上层程序调用。
+输入一个已选型的 EDI 工程（`.epp`）和参数表 JSON，程序读取网表、规划混频链路、生成工况，调用 EDI 仿真并汇总指标。stdout 输出一行运行摘要，完整结果写入 `response.json`。支持上下变频、多通道、多级寻路和独立扫 LO。
 
-支持上下变频、多通道、多级寻路；频率规划按混频器模式、滤波器和 `output_bw_ghz` 推导频率分支。
+本文参考工具发布包的更新说明、参数文档和双变频仿真样本。独立 exe 的参数表和 MCP 工具的 `project` 使用同一套字段。
 
 ## 前置条件
 
-- Windows。2026-12-01 版 exe 的清单是 **asInvoker**（二进制内 `requireAdministrator` 零命中，`asInvoker` 命中 1 次），**不需要管理员权限**。包装层保留 `EXE_NEEDS_ELEVATION` 兜底，只在换回旧版 exe（10-30 版带管理员清单）时才可能触发。
+- Windows。运行账户需要能读取工程与网表、写入输出目录。历史检查中，2026-12-01 版 exe 使用 `asInvoker`，2026-10-30 版要求管理员权限。
 - EDI 已启动并监听 `127.0.0.1:50055`（程序固定连这个地址）。
 - 网表 `netlist.log` 固定从 `.epp` 同目录读取（无 CLI 覆盖）：
 
@@ -32,21 +32,27 @@ mixer_simulation.exe --project <参数表json路径> --out <结果目录> [--wor
 | --- | --- | --- | --- |
 | `--project` | 是 | - | 参数表 JSON 路径 |
 | `--out` | 是 | - | 结果目录；建议每次用新目录 |
-| `--workers` | 否 | 10 | 并发进程数；EDI 不稳定时降到 5 |
+| `--workers` | 否 | 10 | 同时运行的仿真工况数，必须为正整数 |
 
-⚠️ 只有这三个选项。2026-12-01 版删掉了 `--turbocharts-exe`（整包搜不到 `turbocharts` 字符串），传旧参数会 `unrecognized arguments` → `rc=2`、stdout 空、不生成任何结果。
+在 exe 所在目录保存 `project.json` 后，可按以下方式运行。为每次运行指定独立输出目录。
+
+```powershell
+.\mixer_simulation.exe --project .\project.json --out .\output --workers 6
+```
+
+`--turbocharts-exe` 自 2026-12-01 版起已移除。该版传入旧选项时会报 `unrecognized arguments` 并退出。
 
 退出码与输出：
 
 | 退出码 | 场景 | stdout | `<out>\error.json` |
 | --- | --- | --- | --- |
-| `0` | 整批 `status=ok` | **单行摘要** `{"status":"ok","condition_count":N,"runs":"..."}`（GBK）；全量结果在 `<out>/response.json` | — |
+| `0` | 整批 `status=ok` | 单行摘要 `{"status":"ok","condition_count":N,"runs":"..."}`。完整结果在 `<out>/response.json` | — |
 | `2` | 参数/工程预检失败、或有工况/指标失败 | 命令级失败时是**单行** `{"status":"failed","errors":[{location,reason}]}`；仿真级失败时也是摘要 | 命令级失败才写（UTF-8） |
-| `1` | `--project` 指定的参数表文件读不了（不存在/无权限） | PyInstaller 未捕获异常 traceback（**不是 JSON**） | **不写** |
+| `1` | 参数表无法读取（2026-12-01 版记录） | 检查 stdout 和 stderr 中的异常信息 | 未生成 |
 
-⚠️ **编码**：`stdout` 是 **GBK（cp936）**，`error.json` / `response.json` 是 **UTF-8**。用 UTF-8 解 stdout 会在中文处抛 `UnicodeDecodeError`，按下例做「先 UTF-8 再回退 cp936」。
+`error.json` 和 `response.json` 使用 UTF-8。2026-12-01 版曾输出 GBK（cp936），自动化调用应保留 stdout 原始字节，优先按 UTF-8 解码，遇到旧版输出时回退 cp936。参数解析失败或无法读取参数表时，优先检查退出码和 stderr，stdout 可能为空或包含非 JSON 文本。
 
-推荐用 Python subprocess 参数列表、`shell=False` 调用，不拼 shell；**成功和失败都是单行** JSON（失败时 `errors[]` 也是单行，不缩进），两种都能直接 `json.loads`：
+Python 调用示例使用参数列表和 `shell=False`。
 
 ```python
 import json, subprocess
@@ -56,8 +62,11 @@ r = subprocess.run(cmd, capture_output=True, shell=False)          # 注意：�
 try:
     out = r.stdout.decode("utf-8")
 except UnicodeDecodeError:
-    out = r.stdout.decode("cp936", errors="replace")               # stdout 实际是 GBK
-payload = json.loads(out)                                          # 失败时也是 JSON（exit 2）
+    out = r.stdout.decode("cp936", errors="replace")
+try:
+    payload = json.loads(out)
+except json.JSONDecodeError:
+    payload = None  # 检查 r.returncode、r.stderr 和输出目录里的 JSON
 ```
 
 ## 参数表（--project JSON）
@@ -74,19 +83,45 @@ payload = json.loads(out)                                          # 失败时�
 
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
-| `in_port` | 是 | RF 输入端口号 |
-| `out_port` | 是 | IF 输出端口号（必须连到具名网络，如 `Out1`） |
+| `in_port` | 是 | 信号输入端口号，下变频通常为 RF，上变频通常为 IF |
+| `out_port` | 是 | 信号输出端口号，须与 `in_port` 不同并连接具名网络，如 `Out1` |
 | `input_freq_ghz` | 是 | 输入频率范围 `[start, stop, step]`（GHz）：`start > 0`、`start <= stop`、`step > 0`（允许 `start == stop` 单点） |
 | `input_power_dbm` | 是 | 默认输入功率（dBm） |
 | `lo` | 是 | 按信号路径混频器顺序排列的本振数组 |
 | `orders` | 是 | 链路级 HB 阶数（全部 HB 指标共用），见下 |
-| `switch_bits` | 否 | 当前链路使用的全部开关及 Bits；无开关可省略 |
-| `attenuator_bits` | 否 | 当前链路使用的全部衰减器挡位 |
+| `switch_controls` | 否 | 信号链路开关控制项 |
+| `attenuator_controls` | 否 | 信号链路数控衰减器挡位 |
+| `phase_shifter_controls` | 否 | 信号链路数控移相器挡位 |
 | `indicators` | 是 | 指标数组，**至少一项**；同一链路里指标名不能重复（exe 会据名分派，重复/空数组都直接报错） |
 
-`switch_bits[]` / `attenuator_bits[]`：`instance`（器件实例名）+ `bits`（只含 `0/1` 的 Bits 字符串）。衰减器 Bits 只覆盖网表控制值、不参与寻路；衰减器实例不能与 `switch_bits` 中的实例重复，同一列表内实例也不能重复（exe 侧硬校验，包装层提前拦）。
+### 数控器件与旧参数迁移
 
-⚠️ **2026-11-10 实测：省略 `switch_bits` ≡ 沿用网表的 `Bits=`，不是自动导通**。`NC16103C_3040`（`component.json` type=`SP1T`、网表 `Bits="0"`）四组对照（峰值口径，Pin −30 dBm）：
+各控制列表的元素为 `{"instance": "器件实例名", "control": 1}`。`control` 是 JSON 非负整数。新版 EDI 网表将 `Bits="01"` 改为 `Control=1`，与 JSON 一样使用十进制挡位。
+
+| 用途 | 新版字段 | 旧版字段 |
+| --- | --- | --- |
+| 信号链路开关 | `links[].switch_controls` | `links[].switch_bits` |
+| 数控衰减器 | `links[].attenuator_controls` | `links[].attenuator_bits` |
+| 数控移相器 | `links[].phase_shifter_controls` | 新增 |
+| LO 链路开关 | `links[].lo[].switch_controls` | `links[].lo[].switch_bits` |
+| 受害链路开关 | `victim.switch_controls` | `victim.switch_bits` |
+| 受害链路衰减器 | `victim.attenuator_controls` | `victim.attenuator_bits` |
+| 受害 LO 链路开关 | `victim.lo[].switch_controls` | `victim.lo[].switch_bits` |
+| 控制项的值 | `control: 1` | `bits: "01"` |
+
+```json
+{
+  "switch_controls": [{"instance": "SW1", "control": 1}],
+  "attenuator_controls": [{"instance": "ATT1", "control": 0}],
+  "phase_shifter_controls": [{"instance": "PS1", "control": 0}]
+}
+```
+
+迁移时按二进制转十进制，例如 `"10"` 对应 `2`，`"11"` 对应 `3`。多掷开关按挡位选网表节点，例如 `1`、`2`、`3` 分别选择 `nodes[1]`、`nodes[2]`、`nodes[3]`。两端口串联开关在寻路阶段按直通处理。省略多掷开关的控制项时，须核对网表中的默认控制值。
+
+衰减器和移相器只覆盖网表控制值，寻路由信号链路开关决定。同一个实例只在相应控制列表里填一次，衰减器和移相器实例不得与 `switch_controls` 中的开关实例重叠。
+
+**旧版开关态实测（2026-11-10，`Bits` 契约）**。省略 `switch_bits` 时沿用了原网表开关状态。`NC16103C_3040`（`component.json` type=`SP1T`、网表 `Bits="0"`）四组对照采用峰值口径，Pin −30 dBm。
 
 | `WID330370_C022`(限幅器) | `NC16103C_30402`(SP1T) | 增益 |
 | --- | --- | --- |
@@ -95,7 +130,7 @@ payload = json.loads(out)                                          # 失败时�
 | 1 | 0 | −3.3 ~ +0.1 dB |
 | 1 | 1 | **32.1 ~ 33.9 dB** |
 
-两点结论：① 该链路通断只由 `SP1T` 决定（两态，无中间态）；限幅器的 `Bits` 不影响增益。② **省略 `switch_bits` 得到的 0 dB 就是网表里的 `Bits="0"`**。**链路含开关时请显式写 `switch_bits`**。
+该链路的两种增益状态由 `SP1T` 决定，限幅器挡位对上述增益无影响。迁移同类工况时，请按新版参数表显式填入所需的 `switch_controls`。
 
 ### lo
 
@@ -106,9 +141,27 @@ payload = json.loads(out)                                          # 失败时�
 | `power_dbm` | 是 | 本振功率（dBm） |
 | `direction` | 是 | `up`（上变频）或 `down`（下变频） |
 | `mode` | 是 | 下变频 `low`(IF=RF−LO)/`high`(IF=LO−RF)；上变频 `sum`(RF=IF+LO)/`difference`(RF=LO−IF) |
-| `sweep_mode` | 是 | `fixed`（固定本振）或 `tracking`（跟踪扫频） |
-| `output_bw_ghz` | 否 | 末级输出中频带宽；仅末级可给，用于单通道线性动态范围 |
-| `switch_bits` | 否 | LO 链路多掷开关状态 |
+| `sweep_mode` | 是 | `fixed` 固定本振，`tracking` 跟踪扫频，`sweep` 独立扫 LO |
+| `step_freq_ghz` | 条件必填 | 仅在 `sweep` 时填写，单位 GHz，必须为有限正数 |
+| `output_bw_ghz` | 否 | 末级输出带宽，用于单通道线性动态范围 |
+| `switch_controls` | 否 | 该级 LO 链路的开关控制项 |
+
+`lo[]` 的数量和顺序应与信号路径上的混频级一致。`fixed` 要求起止频率相同，`tracking` 的区间要覆盖按链路规划得出的 LO 频率。
+
+### 独立扫 LO
+
+一条链路最多一个 `sweep` LO。该级按 `freq_ghz: [min, max]` 和 `step_freq_ghz` 扫频，其他 LO 使用 `fixed` 或 `tracking`。此时链路输入频率写成 `[F, F, step]`，例如 `[1.1, 1.1, 1.0]`，输入端保持点频。需要多个输入频点时拆成多条链路。
+
+工况矩阵中的 `sweep.var` 使用实际 LO 变量。单级为 `LO`，多级按对应级选择 `LO1`、`LO2` 等。变频增益的逐点横轴使用结果中的 `sweep_freq_ghz`，增益平坦度同时给出 `sweep_var` 及极值对应的 LO 频率。
+
+| 指标 | 独立扫 LO 行为 |
+| --- | --- |
+| 变频增益、增益平坦度、本振泄漏 | 支持，按 LO 点计算 |
+| 带内/带外杂散及其抑制 | 支持，按 LO 点统计，抑制依赖同链路对应的杂散结果 |
+| 通道间隔离度 | 支持，源、受害链路使用源链路的当前 LO 点 |
+| 镜像抑制、输入P1dB、输出P1dB、Psat | 静态校验拒绝。将每个 LO 点写成独立链路，LO 改用 `fixed`，输入用对应点频 |
+| 噪声 | 扫 `noisefreq`。若需要随 LO 变化的结果，拆成多个固定 LO 链路 |
+| 单通道线性动态范围 | 依赖输入P1dB和噪声，使用固定 LO 工况 |
 
 ### orders（链路级）
 
@@ -118,9 +171,7 @@ payload = json.loads(out)                                          # 失败时�
 
 每个指标固定有 `name`，其它字段按指标类型填。
 
-指标名先做**归一化**（去空白 + 忽略大小写）：`输入 P1dB`、`PSAT`、`输入p1db` 都会自动纠正成 exe 的原名并写回参数表；归一化后仍对不上 14 项才报 `UNKNOWN_INDICATOR`（始终带 `valid_indicators`；有相近名时再附带 `did_you_mean`）。
-
-⚠️ **标准名与 exe 内部常量逐字一致：P1dB 两个指标是 `输入P1dB` / `输出P1dB`（不带空格）**。exe 校验时会去空白，所以带空格**不报错**；但它按指标名**精确分派**计算函数，带空格的名字进不了 P1dB 分支（静默算错）。包装层写回参数表时一律用无空格标准名，别自己手改回带空格的写法。
+参数表使用下表中的标准指标名，尤其是无空格的 `输入P1dB`、`输出P1dB` 和大小写为 `Psat` 的名称。MCP 包装层会归一化名称，独立 exe 的参数表示例直接使用标准名。
 
 ⚠️ 指标级字段**逐指标校验**：字段只写在指标对象里（新版已无 `defaults` 可继承）；`orders` 已上移到链路级。`orders` / `frequency_sweep_ghz` / `tone_frequencies_ghz` / `peer_link` 写进指标对象会被 exe 判「未定义字段」，包装层提前拦。
 
@@ -134,9 +185,9 @@ payload = json.loads(out)                                          # 失败时�
 | 输出P1dB | 同输入P1dB（自己的一份字段必须写全；响应里带独立的 `input_p1db` / `output_frequency_ghz` / `points`） |
 | Psat | 同输入P1dB；功率范围须覆盖饱和平台区 |
 | 噪声 | 无字段（噪声仿真把混频器替换为理想混频器 ConvGain=−7 dB / NF=7 dB，参数不能配） |
-| 带内杂散 | `output_freq_ghz`（最终输出频带 `[min,max]`） |
+| 带内杂散 | `output_freq_ghz`（最终输出频带 `[min,max]`）。频带内剔除主信号后取最强的有效杂散 |
 | 带内杂散抑制 | 无（读取同链路带内杂散结果；频带内无有效杂散时为 `incomplete`，属有效状态） |
-| 带外杂散 | `output_freq_ghz`（最终输出频带 `[min,max]`，同时划定带外范围） |
+| 带外杂散 | `output_freq_ghz`（最终输出频带 `[min,max]`）。剔除主信号和带内产物后，取带外最强的有效杂散 |
 | 带外杂散抑制 | 无（读取同链路带外杂散结果） |
 | 通道间隔离度 | `victim`（受害链路对象，见下） |
 | 单通道线性动态范围 | `snr_min_db`（依赖同链路 `输入P1dB` + 噪声 + 末级 `lo[-1].output_bw_ghz>0`） |
@@ -155,15 +206,17 @@ payload = json.loads(out)                                          # 失败时�
 {
   "in_port": 2,
   "out_port": 7,
-  "switch_bits": [{"instance": "SW2", "bits": "10"}],
-  "attenuator_bits": [{"instance": "ATT2", "bits": "000000"}],
-  "lo": [{"instance": "MIX1", "switch_bits": []}]
+  "switch_controls": [{"instance": "SW2", "control": 2}],
+  "attenuator_controls": [{"instance": "ATT2", "control": 0}],
+  "lo": [{"instance": "MIX1", "switch_controls": []}]
 }
 ```
 
-规则：源、受害链路混频级数必须相同，且每一级对应混频器的外部 LO 端口必须相同；不能只判断 LO 端口集合存在交集。受害输入端口用 −200 dBm 端接。若所有输入端最终汇合到同一输出节点、没有独立受害输出，不适合配置通道间隔离度。
+源链路和受害链路的混频级数必须相同，且每一级对应混频器的外部 LO 端口都要一致。受害输入端口用 −200 dBm 端接，并应有独立的具名输出。独立扫 LO 时，双方共用源链路的当前 LO 扫频点。
 
-### 示例
+### 跟踪本振示例
+
+将工程路径、端口号和实例名替换为目标工程的实际值。以下示例用于新版 exe 的参数表。
 
 ```json
 {
@@ -180,7 +233,7 @@ payload = json.loads(out)                                          # 失败时�
         {"instance": "MIX1", "freq_ghz": [29.1, 33.1], "power_dbm": 4,
          "direction": "down", "mode": "low", "sweep_mode": "tracking", "output_bw_ghz": 0.4}
       ],
-      "switch_bits": [{"instance": "NC16103C_30401", "bits": "1"}],
+      "switch_controls": [{"instance": "NC16103C_30401", "control": 1}],
       "indicators": [
         {"name": "变频增益"},
         {"name": "输入P1dB", "input_freq_ghz": 35, "input_power_sweep_dbm": {"start": -40, "stop": -10, "step": 2}},
@@ -192,17 +245,111 @@ payload = json.loads(out)                                          # 失败时�
 }
 ```
 
+### 双级固定 LO 示例
+
+以下双变频示例来自发布包。链路使用 `LO1` 和 `LO2`，开关控制项填写整数 `control`。将 `epp` 替换为本机工程的绝对路径。
+
+```json
+{
+  "name": "Dual Conversion Link XDB",
+  "epp": "C:/project/Dual Conversion Link XDB.epp",
+  "links": [
+    {
+      "in_port": 1,
+      "out_port": 2,
+      "input_freq_ghz": [1.5, 2.5, 1],
+      "input_power_dbm": -60,
+      "switch_controls": [
+        {"instance": "NC1628C_1121", "control": 1},
+        {"instance": "NC1628C_1122", "control": 1}
+      ],
+      "attenuator_controls": [],
+      "phase_shifter_controls": [],
+      "lo": [
+        {
+          "instance": "Mixer21",
+          "freq_ghz": [20, 20],
+          "power_dbm": 10,
+          "direction": "up",
+          "mode": "sum",
+          "sweep_mode": "fixed"
+        },
+        {
+          "instance": "xx1231",
+          "freq_ghz": [24.5, 24.5],
+          "power_dbm": 13,
+          "direction": "down",
+          "mode": "high",
+          "sweep_mode": "fixed",
+          "output_bw_ghz": 1.0
+        }
+      ],
+      "orders": {"FREQ": 5, "LO1": 3, "LO2": 3},
+      "indicators": [
+        {"name": "变频增益"},
+        {"name": "增益平坦度"},
+        {"name": "镜像抑制"},
+        {"name": "本振泄漏"},
+        {"name": "输入P1dB", "input_freq_ghz": 2.0, "input_power_sweep_dbm": {"start": -60, "stop": 10, "step": 10}},
+        {"name": "噪声"},
+        {"name": "带内杂散", "output_freq_ghz": [0.5, 3.0]},
+        {"name": "带外杂散", "output_freq_ghz": [0.5, 3.0]}
+      ]
+    }
+  ]
+}
+```
+
+### 独立扫 LO 示例
+
+差频上变频示例。输入固定为 `1.1 GHz`，LO 从 `4.8 GHz` 到 `5.6 GHz`，步进 `0.2 GHz`。按 `up/difference`，预期输出 RF 频段为 `3.7–4.5 GHz`。示例的 `MIX1` 和工程路径需按实际工程填写。
+
+```json
+{
+  "name": "考题11_混频上变频链路_扫频本振",
+  "epp": "C:/project/考题11_混频上变频链路.epp",
+  "links": [
+    {
+      "in_port": 1,
+      "out_port": 2,
+      "input_freq_ghz": [1.1, 1.1, 1.0],
+      "input_power_dbm": -30.0,
+      "orders": {"FREQ": 5, "LO": 5},
+      "lo": [
+        {
+          "instance": "MIX1",
+          "freq_ghz": [4.8, 5.6],
+          "step_freq_ghz": 0.2,
+          "power_dbm": 2.2,
+          "direction": "up",
+          "mode": "difference",
+          "sweep_mode": "sweep"
+        }
+      ],
+      "indicators": [
+        {"name": "变频增益"},
+        {"name": "增益平坦度"},
+        {"name": "本振泄漏"},
+        {"name": "带内杂散", "output_freq_ghz": [3.7, 4.5]},
+        {"name": "带内杂散抑制"},
+        {"name": "带外杂散", "output_freq_ghz": [3.7, 4.5]},
+        {"name": "带外杂散抑制"}
+      ]
+    }
+  ]
+}
+```
+
 ### 工况口径
 
-- 镜像抑制：主信号和镜频各一个扫频工况；单级下变频镜频读 `(−1,+1)`。
-- 带外杂散：只生成一条输入 RF 扫频，扫 `FREQ`，LO 跟踪。
-- 带内杂散：LO 固定，按 `m·RF + n·LO = IF` 枚举落点，每个落点一个单点工况。
-- 噪声：把链路内混频器替换为理想混频器（ConvGain=−7 dB / NF=7 dB），一个 `noisefreq` 扫频网表；本版指标对象里**没有** `output_sideband` 之类可配字段（整包搜不到该字符串）。
-- 单通道线性动态范围：积分带宽取末级 `lo[-1].output_bw_ghz`。
+- 镜像抑制按下变频级生成配对的主信号和镜像工况。单级下变频镜频读 `(−1,+1)`。
+- 带内和带外杂散按实际仿真频点统计。同频产物先合成电压，再换算成功率。主信号从统计中剔除，频带边界允许 `1 Hz` 的浮点误差。随包双级固定 LO 的样本里，两项均扫 `FREQ`。独立扫 LO 时，按当前 LO 点统计。
+- 噪声工况把链路内混频器替换为理想模型（ConvGain=−7 dB、NF=7 dB），扫描 `noisefreq`。
+- 单通道线性动态范围的积分带宽取末级 `lo[-1].output_bw_ghz`。
 
 ## 返回 JSON
 
-新版 exe 的 stdout 只是**一行摘要** `{status, condition_count, runs}`（GBK 编码）；全量结果在 `<out>/response.json`（UTF-8 缩进多行）。命令级失败（参数/工程预检）才写 `<out>/error.json`。
+运行摘要包含 `status`、`condition_count` 和 `runs`。完整结果在 `<out>/response.json`，命令级失败的字段错误见 `<out>/error.json`。
 
 `response.json` 主要字段：
 
@@ -228,27 +375,25 @@ payload = json.loads(out)                                          # 失败时�
 
 - `status`：整批状态，只可能是 `ok` 或 `failed`（`results[]` 有失败、或至少一个 `indicators[]` 为 `incomplete/failed` 即 failed —— **后者不代表没结果**）。
 - `results[]`：每个仿真工况一条；失败时带 `failure:{stage: assembly|simulation|postprocess, code, reason}`。`status=ok` 只表示该工况完成仿真并进入后处理，数值是否可用还要看 `postprocess.status` 或对应的 `indicators[]`。
-- `indicators[]`：指标级汇总，字段**按指标类型不同**（2026-12-01 版实测）：
+- `indicators[]` 为指标汇总，状态分 `ok`、`failed` 和 `incomplete`，字段随指标类型变化。下表依据发布包样本和既有响应记录。
 
 | 指标 | 数值字段 | 附加字段 |
 | --- | --- | --- |
-| 变频增益 | **没有独立条目** | 明细在 `results[].postprocess.points[]`：`input_freq_ghz` / `output_freq_ghz` / `input_power_dbm` / `output_power_dbm` / `gain_db`；MCP 侧已提到顶层 `gain_points[]` |
-| 增益平坦度 | `value` | `min_gain_db` / `max_gain_db` / `mean_gain_db` / 两个极值频点 / `points` |
-| 镜像抑制 | `value` | `stage_results[]` / `warnings` |
-| 本振泄漏 | `value_dbc`（**没有 `value`**） | `per_lo[]` / `per_point[]` |
-| 输入P1dB | `value` / `unit=dBm` | `input_freq_ghz` 扫描点、`reference_gain_db`、`lower_point` / `upper_point` |
+| 变频增益 | `results[].postprocess.points[].gain_db` | 点中含输入/输出频率和功率。独立扫 LO 时读 `sweep_freq_ghz`。随包样本从工况明细读取增益 |
+| 增益平坦度 | `value`（dB，全频段最大增益减最小增益） | `min_gain_db` / `max_gain_db` / `mean_gain_db` / 极值频点 / `points`。独立扫 LO 时用 `sweep_var` 识别轴 |
+| 镜像抑制 | `value`（dB，各下变频级中最差的镜像抑制） | `stage_results[]` / `warnings` |
+| 本振泄漏 | `value_dbc`（dBc，各 LO 中最差的相对泄漏） | `per_lo[]` / `per_point[]` |
+| 输入P1dB | `value`（dBm） | `reference_gain_db`、`lower_point`、`upper_point` 和功率扫描 `points[]` |
 | 输出P1dB | `value` | `input_p1db` / `input_power_dbm` / `output_frequency_ghz` / `lower_point` / `upper_point` |
 | Psat | `value` | `points` / `plateau_start_pin_dbm` / `slope_threshold_db_per_db` / `worst_point` |
-| 噪声 | `value` | `per_point[]` / `worst` |
-| 带内/带外杂散 | `value` | `strongest_spur` / `per_point[]` |
-| 带内/带外杂散抑制 | `value` | `worst_suppression` / `per_point[]` |
-| 通道间隔离度 | `value` | `per_point[]` / `source_output_node` / `victim_output_node`，非 ok 时带 `reason` |
+| 噪声 | `value`（dB，最差噪声系数） | `per_point[]` / `worst` |
+| 带内/带外杂散 | `value`（dBm，指定范围内的最强杂散功率） | `strongest_spur` / `per_point[]` |
+| 带内/带外杂散抑制 | `value`（dBc，主信号与对应最强杂散的最小功率差） | `worst_suppression` / `per_point[]` |
+| 通道间隔离度 | `value`（dB，有效频点中最差的隔离度） | `per_point[]` / `source_output_node` / `victim_output_node`，非 ok 时带 `reason` |
 | 单通道线性动态范围 | `value` | `input_p1db_dbm` / `noise_figure_db` / `bandwidth_hz` / `snr_min_db` / `mds_dbm` |
 
-- 非 ok 指标**顶层大多没有 `reason`**：本振泄漏的在 `per_lo[].points[].reason`，P1dB/Psat 只有 `points`（没压缩点/平台本身就是原因）；派生指标给 `message` + `incomplete_dependencies[]` / `failed_dependencies[]`，只有 `通道间隔离度` 顶层自带 `reason`。包装层会把这层原因压进 `non_ok_indicators[].detail`，捞不到再按指标类型补一句可操作提示。
-- `error.json`：仅命令级失败时存在，`errors[]` 每项 `{location, reason}`。
-- **MCP 工具返回**再包一层信封：`success` / `out_dir` / `status` / `condition_count` / `indicators[]`（exe 的 `indicators` 原样透传）/ `non_ok_indicators[]`（包装层压平的 `{link_index, indicator, status, detail}`，`detail` 会从 `per_lo[].points[].reason` 这类嵌套里捞，捞不到就按指标类型给可操作提示）/ `gain_points[]`（从 `results[].postprocess.points` 提出的 `{link_index, input_freq_ghz, output_freq_ghz, gain_db}`，最多 2000 点 —— 变频增益只在这里）/ `failures[]`（包装层从 `results[]` 提取的失败工况，口径 `{id, indicator, error}`）/ `artifacts[]`（RAW / JSON / 日志的绝对路径清单，多文件时只列前 60 个，**JSON 优先于 raw/log**）。MCP 侧参数名为 `project` / `out_dir` / `workers` / `timeout_seconds`（默认 1800，上限 3600）—— **没有 turbocharts 参数**。
-- `status=failed` 但 `condition_count>0` 且有 `indicators` 时，工具返回 `success=True`，把非 ok 指标写进 `warnings` 与 `non_ok_indicators`；只有命令级失败或「一工况都没产出」才回 `SIMULATION_EXECUTION_FAILED`。**另有一条模型能力归因 warning**：当 incomplete 的原因恰好是「理想模型没有该效应」（无 LO 泄漏、无压缩点、无饱和、无杂散、无镜频响应、未给 NF）时，`warnings` 会明说这是器件模型能力限制、不是仿真失败，并给出换模型/调扫描范围的建议；exe 给了真原因的不会归到这一类。
+- `incomplete` 表示有效数据或前置条件不足。先看指标的 `reason`、`errors` 或依赖字段，再到对应工况查 `postprocess`。本振泄漏的原因可能在 `per_lo[].points[].reason`。P1dB 和 Psat 可用功率扫描 `points[]` 判断是否覆盖压缩点或平台。派生指标的依赖提示可能出现在 `missing_dependencies`、`incomplete_dependencies`、`failed_dependencies` 或 `missing_parameters`。
+- **随包的双变频仿真样本**。`condition_count=8` 且八条 `results[]` 的工况状态均为 `ok`。带内杂散为 `incomplete`、`value=null`，因此整批状态为 `failed`。样本中镜像抑制为 `71.57 dB`、本振泄漏为 `−114.48 dBc`、最差噪声系数为 `6.02 dB`。变频增益可从对应工况的 `postprocess.points[]` 读取。该样本使用固定 LO，实际仿真步长以随包 `condition_matrix.json` 为准。
 
 指标细节按顺序读：`response.json` → `indicators[]`（定位失败的指标）→ `results[]`（找对应工况）→ `runs/<condition>/run.json` → `ads_output.log` → `netlist.log` → `history/result.raw`。
 
@@ -266,9 +411,16 @@ payload = json.loads(out)                                          # 失败时�
 ```
 
 - **仿真级失败**：`response.json` 里 `status=failed`，`results[]` 里对应工况带 `failure:{stage, code, reason}`。
-- `errors[]` 只给定位与原因，完整 ADS 日志不落盘。
-- MCP 包装层会把 `errors[]` 拼成 `字段: 原因` 放进 `message`、把 `results[]` 里的失败工况提取成 `failures[]`（`{id, indicator, error}`）一并返回 —— 不用再翻 `<out>/error.json` / `response.json` 才知道该改哪个字段。
-- 包装层的**参数表预检**（结构 / 必填字段 / 指标名 / 频率正负与范围 / Bits 冲突 / victim）一次收集**全部**问题：顶层 `error_code`、`message` 取第一条，另带 `error_count` 与 `all_errors[]`（每项含 `error_code`、`message`、`location` 或 `missing_field`）。改一轮就能全过，不必逐个试。
+- `errors[]` 提供位置和原因。有工况输出时，完整 ADS 日志见对应的 `ads_output.log`。
+
+## MCP 包装层
+
+`run_mixer_simulation` 的 `project` 使用本文参数表。`describe_tool("run_mixer_simulation")` 提供完整字段和独立扫 LO 的调用示例。部署时请使用支持整数 `control` 和独立扫 LO 的 `mixer_simulation.exe`。含旧控制字段或 `bits` 的参数表会在预检时按字段路径报错。
+
+- 顶层参数为 `project`、`out_dir`、`workers`、`timeout_seconds`。`timeout_seconds` 默认 1800，上限 3600。指标名会做归一化，仍无法匹配时返回 `UNKNOWN_INDICATOR` 和 `valid_indicators`，有相近项时附 `did_you_mean`。
+- 包装层在启动 exe 前检查控制项、网表 `Control` 实例、独立扫 LO 的步长、点频限制和指标兼容性。业务预检返回第一条 `error_code`、`message`，通过 `error_count`、`all_errors[]` 提供其余校验问题。exe 的命令级错误汇总到 `message`，工况级错误映射到 `failures[]`（`{id, indicator, error}`）。
+- 返回包括 `success`、`out_dir`、`status`、`condition_count`、`indicators[]`、`non_ok_indicators[]`、`gain_points[]`、`failures[]` 和 `artifacts[]`。`non_ok_indicators[].detail` 摘要化指标原因，变频增益由工况明细提取到 `gain_points[]`（最多 2000 点）。有 LO 扫频坐标时，增益点保留 `sweep_freq_ghz` 和可用的 `sweep_var`。产物列表至多 60 项，优先列 JSON。
+- 当 exe 返回部分有效结果时，MCP 可能同时给出 `success=true` 和 `status="failed"`，应继续检查 `warnings` 和 `non_ok_indicators`。命令级错误或零工况由 `SIMULATION_EXECUTION_FAILED` 表示。已知理想模型数值限制会出现在 `warnings` 中。
 
 ## 产物清单
 
@@ -289,11 +441,16 @@ payload = json.loads(out)                                          # 失败时�
 ```
 
 - `response.json`：整批状态、工况结果 `results[]`、指标汇总 `indicators[]`。
-- `condition_matrix.json`：实际生成的工况（指标 / 端口 / 频率 / 功率 / HB 阶数 / 开关 Bits），结果与预期不符时先核对这里的工作点。
-- `error.json`：仅命令级失败（参数/工程预检）时存在。
-- `runs/index.json`：按工况 ID 定位目录。
+- `condition_matrix.json` 的 `conditions[]` 记录实际的端口、频率变量、功率、`sweep.var` 和 HB 阶数。控制值保存为按实例名索引的 `switch_controls`、`attenuator_controls`、`phase_shifter_controls` 和 `lo_switch_controls` 对象。对照工况的 `sweep` 字段可核对程序实际使用的扫频范围和步长。
+- `error.json` 保存命令级错误。`runs/index.json` 用 `id`、`indicator`、`status`、`raw` 和 `workdir` 定位工况，`id` 对应 `response.json` 中的 `condition_id`。
 - `runs/<condition>/run.json`：该工况完整状态和指标计算；`ads_output.log`：hpeesofsim 原始日志；`netlist.log`：本工况提交给 EDI 的网表；`history/result.raw`：MDS 仿真数据。
 - 不生成 PDF/DOCX 报告。
+
+## 新版 EDI 网表适配
+
+- 数控开关、衰减器和移相器的新版网表用 `Control` 和十进制整数。旧字段迁移见 [数控器件与旧参数迁移](#数控器件与旧参数迁移)。
+- 混频器器件前缀兼容旧 `TableMixer` 和新 `MixerDevice`。新版频率参数为 `IN_Freq`、`LO_Freq`，旧版为 `FreqIN`、`FreqLO`。
+- 在有效通路上的放大器（含 LO 链路）由 `AmplifierDevice` 参与仿真并设置 `HB_Freq`。首级混频前用 `FREQ`，级间或混频后使用上一级输出频率表达式，LO 通路用该级的 `LO` 或 `LO1` 等变量。新版功能说明记录，未选通路上的放大器会替换为 `Loss=30 dB` 的衰减器。
 
 ## 注意事项
 
@@ -301,14 +458,14 @@ payload = json.loads(out)                                          # 失败时�
 - 复跑同一个 `out_dir` 时，包装层会先清掉上一轮的 `response.json` / `error.json` / `condition_matrix.json` / `runs`（目录里其它文件不动），避免旧结果混进本次 `artifacts`。
 - 程序不接受 `--netlist`、`--components`；固定从 `epp` 同目录取 `netlist.log`。
 - `component.json` 只是可选的器件库（用来把「开关类实例」排在 `SWITCH_NOT_FOUND` 提示前面），2026-12-01 版 exe 不读它，缺了不拦。
-- 扫频步长越大图越稀；要看连续轨迹就把 `input_freq_ghz` 的 step 调小。
+- 核对扫频分辨率时，以 `condition_matrix.json` 的实际步长为准。独立扫 LO 使用对应的 `step_freq_ghz`，查看结果时使用 LO 频率轴。
 - `--workers` 过高可能压垮 EDI/ADS；偶发失败先降到 5。
-- 多级链路：寻路和频率规划支持；噪声和镜频的逐级反算目前按单级实现 —— 请求多级链路（`lo[]` 多于 1 级）的 `噪声` / `镜像抑制` 时，`warnings` 会明说「按单级反算、只能当粗估」并建议用 `calculate_cascade` 或逐级拆分。
+- 多级链路的镜像抑制明细见 `stage_results[]`。随包双级样本的噪声工况也记录了两级混频器设置，可在 `condition_matrix.json` 中核对。
 - 原始 project、netlist、component 文件不会被修改。
 
-## 已知问题（旧版 exe 实测；第 1、2 条在新版均未复现）
+## 历史实测（2026-11-10 与 2026-12-02 版 exe）
 
-下表是 **2026-11-10 旧版 exe** 上实测到的行为，包装层无法修正，先按「规避」列用。⚠️ **第 1、2 条都已在 2026-12-02 用新版 exe 复验，均未复现**：第 1 条双通道 `Out1`/`Out2` 各读到 0.00 dB / 10.00 dB（与两路 ConvGain 一致；若读错节点两路数值会相同），官方示例四通道 `out_port=6/7/8/9` 全 `ok` 也一致；第 2 条两个工作点带/不带 `变频增益` 的 `value` 与 `reference_gain_db` 完全相同、且与手算插值吻合。细节见各行「规避」列。只有第 2 条的**限幅器台阶式**压缩场景没被覆盖。
+下表记录 **2026-11-10** 版的现象及 **2026-12-02** 版的复验。两条问题在当时覆盖的工况中均未复现。双通道 `Out1`／`Out2` 分别得到 0.00 dB 和 10.00 dB，四通道示例 `out_port=6/7/8/9` 均为 `ok`。输入P1dB 的两个工作点在不同请求组合下得到相同的 `value` 和 `reference_gain_db`，与按扫描点插值一致。复验未覆盖限幅器台阶式压缩。随包的双变频样本见[返回 JSON](#返回-json)。
 
 | # | 现象 | 实测证据 | 规避 |
 | --- | --- | --- | --- |
@@ -321,19 +478,19 @@ payload = json.loads(out)                                          # 失败时�
 
 ## 排错
 
-1. 退出码 `2`：先看 `<out>\error.json`（UTF-8）的 `errors[].location/reason`，再看 stdout（GBK 编码）。
-2. 退出码 `1` 且 stdout 是 traceback：`--project` 指的参数表文件读不了（路径错/无权限）。**这种情况不写 `error.json`**，按 traceback 第一行修路径即可。
-3. stdout 中文乱码或 `json.loads` 抛 `UnicodeDecodeError`：stdout 是 GBK，按「先 UTF-8 再回退 cp936」解码；`error.json`/`response.json` 才是 UTF-8。
+1. 退出码 `2`：有 `error.json` 时检查 `errors[]` 的位置和原因。有 `response.json` 时查看 `indicators[]` 与 `results[]`，区分指标不完整和工况失败。
+2. 输出为空或只有 traceback 时，检查 stderr、`--project` 的实际路径和读取权限，以及 CLI 选项是否拼对。
+3. stdout 中文乱码时先按 UTF-8 解码，再尝试旧版 cp936。`error.json` 和 `response.json` 用 UTF-8。
 4. `未找到网表`：检查 `.epp` 同目录是否有 `netlist.log`（新版不读 `component.json`）。
 5. 所有工况都失败：先查 `127.0.0.1:50055` 是否监听；EDI 掉了就重启 EDI。
 6. 本版不产图、不产 PDF/DOCX：要曲线就自己用 `turbocharts_convert` 转 `runs/<condition>/history/result.raw`。
-7. 个别工况失败：看 `failures[].error`；完整日志看 `runs/<condition>/ads_output.log`。
-8. `[WinError 740] 请求的操作需要提升`：只可能出现在**旧版** exe（10-30 版带管理员清单）。12-01 版是 `asInvoker`，正常不会报；若报错说明部署的还是旧 exe，换新版即可，不要为此去关 UAC。
+7. 个别工况失败时查看 `results[].failure` 和对应 `ads_output.log`。通过 MCP 调用时，还可查看 `failures[].error`。
+8. `[WinError 740] 请求的操作需要提升`：核对实际部署的 exe 和清单。历史上 2026-10-30 版要求提升，2026-12-01 版为 `asInvoker`。
 9. `[型号] Failed to parse the model file`：多数是**工程刚打开、EDI 还在把模型铺到 `<EDI>\simulation\models\`** 时抢跑（2026-10-30 实测：同一工程首次跑失败、重开工程并重新导出网表后连续两次结果逐位一致）。先重开工程 + 重新导出 `netlist.log`/`component.json` 再跑；仍失败才怀疑模型本身损坏。
 10. `必须是有效扫参对象`：`input_power_sweep_dbm` 传了列表，改 `{start, stop, step}`。
 11. `必须位于链路输入频率范围内`：指标级 `input_freq_ghz` 传了区间/对象，改成标量单值。
 12. `PORT_NOT_FOUND`：`in_port`/`out_port` 不在网表 `Port:` 行的 `Num=` 里；hint 会列出可用端口号。另：`in_port` 与 `out_port` 相同会在 MCP 层直接报 `LINK_JSON_INVALID`。
-13. `SWITCH_NOT_FOUND`：`switch_bits[].instance` 拼错，或该实例在网表里没有 `Bits=`。**旧行为是静默把它当成「没配开关」而全部导通**（结果看起来正常、其实是错的），现在提前拦下。
+13. `SWITCH_NOT_FOUND` 请按报错路径核对开关、衰减器或移相器的 `instance`，以及 EDI 网表中的 `Control` 参数。源链路、受害链路和各级 LO 的控制项都会做此检查。
 14. `LO_COUNT_MISMATCH`：`lo[]` 数量超过网表里的混频器总数。注意本检查按**网表混频器总数**比较，路径只经过部分混频器（如双通道共用本振）时仍以 exe 的寻路结果为准。
 15. `工况矩阵为空（condition_count=0）`：exe 对「频率规划推不出工况」不给 `errors`，包装层补了这句推断 —— 多半是 `input_freq_ghz` 与 `lo` 的组合超出器件/滤波器范围，或 `out_port` 的频段对不上。
 16. 成功响应里出现 `warnings[]`：先读它再下结论。目前有两类自检 —— ① `status=failed` 时逐项点名非 ok 指标（含 `incomplete_dependencies` 摘要），② 变频增益/本振泄漏等全数值底（|dB| ≥ 300，规划与混频器边带/接法不一致）。
@@ -341,4 +498,5 @@ payload = json.loads(out)                                          # 失败时�
 18. `LINK_MISSING_FIELD`：包装层按 `_LINK_REQUIRED`（链路级 in_port/out_port/input_freq_ghz/input_power_dbm/lo/orders）与 `_INDICATOR_REQUIRES`（指标级 input_freq_ghz / input_power_sweep_dbm / output_freq_ghz / victim / snr_min_db）校验；`输入P1dB` / `输出P1dB` / `Psat` 都要写 `input_freq_ghz`（标量）+ `input_power_sweep_dbm`，`orders` 在链路级。
 19. `links[i].indicators` 为空或不写：exe 要求非空数组，包装层报 `LINK_MISSING_FIELD` / `LINK_JSON_INVALID`（受害链路没有 indicators 字段，不受这条约束）。
 20. `orders` 里出现 `FREQ2`：交调抑制指标已删，包装层直接拦（exe 同样会拒）。
-21. `analysis 'HB1' is not found for ParamSweep component 'PS1'` / `No simulation component placed in schematic`：工程原理图里没有 HarmonicBalance 控制器。exe 不会新建分析控件，先在 EDI 里放一个 HB（频率/阶数会被 exe 按 `orders` 改写）再重导网表。
+21. `analysis 'HB1' is not found for ParamSweep component 'PS1'` / `No simulation component placed in schematic`：检查原理图是否含 HarmonicBalance 控制器，补齐后重新导出网表。
+22. 独立扫 LO 校验失败：检查 `step_freq_ghz` 为有限正数、链路只有一个 `sweep` LO、输入频率为点频，并按[独立扫 LO 指标表](#独立扫-lo)筛选指标。

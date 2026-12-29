@@ -910,7 +910,7 @@ else:                                 # 两者都没有
 |---|---|---|---|
 | `export_simulation_report` | `simulation_report/Report_Exporter.exe` | 子进程 | 报告 JSON → `document.pdf` / `document.docx` / `report.json`；图片路径转绝对后再交给 exe（见 `report_export.py:_absolutize_images`） |
 | `run_tr_simulation` | `tr_simulation/TR_Simulator.exe` | 子进程 + gRPC | 网表 → 路径分析 → 开关状态/参数注入 → ADS 仿真 → 结果提取，返回各链路 `electrical_parameters`（可直接喂给上表报告工具） |
-| `run_mixer_simulation` | `mixer_simulation/mixer_simulation.exe` | 子进程 + gRPC | 混频链路仿真（上下变频/多通道/任意级变频）：频率规划 → 工况构建 → 改网表 → ADS → 提取 14 个混频指标（不出图、不生成 PDF/DOCX 报告） |
+| `run_mixer_simulation` | `mixer_simulation/mixer_simulation.exe` | 子进程 + gRPC | 支持整数 `control`、移相器和独立扫 LO。包装层在写参数表前预检控制项、LO 扫频条件和网表实例，exe 执行寻路、频率规划、仿真和 14 项指标汇总 |
 | `draw_chart` | `simulation_report/drawtool.exe` | 子进程 | XY 数据绘图：写 JSON 配置（chart_type/series/marks/标题）→ 折线图/箭头图 PNG/JPG（固定 1600×1000） |
 | `find_netlist_paths` | `tr_simulation/Netlist_Pathfinder.exe` | 子进程 | 拓扑寻路（**仅 TR 链路**）：端口对 → 全部信号路径 + 每条路径的开关目标 Bits；`max_paths`/`max_states`/`timeout` 控预算，超预算该对 `status=incomplete` |
 

@@ -3060,16 +3060,18 @@ run_mixer_simulation(project: dict, out_dir: str = "", workers: int = 10,
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `project` | dict | 是 | — | 参数表 `{name, epp, links}`；links[i] = {in_port, out_port, input_freq_ghz:[start,stop,step], input_power_dbm, orders, lo[], switch_bits?, attenuator_bits?, indicators} |
+| `project` | object | 是 | — | 混频工程参数表 `{name, epp, links}`。链路包含端口、输入频率和功率、链路级 `orders`、`lo[]`、`indicators[]`，可选 `switch_controls`、`attenuator_controls`、`phase_shifter_controls` |
 | `out_dir` | str | 否 | 默认产物目录 | 结果目录；留空落到 `<result_dir>/run_mixer_simulation_<时间戳>/`（response.json / condition_matrix.json / runs 落这里） |
 | `workers` | int | 否 | 10 | 并发进程数；EDI 不稳定时降 5 |
 | `timeout_seconds` | int | 否 | 1800 | 最长等待秒数（上限 3600） |
 
 ⚠️ 2026-12-01 版 exe 只接受 `--project/--out/--workers`：旧参数 `turbocharts_exe` 已从签名删除（exe 侧 `--turbocharts-exe` 已移除，传了 argparse 直接失败）。
 
-`links[i].lo[j]` = `{instance, freq_ghz:[min,max], power_dbm, direction(up/down), mode(low/high/sum/difference), sweep_mode(fixed/tracking), output_bw_ghz?, switch_bits?}`；`orders` 是链路级 HB 阶数（单级 `{"FREQ":5,"LO":5}`、多级 `{"FREQ":5,"LO1":5,"LO2":5}`，`FREQ2` 已废弃）；`indicators` 取 14 个标准名之一（**P1dB 两个是无空格 `输入P1dB`/`输出P1dB`**，详见 `servers/simulation_tool/Mixer_Simulator使用说明.md`，含 victim/output_freq_ghz 等指标级字段）。
+控制项的格式为 `{instance, control}`，`control` 是非负十进制整数。链路、LO 和 `victim` 的开关用 `switch_controls`，链路和 `victim` 的衰减器用 `attenuator_controls`，链路的数控移相器用 `phase_shifter_controls`。旧控制字段会在预检时拒绝。
 
-返回：`{"success": True, "out_dir": "...", "status": "ok|failed", "condition_count": N, "indicators": [...], "non_ok_indicators": [...], "gain_points": [...], "failures": [...], "artifacts": [...]}`。`status=failed` 只表示有指标 incomplete/failed（带内杂散无产物等属有效状态），此时 `success` 仍为 True，非 ok 指标在 `warnings`/`non_ok_indicators`（含 `detail`：从嵌套里捞原因，捞不到给可操作提示）里；只有命令级失败或零工况才回 `SIMULATION_EXECUTION_FAILED`。`变频增益` 不在 `indicators[]` 里，包装层已把逐点数据提成顶层 `gain_points[]`（`{link_index, input_freq_ghz, output_freq_ghz, gain_db}`，≤2000 点）；`本振泄漏` 用 `value_dbc`。`artifacts` 截断时优先保留 JSON（`response.json` / `condition_matrix.json` / `run.json`），再是图 / raw / log。incomplete 若源于**理想模型没有该效应**（无 LO 泄漏 / 无压缩点 / 无饱和 / 无杂散 / 无镜频 / 未给 NF），`warnings` 会出现一条「器件模型能力限制」归因，属模型能力而非仿真失败。
+`lo[]` 支持 `fixed`、`tracking` 和 `sweep`。每条链路最多一个 `sweep` LO，该级必填有限正数 `step_freq_ghz`，链路输入频率须为 `[F,F,step]`。镜像抑制、输入P1dB、输出P1dB 和 Psat 需拆成固定 LO 工况。噪声扫 `noisefreq`。`orders` 按链路给 HB 阶数，单级 `{"FREQ":5,"LO":5}`，两级 `{"FREQ":5,"LO1":5,"LO2":5}`。完整示例及 14 项指标字段见 [Mixer Simulator 使用说明](../servers/simulation_tool/Mixer_Simulator使用说明.md)。
+
+返回：`{"success": True, "out_dir": "...", "status": "ok|failed", "condition_count": N, "indicators": [...], "non_ok_indicators": [...], "gain_points": [...], "failures": [...], "artifacts": [...]}`。`status=failed` 只表示有指标 incomplete/failed（带内杂散无产物等属有效状态），此时 `success` 仍为 True，非 ok 指标在 `warnings`/`non_ok_indicators`（含 `detail`：从嵌套里捞原因，捞不到给可操作提示）里；只有命令级失败或零工况才回 `SIMULATION_EXECUTION_FAILED`。`变频增益` 不在 `indicators[]` 里，包装层已把逐点数据提成顶层 `gain_points[]`（最多 2000 点，包含输入频率、输出频率和增益，独立扫 LO 时保留 `sweep_freq_ghz` 和可用的 `sweep_var`）；`本振泄漏` 用 `value_dbc`。`artifacts` 截断时优先保留 JSON（`response.json` / `condition_matrix.json` / `run.json`），再是图 / raw / log。incomplete 若源于**理想模型没有该效应**（无 LO 泄漏 / 无压缩点 / 无饱和 / 无杂散 / 无镜频 / 未给 NF），`warnings` 会出现一条「器件模型能力限制」归因，属模型能力而非仿真失败。
 
 ---
 
