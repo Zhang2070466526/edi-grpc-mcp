@@ -68,8 +68,8 @@
 | **`/ready` 里 `allowed_hosts` 恒为 `3`** | 环回模式(SDK 默认只给 3 条),或没传 `--host` | 带 `--host 0.0.0.0` 重启;启动日志会打印 `Bind: 0.0.0.0:PORT` + `Hosts: N allowed pattern(s)` |
 | 远程已连上,但**产物链接指向 `127.0.0.1`** | 客户端用了不在允许列表的地址(链接按设计回落),或**异步任务**里注册的链接(无请求上下文) | 确认 `/ready` 的 `allowed_hosts` > 3;异步任务产物用 `fetch_artifact` 重新注册 |
 | 连不上但端口看着开着 | 防火墙未放行 | 放行入站 TCP `MCP_PORT`(默认 50026) |
-| 工具全失败、但服务本身正常 | EDI 客户端没在跑(ADS gRPC 50055 不通) | 看 **`GET /ready` 的 `grpc` 字段**(`online`/`offline`)—— 最直接的预检;重启机器后**记得重开 EDI** |
-| **`/health`、`/ready` 每次要 ~0.15s,而 `/tools/list` 只要几毫秒** | 这两个端点各自做一次 `settimeout(0.15)` 的 EDI TCP 探测,EDI 不在时会**等满超时** | 属预期行为,**起 EDI 即消失** |
+| MCP 已就绪，依赖 EDI 的工具不可用 | EDI gRPC 端口不通 | 查看 `/ready` 的 `grpc` 或 `/health` 的 `eda_grpc_ready`，确认 EDI 已启动 |
+| `/health` 或 `/ready` 比 `/tools/list` 慢 | 就绪后每次请求都会发起一次 EDI TCP 探测，建连预算为 150 毫秒 | 用响应中的 `grpc` 或 `eda_grpc_ready` 确认 EDI 连通性 |
 | 产物链接打开 **404** | 文件已删除、移动或改名，或链接中的路径无效 | 确认产物的实际位置，再用新路径调用 `fetch_artifact` 或 `open_document(mode="link")` |
 | 大文件下载中断后想续传 | —— | 支持 **`Range`**(实测返回 **206**) |
 | 一边跑任务一边下载/探活都卡住 | 同步工具占用了事件循环(服务被冻结) | 见 `docs/IMPLEMENTATION.md` 三、特殊机制(3.4 并发与排队) |
@@ -92,6 +92,7 @@
     "mcp_ready": true,
     "eda_grpc_ready": true,
     "turbocharts_ready": true,
+    "mixer_simulation_ready": true,
     "simulation_tool_ready": true,
     "eda_grpc_server": "127.0.0.1:50055",
     "tool_count": 116,
@@ -102,12 +103,14 @@
 | 字段 | 说明 |
 |---|---|
 | `status` | `"ok"`(gRPC 在线)/ `"degraded"`(gRPC 离线,服务本身仍存活) |
+| `mcp_ready` | MCP 是否完成初始化，与 `/ready` 使用同一状态 |
 | `eda_grpc_ready` | EDI gRPC 端口是否连通 |
 | `turbocharts_ready` | TurboCharts 可执行文件是否存在 |
-| `simulation_tool_ready` | 独立仿真 exe(Report_Exporter + TR_Simulator)是否都存在 |
+| `mixer_simulation_ready` | `mixer_simulation.exe` 是否存在 |
+| `simulation_tool_ready` | `Report_Exporter.exe`、`TR_Simulator.exe` 和 `mixer_simulation.exe` 是否都存在 |
 | `tool_count` / `tools_hash` | 已注册工具数 / 工具名排序后 md5 前 8 位 |
 
-> 该接口**始终返回 200**,通过 `status` 字段区分健康/降级,不会因 gRPC 离线而 5xx。
+MCP 初始化中返回 HTTP 503。初始化完成后返回 HTTP 200，EDI 离线时 `status=degraded`。
 
 ---
 
@@ -121,6 +124,7 @@
 ```json
 {
     "status": "ready",
+    "mcp_ready": true,
     "transport": "streamable-http",
     "stateless": true,
     "version": "0.1.13",
@@ -135,16 +139,18 @@
 
 | 字段 | 说明 |
 |---|---|
+| `mcp_ready` | MCP 是否完成初始化。EDI 离线时仍可为 `true` |
 | `grpc` | EDI gRPC 端口连通性:`"online"` / `"offline"` |
 | `tool_count` / `tools_hash` | 工具数 + 工具集指纹(远程排障:两端工具集是否一致) |
 | `bind_host` | 实际监听地址(`127.0.0.1` = 仅本机;`0.0.0.0` = 远程) |
 | `allowed_hosts` | 生效的 Host 允许条目数(**环回模式恒为 3**;远程模式 > 3,报 421 时先看这个) |
 
-**未就绪响应**(HTTP 503,初始化中):
+`/ready` 和 `/health` 在初始化中返回相同的 HTTP 503 响应。
 ```json
 {
     "status": "starting",
-    "message": "MCP 服务正在初始化,请稍后重试"
+    "mcp_ready": false,
+    "message": "MCP 服务正在初始化，请稍后重试"
 }
 ```
 

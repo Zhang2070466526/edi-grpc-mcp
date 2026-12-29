@@ -19,7 +19,8 @@ from starlette.responses import HTMLResponse, JSONResponse
 from servers import mcp, __version__ as _ver
 from servers.chat.service import ChatService
 from servers.eda.config import EDA_GRPC_SERVER, TURBOCHARTS_PATH
-from servers.simulation_tool.config import REPORT_EXPORTER_PATH, TR_SIMULATOR_PATH
+from servers.http_status import check_tcp, starting_response
+from servers.simulation_tool.config import MIXER_SIMULATION_PATH, REPORT_EXPORTER_PATH, TR_SIMULATOR_PATH
 from servers.utils import prune_old_files, registered_tools, result_dir
 
 import sys as _sys
@@ -29,21 +30,6 @@ if getattr(_sys, "frozen", False):
 else:
     _CLIENT_HTML_PATH = Path(__file__).resolve().parent / "index.html"
     _TOOL_BROWSER_HTML_PATH = Path(__file__).resolve().parent / "tool_browser.html"
-
-
-async def _check_tcp(endpoint: str) -> bool:
-    """TCP 端口连通性检查。"""
-    try:
-        host, port_text = endpoint.rsplit(":", 1)
-        reader, writer = await asyncio.wait_for(
-            asyncio.open_connection(host, int(port_text)),
-            timeout=0.15,
-        )
-        writer.close()
-        await writer.wait_closed()
-        return True
-    except (OSError, ValueError, asyncio.TimeoutError):
-        return False
 
 
 # ── 静态页面 ──
@@ -117,14 +103,15 @@ async def tool_browser_api(request: Request):
 
 async def health_check(request: Request):
     """GET /health — 健康检查：gRPC + TurboCharts / 独立仿真 exe 状态 + 版本号。"""
-    # 启动完成门坎（与 /ready 一致）：服务还在初始化时别报半成品 tool_count
-    from start_servers import is_server_ready
-    if not is_server_ready():
-        return JSONResponse({"status": "starting", "mcp_ready": False,
-                             "message": "MCP 服务正在初始化，请稍后重试"}, status_code=503)
-    eda_ready = await _check_tcp(EDA_GRPC_SERVER)
+    pending = starting_response(request)
+    if pending is not None:
+        return pending
+    eda_ready = await check_tcp(EDA_GRPC_SERVER)
     turbocharts_ready = bool(TURBOCHARTS_PATH) and Path(TURBOCHARTS_PATH).is_file()
-    simulation_tool_ready = all(Path(p).is_file() for p in (REPORT_EXPORTER_PATH, TR_SIMULATOR_PATH))
+    mixer_ready = Path(MIXER_SIMULATION_PATH).is_file()
+    simulation_tool_ready = mixer_ready and all(
+        Path(p).is_file() for p in (REPORT_EXPORTER_PATH, TR_SIMULATOR_PATH)
+    )
     tools = sorted(t.name for t in registered_tools(mcp))
     tools_hash = hashlib.md5(",".join(tools).encode("utf-8")).hexdigest()[:8]
     return JSONResponse({
@@ -133,6 +120,7 @@ async def health_check(request: Request):
         "mcp_ready": True,
         "eda_grpc_ready": eda_ready,
         "turbocharts_ready": turbocharts_ready,
+        "mixer_simulation_ready": mixer_ready,
         "simulation_tool_ready": simulation_tool_ready,
         "eda_grpc_server": EDA_GRPC_SERVER,
         "tool_count": len(tools),

@@ -944,17 +944,18 @@ def test_build_info_has_git_sha_and_code_mtime():
     assert stamp >= src.stat().st_mtime - 1, (info["code_mtime"], src.stat().st_mtime)
 
 
-def test_ready_payload_includes_build(monkeypatch):
-    """/ready 返回体里要带 build（与 started_at 一起判断是否加载了新代码）。
-
-    直接驱动 ready_check 而不是 inspect.getsource —— 源码字符串断言改一行注释就误伤，
-    真正要锁的是「返回体里有 build 且形状对」。
-    """
+def test_ready_payload_includes_build():
+    """/ready 返回用于确认服务版本的 build 信息。"""
     import json
+
+    from starlette.applications import Starlette
+    from starlette.requests import Request
 
     import start_servers as ss
 
-    monkeypatch.setattr(ss, "is_server_ready", lambda: True)
-    body = json.loads(asyncio.run(ss.ready_check(None)).body)
+    app = Starlette()
+    app.state.mcp_ready = True
+    request = Request({"type": "http", "app": app})
+    body = json.loads(asyncio.run(ss.ready_check(request)).body)
     assert body["status"] == "ready"
     assert set(body["build"]) == {"git_sha", "code_mtime"}

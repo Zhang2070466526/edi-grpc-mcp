@@ -72,6 +72,7 @@ if _cfg_issues:
 
 from servers import mcp, __version__ as _server_ver
 from servers.eda.config import EDA_GRPC_SERVER as _grpc_cfg_addr
+from servers.http_status import check_tcp, starting_response
 from servers.utils import (
     build_transport_security,
     host_without_port,
@@ -88,7 +89,6 @@ from servers.protocol_compat import ProtocolCompatMiddleware
 import servers.registry_server  # noqa: F401 — 副作用 import：触发全部工具注册
 
 # ── 运行时状态 ──
-_server_ready = threading.Event()
 _server_stopping = threading.Event()
 _log = logging.getLogger("edi_mcp")
 
@@ -115,10 +115,6 @@ class RequestBaseURLMiddleware(BaseHTTPMiddleware):
             scheme = request.url.scheme or "http"
             set_request_base_url(f"{scheme}://{host}")
         return await call_next(request)
-
-
-def is_server_ready() -> bool:
-    return _server_ready.is_set()
 
 
 def _lifecycle_log(event: str, **extra) -> None:
@@ -248,28 +244,19 @@ def _setup_logging() -> None:
 # ── /ready 路由处理函数 ──
 async def ready_check(request):
     from starlette.responses import JSONResponse
-    from servers.eda.config import EDA_GRPC_SERVER as _grpc
     from servers.utils import SERVER_STARTED_AT
 
-    if not is_server_ready():
-        return JSONResponse({
-            "status": "starting",
-            "message": "MCP 服务正在初始化，请稍后重试",
-        }, status_code=503)
+    pending = starting_response(request)
+    if pending is not None:
+        return pending
 
     tools = [t.name for t in registered_tools(mcp)]
     tools_hash = hashlib.md5(",".join(sorted(tools)).encode("utf-8")).hexdigest()[:8]
-    try:
-        host, port_str = _grpc.rsplit(":", 1)
-        s = socket.socket()
-        s.settimeout(0.15)
-        grpc_ok = s.connect_ex((host, int(port_str))) == 0
-        s.close()
-    except Exception:
-        grpc_ok = False
+    grpc_ok = await check_tcp(_grpc_cfg_addr)
 
     return JSONResponse({
         "status": "ready",
+        "mcp_ready": True,
         "transport": _cfg.mcp_transport,
         "stateless": _cfg.mcp_stateless_http,
         "version": _server_ver,
@@ -455,10 +442,6 @@ def _run_http_server(port: int, host: str = "127.0.0.1") -> None:
         getattr(mcp.settings.transport_security, "allowed_hosts", None) or []
     )
 
-    # 标记就绪
-    _server_ready.set()
-    _lifecycle_log("MCP_READY", tools=len(tools),
-                   grpc="online" if _grpc_ok else "offline")
     _lifecycle_log("MCP_BIND", host=host, port=port,
                    allowed_hosts=len(_runtime_allowed_hosts))
     _startup_self_check()
@@ -516,6 +499,10 @@ def _run_http_server(port: int, host: str = "127.0.0.1") -> None:
     _log_cfg["formatters"]["default"]["datefmt"] = "%Y-%m-%d %H:%M:%S"
     _log_cfg["formatters"]["access"]["fmt"] = '[%(asctime)s] %(levelprefix)s %(client_addr)s - "%(request_line)s" %(status_code)s'
     _log_cfg["formatters"]["access"]["datefmt"] = "%Y-%m-%d %H:%M:%S"
+    # 就绪状态属于实际服务的 ASGI 应用，两个端点都通过 request.app 读取。
+    starlette_app.state.mcp_ready = True
+    _lifecycle_log("MCP_READY", tools=len(tools),
+                   grpc="online" if _grpc_ok else "offline")
     try:
         uvicorn.run(starlette_app, host=host, port=port, log_level="info", log_config=_log_cfg)
     except OSError as exc:

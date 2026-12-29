@@ -24,11 +24,11 @@ BASE = f"http://127.0.0.1:{PORT}"
 
 
 def _wait_ready(timeout: float = 90) -> bool:
-    """轮询 /health 直到服务就绪（启动可能需加载大量模块）。"""
+    """轮询 /ready 直到服务完成初始化。"""
     deadline = time.time() + timeout
     while time.time() < deadline:
         try:
-            if httpx.get(f"{BASE}/health", timeout=2).status_code == 200:
+            if httpx.get(f"{BASE}/ready", timeout=2).status_code == 200:
                 return True
         except Exception:
             pass
@@ -97,14 +97,23 @@ def main() -> int:
             print("FAIL: 服务未在 90s 内就绪")
             return 1
 
-        # 1. 健康检查
-        health = httpx.get(f"{BASE}/health", timeout=5).json()
+        # 1. 两个诊断端点必须报告同一个 MCP 就绪状态。
+        health_response = httpx.get(f"{BASE}/health", timeout=5)
+        ready_response = httpx.get(f"{BASE}/ready", timeout=5)
+        if health_response.status_code != 200 or ready_response.status_code != 200:
+            print(f"FAIL: /health HTTP {health_response.status_code}，/ready HTTP {ready_response.status_code}")
+            return 1
+        health, ready = health_response.json(), ready_response.json()
+        if (health.get("mcp_ready") is not True or ready.get("mcp_ready") is not True
+                or health.get("tools_hash") != ready.get("tools_hash")
+                or health.get("tool_count") != ready.get("tool_count")):
+            print("FAIL: /health 和 /ready 的就绪状态或工具集不一致")
+            return 1
         print(f"  /health        -> status={health.get('status')}, "
               f"mcp_ready={health.get('mcp_ready')}")
 
         # 2. 工具注册 —— 必须与源码注册数一致（源码全量 − 冻结下架数），
         #    否则说明打包漏收模块 / 下架名单漂移（「源码 vs 打包」功能割裂）
-        ready = httpx.get(f"{BASE}/ready", timeout=5).json()
         tool_count = ready.get("tool_count", 0)
         expected = _source_expected_tool_count()
         print(f"  /ready         -> {tool_count} 个工具（源码应注册 {expected}）")

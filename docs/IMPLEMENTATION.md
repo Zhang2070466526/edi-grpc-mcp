@@ -680,7 +680,7 @@ FastMCP 对**同步工具**是直接调用（无 `to_thread`）→ 工具跑在*
 
 ### 3.5 重启恢复与生命周期
 
-- `/ready` 端点：初始化中返回 503，完成后 200（含 `transport`/`stateless`/`tool_count`/`started_at`/`tools_hash`）
+- `/ready` 和 `/health` 从同一 ASGI 应用读取 `mcp_ready`。初始化中都返回 503，完成后都返回 200。EDI 离线时，`/ready` 返回 `grpc=offline`，`/health` 返回 `status=degraded`。
 - 优雅关闭：SIGINT/SIGTERM → 停止接收新请求 → 退出进程
 - 生命周期日志：`MCP_STARTING` → `MCP_READY` → `MCP_STOPPING` → `MCP_STOPPED`
 - 旧 session_id 返回 `Session not found`，客户端重新 initialize
