@@ -36,7 +36,7 @@
 
 | 路由 | 是否受白名单保护 | 说明 |
 |---|---|---|
-| `POST /mcp` | ✅ **唯一受保护** | 未命中 → 403(响应体中性的 `{"error":"forbidden"}`,不暴露白名单/来源进程;审计信息只进服务端日志) |
+| `POST /mcp` | ✅ **唯一受保护** | 接入被拒时返回 403、`error_code` 和 `request_id`。来源进程详情留在服务日志中 |
 | `/health`、`/ready`、`/metrics` | ❌ | 诊断路径,放行 |
 | `/ui`、`/`、`/tools`、`/tools/list`、`/tools/grouped` | ❌ | 浏览器界面/工具浏览,放行(**直接返回全量工具名 + 描述**) |
 | `POST /upload`、`POST /chat` | ❌ | 放行(LLM 端点、上传端点均无鉴权) |
@@ -63,7 +63,8 @@
 | 现象 | 原因 | 处置 |
 |---|---|---|
 | 从别的机器调 `/mcp` 返回 **421 `Invalid Host header`** | 客户端用的 `Host` **不在**允许列表 —— 典型是**反代域名**或自动枚举不到的地址 | 先看 `/ready` 的 `bind_host` / `allowed_hosts`(**若 `allowed_hosts=3` 说明还是环回模式**或没传 `--host`);确属枚举不到的名字再补 `MCP_EXTRA_ALLOWED_HOSTS`。该 Host 校验**只作用于 `/mcp`** |
-| 调用返回 **403** | 白名单没命中(仅 `/mcp`;远程模式自动忽略白名单,不会再 403) | 远程用 `--host 0.0.0.0`(自动忽略);本机则 `MCP_ALLOWED_PROCESSES=` 清空或补进程名 |
+| `/mcp` 返回 **403** 与 `MCP_CLIENT_NOT_ALLOWED` | 客户端进程未匹配接入配置 | 使用获准的本机客户端，或让管理员在服务日志中查找 `request_id` |
+| `/mcp` 返回 **403** 与 `MCP_CLIENT_UNIDENTIFIED` | 服务无法确定本机连接对应的进程 | 核对客户端和服务的连接方式，按 `request_id` 查看服务日志 |
 | 本机 `curl` 正常、**别的机器连不上** | 服务仍绑在 `127.0.0.1` | 加 `--host 0.0.0.0`(或 `MCP_BIND_HOST=0.0.0.0`) |
 | **`/ready` 里 `allowed_hosts` 恒为 `3`** | 环回模式(SDK 默认只给 3 条),或没传 `--host` | 带 `--host 0.0.0.0` 重启;启动日志会打印 `Bind: 0.0.0.0:PORT` + `Hosts: N allowed pattern(s)` |
 | 远程已连上,但**产物链接指向 `127.0.0.1`** | 客户端用了不在允许列表的地址(链接按设计回落),或**异步任务**里注册的链接(无请求上下文) | 确认 `/ready` 的 `allowed_hosts` > 3;异步任务产物用 `fetch_artifact` 重新注册 |
@@ -520,6 +521,8 @@ MCP 初始化中返回 HTTP 503。初始化完成后返回 HTTP 200，EDI 离线
 **用途**:标准 MCP(Model Context Protocol)端点,遵循 MCP Streamable HTTP 传输规范。
 
 **请求 / 响应**:JSON-RPC 2.0 格式,包括 `initialize`、`tools/list`、`tools/call`、`resources/list`、`resources/read`、`prompts/list`、`prompts/get` 等方法。
+
+`/ready` 的 `mcp_ready` 表示服务已完成初始化，`/health` 的 `eda_grpc_ready` 表示 EDI 端口连通。当前客户端能否调用工具，以 `/mcp` 的实际响应为准。进程接入拒绝发生在工具调用前，响应为非 JSON-RPC 的 HTTP 403。原有 `error="forbidden"` 保留。`request_id` 由服务生成，与响应头 `X-Request-ID`、MCP 日志里的 `request_id` 一致。
 
 工具已执行并返回错误时，可在 MCP 的 `structuredContent` 中查看 `error_code`、`retryable` 和可选的 `next_actions`。每项动作包含工具名和具体 `arguments`，用于排查或获取参数说明。
 

@@ -631,6 +631,8 @@ MCP 服务默认只监听本机，通过进程白名单实现「只放行指定 
 - `ProcessProbeMiddleware`：探针，只打印来源进程（`exe=` + `cmd=`），不拦截。
 - `ProcessWhitelistMiddleware`：白名单拦截，命中放行、未命中 403。
 
+进程可识别但未匹配时返回 `MCP_CLIENT_NOT_ALLOWED`，无法识别时返回 `MCP_CLIENT_UNIDENTIFIED`。两类 403 都带服务生成的 `request_id` 和同值的 `X-Request-ID` 响应头。用该 ID 找到服务日志中的对应记录。就绪检查只描述服务状态和 EDI 连通性，当前客户端的接入情况以 `/mcp` 响应为准。
+
 **接线**：默认 `hermes_cli.main,edi-agent-service.exe` 写死在 `servers/settings.py`（`MCP_ALLOWED_PROCESSES` 可覆盖、置空关闭）。本机模式且白名单有值 → 挂 `ProcessWhitelistMiddleware`；白名单置空或**远程模式（`--host` 非环回，白名单自动忽略）** → 挂 `ProcessProbeMiddleware`。远程反查不到来源进程（客户端源端口不在本机 TCP 表），若仍启用会把所有远程请求拦成 403。
 
 **匹配规则**：每条白名单条目**精确对应进程身份，不做裸子串/后缀匹配**——路径型条目（含 `/`）= exe 路径精确相等或目录前缀；关键词型 = 完整命令行 token 或 exe basename。反查不到来源进程 → 默认拒绝（`fail_open=False`）。

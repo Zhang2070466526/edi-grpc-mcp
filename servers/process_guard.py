@@ -22,6 +22,7 @@ import logging
 import threading
 import time
 from typing import Iterable
+from uuid import uuid4
 
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -90,7 +91,11 @@ def find_client_process(client_port: int, server_port: int) -> tuple[str, str]:
     conn.raddr 是服务端地址（服务端口）。
     """
     import psutil
-    for conn in psutil.net_connections(kind="inet"):
+    try:
+        connections = psutil.net_connections(kind="inet")
+    except (psutil.AccessDenied, OSError):
+        return "", ""
+    for conn in connections:
         if conn.status != psutil.CONN_ESTABLISHED:
             continue
         if not conn.laddr or not conn.raddr:
@@ -167,27 +172,19 @@ class ProcessWhitelistMiddleware(BaseHTTPMiddleware):
             client = request.client
             if client and self._allowed:
                 exe, cmd = resolve_client_process(client.port, self._server_port)
-                if not exe and not cmd:
-                    if not self._fail_open:
-                        _log.warning("无法识别来源进程，拒绝 %s:%s path=%s", client.host, client.port, path)
-                        # return JSONResponse({
-                        #     "error": "forbidden",
-                        #     "error_code": "PROCESS_UNKNOWN",
-                        #     "message": "无法识别来源进程，拒绝访问 /mcp",
-                        #     "hint": "确认客户端与服务端同机；请检查白名单设置",
-                        # }, status_code=403)
-                        return JSONResponse({"error": "forbidden", "message": "禁止访问该服务"}, status_code=403)
-                    _log.warning("无法识别来源进程，fail_open 放行 %s:%s path=%s", client.host, client.port, path)
-                else:
-                    matched = next((a for a in self._allowed if _matches_whitelist(a, exe, cmd)), None)
-                    if matched is None:
-                        _log.warning("拒绝非白名单进程 exe=%s cmd=%s path=%s", exe, cmd, path)
-                        # return JSONResponse({
-                        #     "error": "forbidden",
-                        #     "error_code": "PROCESS_UNKNOWN",
-                        #     "message": "无法识别来源进程，拒绝访问 /mcp",
-                        #     "hint": "确认客户端与服务端同机；请检查白名单设置",
-                        # }, status_code=403)
-                        return JSONResponse({"error": "forbidden", "message": "禁止访问该服务"}, status_code=403)
-                    pass
+                identified = bool(exe or cmd)
+                if not identified and self._fail_open:
+                    _log.warning("进程无效，fail_open 放行 %s:%s path=%s", client.host, client.port, path)
+                elif not identified or not any(_matches_whitelist(a, exe, cmd) for a in self._allowed):
+                    request_id = uuid4().hex
+                    error_code = "MCP_CLIENT_NOT_ALLOWED" if identified else "MCP_CLIENT_UNIDENTIFIED"
+                    _log.warning("MCP 接入被拒 request_id=%s error_code=%s client=%s:%s path=%s exe=%s cmd=%s",
+                                 request_id, error_code, client.host, client.port, path, exe, cmd)
+                    return JSONResponse({
+                        "error": "forbidden",
+                        "error_code": error_code,
+                        "message": "禁止访问该服务",
+                        "request_id": request_id,
+                        "hint": ("客户端未匹配接入配置。" if identified else "服务无法从本机连接识别客户端进程。"),
+                    }, status_code=403, headers={"X-Request-ID": request_id})
         return await call_next(request)

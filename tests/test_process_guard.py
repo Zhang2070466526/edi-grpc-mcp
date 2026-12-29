@@ -1,6 +1,7 @@
 """进程白名单守卫测试 —— exe 路径 + 命令行反查与白名单匹配。"""
 from types import SimpleNamespace
 
+import pytest
 
 
 
@@ -52,6 +53,17 @@ def test_find_client_process_no_match(monkeypatch):
     assert exe == "" and cmd == ""
 
 
+def test_unavailable_connection_table_cannot_identify_process(monkeypatch):
+    import psutil
+    from servers import process_guard as pg
+
+    def unavailable(kind):
+        raise psutil.AccessDenied()
+
+    monkeypatch.setattr(psutil, "net_connections", unavailable)
+    assert pg.find_client_process(12345, 50026) == ("", "")
+
+
 def test_whitelist_matching_logic():
     """白名单核心：路径型 + 关键词型精确匹配。"""
     from servers.process_guard import _matches_whitelist
@@ -100,7 +112,11 @@ def test_whitelist_bare_filename_matches_basename():
     assert _matches_whitelist("serve", exe, cmd) is True                   # 完整 cmd token 命中
 
 
-def test_whitelist_path_exemption(monkeypatch):
+@pytest.mark.parametrize(("process", "error_code"), [
+    ((r"C:\Tools\other-client.exe", "other-client --token private"), "MCP_CLIENT_NOT_ALLOWED"),
+    (("", ""), "MCP_CLIENT_UNIDENTIFIED"),
+])
+def test_whitelist_path_exemption(monkeypatch, caplog, process, error_code):
     """受保护路径(/mcp)做白名单校验，诊断路径(/health /ready)放行。"""
     from starlette.applications import Starlette
     from starlette.responses import PlainTextResponse
@@ -108,10 +124,9 @@ def test_whitelist_path_exemption(monkeypatch):
     from starlette.testclient import TestClient
     from servers import process_guard as pg
 
-    # 让 resolve_client_process 返回「非白名单」进程
     monkeypatch.setattr(
         pg, "resolve_client_process",
-        lambda client_port, server_port: (r"C:\Python\python.exe", "python smoke.py"),
+        lambda client_port, server_port: process,
     )
 
     async def ok(request):
@@ -132,8 +147,13 @@ def test_whitelist_path_exemption(monkeypatch):
     assert client.get("/ready").status_code == 200
     assert client.get("/ui").status_code == 200
     assert client.get("/chat").status_code == 200
-    # 受保护路径：非白名单进程拒绝
-    assert client.get("/mcp").status_code == 403
+    response = client.get("/mcp", headers={"X-Request-ID": "supplied-id"})
+    assert response.status_code == 403
+    payload = response.json()
+    assert payload["error"] == "forbidden" and payload["error_code"] == error_code
+    assert payload["request_id"] == response.headers["X-Request-ID"] != "supplied-id"
+    assert f'request_id={payload["request_id"]} error_code={error_code}' in caplog.text
+    assert "other-client" not in response.text and "private" not in response.text
 
 
 def test_whitelist_allows_matching_process(monkeypatch):
