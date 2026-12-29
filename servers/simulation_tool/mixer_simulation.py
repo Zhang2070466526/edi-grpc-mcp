@@ -516,7 +516,7 @@ def _read_component_types(epp_dir: Path) -> dict[str, str]:
 
 
 def _read_netlist_facts(netlist_path: Path) -> dict[str, Any]:
-    """读取端口号、带 Control 的器件实例和混频器数量。"""
+    """读取端口号、控制字段的器件实例和混频器数量。"""
     try:
         text = netlist_path.read_text(encoding="utf-8", errors="ignore")
     except OSError:
@@ -524,6 +524,7 @@ def _read_netlist_facts(netlist_path: Path) -> dict[str, Any]:
     comp_types = _read_component_types(netlist_path.parent)
     ports: set[int] = set()
     controls: set[str] = set()
+    legacy_controls: set[str] = set()
     switch_like: set[str] = set()
     mixers = 0
     for line in text.splitlines():
@@ -545,7 +546,10 @@ def _read_netlist_facts(netlist_path: Path) -> dict[str, Any]:
             model_type = comp_types.get(mm.group(1), "").upper() if mm else ""
             if any(h in model_type for h in _SWITCH_TYPE_HINTS):
                 switch_like.add(inst)
-    return {"ports": ports, "controls": controls, "switch_like": switch_like, "mixers": mixers}
+        elif re.search(r'(?<!\S)Bits\s*=\s*(?:"[01]+"|[01]+)(?=\s|$)', line):
+            legacy_controls.add(inst)
+    return {"ports": ports, "controls": controls, "legacy_controls": legacy_controls,
+            "switch_like": switch_like, "mixers": mixers}
 
 
 def _netlist_chain_errors(
@@ -565,11 +569,20 @@ def _netlist_chain_errors(
                 instance = item["instance"].strip()
                 if instance in facts["controls"]:
                     continue
+                location = f"{where}.{field}[{j}].instance"
+                if instance in facts["legacy_controls"]:
+                    yield error_response(
+                        "SWITCH_NOT_FOUND",
+                        f"{location}={instance!r} 已在网表中，使用旧字段 Bits，缺少 Control",
+                        hint="请用支持 Control 的 EDI 重新导出 .epp 同目录的 netlist.log，然后重试。",
+                        location=location, instance=instance, netlist_field="Bits", expected_field="Control",
+                    )
+                    continue
                 candidates = facts["switch_like"] if field == "switch_controls" else set()
                 shown = sorted(candidates or facts["controls"])[:20]
                 yield error_response(
                     "SWITCH_NOT_FOUND",
-                    f"{where}.{field}[{j}].instance={instance!r} 不在网表带 Control 的实例里",
+                    f"{location}={instance!r} 不在网表带 Control 的实例里",
                     hint=f"核对实例名和新版网表的 Control 参数。可用实例（最多 20 个）：{shown}",
                 )
 
@@ -876,7 +889,12 @@ def run_mixer_simulation(
     if floor_warn := _numeric_floor_warning(indicators):
         warnings.append(floor_warn)
 
-    message = f"混频仿真完成：{condition_count or 0} 个工况、{len(indicators)} 项指标"
+    summary_parts = [f"{condition_count or 0} 个工况"]
+    if indicators or not gain_points:
+        summary_parts.append(f"{len(indicators)} 项指标汇总")
+    if gain_points:
+        summary_parts.append(f"返回 {len(gain_points)} 个变频增益点")
+    message = "混频仿真完成：" + "、".join(summary_parts)
     if status == "failed":
         message += "（status=failed：有指标非 ok，见 warnings / non_ok_indicators）"
     elif failures:

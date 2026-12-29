@@ -419,7 +419,7 @@ except json.JSONDecodeError:
 
 - 顶层参数为 `project`、`out_dir`、`workers`、`timeout_seconds`。`timeout_seconds` 默认 1800，上限 3600。指标名会做归一化，仍无法匹配时返回 `UNKNOWN_INDICATOR` 和 `valid_indicators`，有相近项时附 `did_you_mean`。
 - 包装层在启动 exe 前检查控制项、网表 `Control` 实例、独立扫 LO 的步长、点频限制和指标兼容性。业务预检返回第一条 `error_code`、`message`，通过 `error_count`、`all_errors[]` 提供其余校验问题。exe 的命令级错误汇总到 `message`，工况级错误映射到 `failures[]`（`{id, indicator, error}`）。
-- 返回包括 `success`、`out_dir`、`status`、`condition_count`、`indicators[]`、`non_ok_indicators[]`、`gain_points[]`、`failures[]` 和 `artifacts[]`。`non_ok_indicators[].detail` 摘要化指标原因，变频增益由工况明细提取到 `gain_points[]`（最多 2000 点）。有 LO 扫频坐标时，增益点保留 `sweep_freq_ghz` 和可用的 `sweep_var`。产物列表至多 60 项，优先列 JSON。
+- 返回包括 `success`、`out_dir`、`status`、`condition_count`、`indicators[]`、`non_ok_indicators[]`、`gain_points[]`、`failures[]` 和 `artifacts[]`。`non_ok_indicators[].detail` 摘要化指标原因，变频增益由工况明细提取到 `gain_points[]`（最多 2000 点），`message` 会给出返回的增益点数。有 LO 扫频坐标时，增益点保留 `sweep_freq_ghz` 和可用的 `sweep_var`。产物列表至多 60 项，优先列 JSON。
 - 当 exe 返回部分有效结果时，MCP 可能同时给出 `success=true` 和 `status="failed"`，应继续检查 `warnings` 和 `non_ok_indicators`。命令级错误或零工况由 `SIMULATION_EXECUTION_FAILED` 表示。已知理想模型数值限制会出现在 `warnings` 中。
 
 ## 产物清单
@@ -490,7 +490,7 @@ except json.JSONDecodeError:
 10. `必须是有效扫参对象`：`input_power_sweep_dbm` 传了列表，改 `{start, stop, step}`。
 11. `必须位于链路输入频率范围内`：指标级 `input_freq_ghz` 传了区间/对象，改成标量单值。
 12. `PORT_NOT_FOUND`：`in_port`/`out_port` 不在网表 `Port:` 行的 `Num=` 里；hint 会列出可用端口号。另：`in_port` 与 `out_port` 相同会在 MCP 层直接报 `LINK_JSON_INVALID`。
-13. `SWITCH_NOT_FOUND` 请按报错路径核对开关、衰减器或移相器的 `instance`，以及 EDI 网表中的 `Control` 参数。源链路、受害链路和各级 LO 的控制项都会做此检查。
+13. `SWITCH_NOT_FOUND` 请按报错路径核对开关、衰减器或移相器的 `instance`。若 `details.netlist_field=Bits`，该实例仍使用旧字段，请用支持 `Control` 的 EDI 重新导出 `netlist.log`。源链路、受害链路和各级 LO 的控制项都会做此检查。
 14. `LO_COUNT_MISMATCH`：`lo[]` 数量超过网表里的混频器总数。注意本检查按**网表混频器总数**比较，路径只经过部分混频器（如双通道共用本振）时仍以 exe 的寻路结果为准。
 15. `工况矩阵为空（condition_count=0）`：exe 对「频率规划推不出工况」不给 `errors`，包装层补了这句推断 —— 多半是 `input_freq_ghz` 与 `lo` 的组合超出器件/滤波器范围，或 `out_port` 的频段对不上。
 16. 成功响应里出现 `warnings[]`：先读它再下结论。目前有两类自检 —— ① `status=failed` 时逐项点名非 ok 指标（含 `incomplete_dependencies` 摘要），② 变频增益/本振泄漏等全数值底（|dB| ≥ 300，规划与混频器边带/接法不一致）。

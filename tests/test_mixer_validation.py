@@ -357,6 +357,7 @@ def test_status_failed_with_usable_indicators_is_success(tmp_path, monkeypatch):
         {"link_index": 0, "input_freq_ghz": 2.2, "output_freq_ghz": 0.4, "gain_db": 0.02},
         {"link_index": 0, "input_freq_ghz": 2.3, "output_freq_ghz": 0.5, "gain_db": -0.01},
     ], r["gain_points"]
+    assert "返回 2 个变频增益点" in r["message"]
 
 
 def test_command_level_failure_still_errors(tmp_path, monkeypatch):
@@ -582,7 +583,11 @@ def test_netlist_with_only_legacy_bits_cannot_apply_controls(tmp_path):
     netlist = tmp_path / "netlist.log"
     netlist.write_text('LinearDevice:SW1 A B Bits="0"\n', encoding="utf-8")
     result = _check_netlist_consistency(_link(switch_controls=[{"instance": "SW1", "control": 1}]), netlist)
-    assert result["error_code"] == "SWITCH_NOT_FOUND" and "Control" in result["message"]
+    assert result["error_code"] == "SWITCH_NOT_FOUND"
+    assert "Bits" in result["message"] and "Control" in result["message"]
+    assert "重新导出" in result["hint"]
+    assert result["details"] == {"instance": "SW1", "location": "links[0].switch_controls[0].instance",
+                                  "netlist_field": "Bits", "expected_field": "Control"}
 
 
 def test_lo_count_exceeds_netlist_mixers(tmp_path):
@@ -817,6 +822,7 @@ def test_mcp_controls_and_lo_gain_axis(tmp_path, monkeypatch):
     assert [(p["input_freq_ghz"], p["sweep_freq_ghz"], p["sweep_var"]) for p in points] == [
         (1.1, 4.8, "LO"), (1.1, 5.0, "LO"),
     ]
+    assert result["message"] == "混频仿真完成：1 个工况、返回 2 个变频增益点"
 
     link["switch_bits"] = None
     rejected = asyncio.run(mcp._tool_manager.call_tool(

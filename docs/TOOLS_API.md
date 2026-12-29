@@ -3076,6 +3076,8 @@ run_mixer_simulation(project: dict, out_dir: str = "", workers: int = 10,
 
 参数校验失败时不创建本轮结果目录。exe 执行失败或超时时，可通过 `details.out_dir` 找到本轮已生成的诊断文件。结果目录无法创建时返回 `OUTPUT_DIR_CREATE_FAILED`。
 
+网表实例仍使用旧字段 `Bits` 时，`SWITCH_NOT_FOUND` 的 `details.netlist_field` 为 `Bits`，`details.expected_field` 为 `Control`。请用支持 `Control` 的 EDI 重新导出 `netlist.log`。返回变频增益时，`message` 会包含本次返回的增益点数。
+
 `lo[]` 支持 `fixed`、`tracking` 和 `sweep`。每条链路最多一个 `sweep` LO，该级必填有限正数 `step_freq_ghz`，链路输入频率须为 `[F,F,step]`。镜像抑制、输入P1dB、输出P1dB 和 Psat 需拆成固定 LO 工况。噪声扫 `noisefreq`。`orders` 按链路给 HB 阶数，单级 `{"FREQ":5,"LO":5}`，两级 `{"FREQ":5,"LO1":5,"LO2":5}`。完整示例及 14 项指标字段见 [Mixer Simulator 使用说明](../servers/simulation_tool/Mixer_Simulator使用说明.md)。
 
 返回：`{"success": True, "out_dir": "...", "status": "ok|failed", "condition_count": N, "indicators": [...], "non_ok_indicators": [...], "gain_points": [...], "failures": [...], "artifacts": [...]}`。`status=failed` 只表示有指标 incomplete/failed（带内杂散无产物等属有效状态），此时 `success` 仍为 True，非 ok 指标在 `warnings`/`non_ok_indicators`（含 `detail`：从嵌套里捞原因，捞不到给可操作提示）里；只有命令级失败或零工况才回 `SIMULATION_EXECUTION_FAILED`。`变频增益` 不在 `indicators[]` 里，包装层已把逐点数据提成顶层 `gain_points[]`（最多 2000 点，包含输入频率、输出频率和增益，独立扫 LO 时保留 `sweep_freq_ghz` 和可用的 `sweep_var`）；`本振泄漏` 用 `value_dbc`。`artifacts` 截断时优先保留 JSON（`response.json` / `condition_matrix.json` / `run.json`），再是图 / raw / log。incomplete 若源于**理想模型没有该效应**（无 LO 泄漏 / 无压缩点 / 无饱和 / 无杂散 / 无镜频 / 未给 NF），`warnings` 会出现一条「器件模型能力限制」归因，属模型能力而非仿真失败。
