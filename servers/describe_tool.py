@@ -314,10 +314,6 @@ def _skeleton(schema: dict | None) -> dict[str, Any]:
 
 
 # ── 能力关键词检索（"我想算微带线宽" → calculate_transline）─────────────────
-_KEYWORD_NAME_BONUS = 6.0     # 工具名里直接含该词（压倒性，避免"描述里引用了别的工具名"而反超）
-_KEYWORD_PHRASE_BONUS = 2.5   # 整个查询串出现在描述/文档里
-_KEYWORD_DESC_BONUS = 1.0     # 单个检索词出现在描述里
-_KEYWORD_DOC_BONUS = 0.3      # 只出现在完整 docstring 里（弱信号）
 _KEYWORD_LIMIT = 5
 _KEYWORD_ROUTE_SCORE = 10.0   # 直连表命中的分数
 _KEYWORD_AMBIGUOUS_RATIO = 1.5  # top1 领先不足 1.5 倍 → 不替调用方拍板，只给候选
@@ -326,15 +322,20 @@ _KEYWORD_AMBIGUOUS_RATIO = 1.5  # top1 领先不足 1.5 倍 → 不替调用方�
 #: （实测："微带线宽" 会先命中 design_wilkinson，因为它的描述写了"输出各级微带线宽"），
 #: 所以把最常用的一批做成显式路由；未命中再走通用打分兜底。
 _KEYWORD_ROUTES: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
+    (("打开cst工程", "打开cst项目", "cst打开工程"), ("cst_open_project",)),
+    (("查看报告", "打开报告", "阅读报告", "查看pdf"), ("open_document",)),
+    (("混频报告", "变频报告"), ("export_simulation_report",)),
     (("导出网表", "网表导出", "取网表"), ("export_project_netlist",)),
-    (("滤波器阶数", "阶数估计", "几阶", "要几阶"), ("filter_order_lowpass", "filter_order_highpass", "filter_order_bandstop")),
+    (("滤波器阶数", "阶数估计", "几阶", "要几阶"),
+     ("filter_order_lowpass", "filter_order_highpass", "filter_order_bandpass", "filter_order_bandstop")),
     (("微带线宽", "线宽", "阻抗计算", "传输线", "微带"), ("calculate_transline",)),
     (("功分器", "威尔金森", "wilkinson", "隔离电阻", "功分"), ("design_wilkinson", "wilkinson_marchand_order")),
     (("混频", "变频", "混频器", "本振", "镜像抑制"), ("run_mixer_simulation",)),
     (("噪声系数", "tr仿真", "收发链路", "p-1db", "抗烧毁"), ("run_tr_simulation",)),
     (("寻路", "信号路径", "开关状态", "开关bits", "netlist", "路径分析"), ("find_netlist_paths",)),
     (("s参数", "sparameter", "曲线", "画图", "raw"), ("list_result_curves", "turbocharts_convert")),
-    (("报告", "pdf", "docx", "交付"), ("export_simulation_report", "run_mixer_simulation")),
+    (("生成报告", "导出报告", "生成pdf", "导出pdf"), ("export_simulation_report",)),
+    (("报告", "pdf", "docx"), ("export_simulation_report", "open_document")),
     (("查器件", "型号", "封装", "器件参数", "成本"), ("search_public_models", "search_personal_models", "get_components_static_params")),
 )
 
@@ -344,31 +345,30 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", "", text.lower())
 
 
-def _keyword_terms(query: str) -> set[str]:
-    """拆检索词：空格/标点分隔 + 中文 2-gram（"微带线宽" → 微带/带线/线宽）。"""
-    terms = {_norm(t) for t in re.split(r"[\s,，、/]+", query) if t.strip()}
-    for chunk in list(terms):
-        if len(chunk) >= 3 and all("\u4e00" <= c <= "\u9fff" for c in chunk):
-            terms |= {chunk[i:i + 2] for i in range(len(chunk) - 1)}
-    return {t for t in terms if t}
+def _contains_keyword(text: str, keyword: str) -> bool:
+    """英文短词按词匹配，中文短语按规范化文本匹配。"""
+    if re.fullmatch(r"[a-z0-9_-]+", keyword):
+        return re.search(rf"(?<![a-z0-9_]){re.escape(keyword)}(?![a-z0-9_])", text.lower()) is not None
+    return _norm(keyword) in _norm(text)
 
 
-def _route_hits(query: str, tools: dict[str, Any]) -> list[str]:
-    """直连表：把高频能力映射到确定的工具（按表内顺序，只保留确实存在的工具）。"""
-    q = _norm(query)
-    if not q:
-        return []
+def _route_hits(query: str, tools: dict[str, Any]) -> list[str] | None:
+    """返回命中能力已注册的工具；None 表示查询未命中直连表。"""
     for keys, names in _KEYWORD_ROUTES:
-        if any(_norm(k) in q for k in keys):
+        if any(_contains_keyword(query, k) for k in keys):
             return [n for n in names if n in tools]
-    return []
+    return None
 
 
 #: 常见「不存在的需求」→ (触发短语组, 提示文本, 替代工具名)。
 #: 词面打分会把「启动 CST」误导向 launch_laspcem（描述里带「启动…软件」），
 #: 这类明确没有的能力要先拦下、明确告知替代路径，别让智能体去猜或误用隔壁工具。
 _NEGATIVE_ROUTES: tuple[tuple[tuple[str, ...], str, tuple[str, ...]], ...] = (
-    (("启动cst", "打开cst", "cst启动", "cst打开", "launchcst", "startcst", "开启cst"),
+    (("复制工程", "工程复制", "克隆工程", "工程克隆", "复制项目", "克隆项目", "工程另存为",
+      "copyproject", "cloneproject"),
+     "没有独立的复制工程工具。可先在原 EDA 软件中保存独立副本；EDI 工程副本可用工程列表和工程概览核对。",
+     ("list_epp_projects", "get_project_summary")),
+    (("启动cst", "打开cst软件", "cst启动", "cst打开软件", "launchcst", "startcst", "开启cst"),
      "没有「启动/打开 CST 软件」的独立工具：CST 是无会话一次性作业，引擎由 cst_* 工具按需拉起"
      "（cst_open_project 解包、cst_solve_async 求解、cst_export_snp 导出）。要开 CST 桌面请手动双击 CST Studio Suite。",
      ("cst_open_project", "cst_solve_async", "cst_export_snp", "cst_get_model_info")),
@@ -383,65 +383,39 @@ def _negative_hit(query: str, tools: dict[str, Any]) -> dict[str, Any] | None:
     q = _norm(query or "")
     for phrases, hint, alts in _NEGATIVE_ROUTES:
         if any(_norm(p) in q for p in phrases):
-            return {
-                "success": False,
-                "error_code": "TOOL_NOT_FOUND",
+            alternatives = [a for a in alts if a in tools]
+            result = error_response(
+                "TOOL_NOT_FOUND", hint,
+                hint='查看 alternatives 了解可用入口，或通过 describe_tool("") 查看工具清单',
+                next_actions=[{"tool": "describe_tool", "arguments": {"name": name}} for name in alternatives],
+            )
+            result.update({
                 "matched_by": "negative",
                 "query": query,
-                "message": hint,
-                "hint": "alternatives 是正确入口；或 describe_tool(\"\") 列出全部工具名",
-                "alternatives": [a for a in alts if a in tools],
-            }
+                "alternatives": alternatives,
+            })
+            return result
     return None
 
 
 def _keyword_match(query: str, tools: dict[str, Any],
                    limit: int = _KEYWORD_LIMIT) -> list[tuple[float, str]]:
-    """按「你想做什么」给工具打分，返回 [(score, name)] 降序。
-
-    两层：① `_route_hits` 直连表（高频能力，最可靠）；② 通用打分兜底。
-    权重刻意做成「名字 ≫ 描述 > 完整 docstring」：docstring 很长、几乎什么都含；
-    描述里又常引用别的工具名（互指），所以名字命中必须压倒性。
-    describe_tool 自身不参与打分（查询者不该出现在结果里）。
-    """
-    q = _norm(query or "")
-    if not q:
-        return []
-
-    scored: dict[str, float] = {}
-    for name in _route_hits(query, tools):
-        scored[name] = _KEYWORD_ROUTE_SCORE
-
-    terms = _keyword_terms(query)
+    """仅接受名称、摘要中的完整短语或全部有效检索词。"""
+    q = _norm(query)
+    terms = {_norm(t) for t in re.split(r"[\s,，、/]+", query) if len(t.strip()) > 1}
+    hits: list[tuple[float, str]] = []
     for name, tool in tools.items():
         if name == "describe_tool":
             continue
-        name_l = _norm(name)
-        desc = _norm(tool.description or "")
-        doc = _norm(tool.fn.__doc__ or "")
-        score = scored.get(name, 0.0)
-        if q in name_l:
-            score += _KEYWORD_NAME_BONUS
-        elif q in desc:
-            score += _KEYWORD_PHRASE_BONUS + _KEYWORD_DESC_BONUS
-        elif q in doc:
-            score += _KEYWORD_PHRASE_BONUS * 0.5
-        for term in terms:
-            if term in name_l or term in desc:
-                score += _KEYWORD_DESC_BONUS
-            elif term in doc:
-                score += _KEYWORD_DOC_BONUS
-        if score > 0:
-            scored[name] = score
-
-    ranked = sorted(scored.items(), key=lambda kv: (-kv[1], kv[0]))
-    out: list[tuple[float, str]] = [(s, n) for n, s in ranked[:limit]]
-
-    # 直连表命中时，把通用打分的前几名补进候选（让调用方看到"还有别的相关工具"）
-    if out and out[0][0] >= _KEYWORD_ROUTE_SCORE:
-        taken = {n for _, n in out}
-        out += [(s, n) for n, s in ranked if n not in taken][: max(0, limit - len(out))]
-    return out
+        desc = tool.description or ""
+        searchable = f"{name.replace('_', ' ')} {desc}"
+        if len(q) >= 3 and q in _norm(name):
+            hits.append((6.0, name))
+        elif len(q) >= 2 and _contains_keyword(desc, q):
+            hits.append((3.5, name))
+        elif len(terms) > 1 and all(_contains_keyword(searchable, term) for term in terms):
+            hits.append((3.0, name))
+    return sorted(hits, key=lambda hit: (-hit[0], hit[1]))[:limit]
 
 
 def _build_detail(tool: Any, key: str) -> dict[str, Any]:
@@ -488,6 +462,9 @@ def _keyword_result(key: str, hits: list[tuple[float, str]], tools: dict[str, An
     if ambiguous:
         body["hint"] = ("多个工具都与该能力相关，未替你选定：先看 candidates 的 summary 选一个，"
                         "再 describe_tool(candidates[].name) 拿参数与示例。")
+        body["next_actions"] = [
+            {"tool": "describe_tool", "arguments": {"name": name}} for _, name in hits
+        ]
     else:
         body["detail"] = _build_detail(tools[hits[0][1]], hits[0][1])
         body["hint"] = (f"按能力关键词命中 {len(hits)} 个工具，detail 是最匹配的那个；"
@@ -519,8 +496,8 @@ def describe_tool(name: str = "") -> dict:
       可直接照抄的 example。
     - `describe_tool("run_and_review_simulation")` → **prompt 同样支持**：返回 `kind: "prompt"`、
       该 prompt 的 Args 契约与说明（prompts/list 不暴露参数类型/描述，参数一律以这里为准）。
-    - `describe_tool("微带线宽")` / `describe_tool("滤波器阶数")` → **按能力检索**：返回候选工具
-      （带分数）与最匹配那个的完整说明。不知道工具名时用这条，别自己写脚本算。
+    - `describe_tool("微带线宽")` / `describe_tool("滤波器阶数")` → **按能力检索**：返回有明确匹配的候选工具。
+      无法可靠选定单个工具时给候选摘要和参数查询入口。没有匹配时返回 `TOOL_NOT_FOUND`。
     - `name` 留空 → 全部工具名 + 一句话说明。
 
     为什么要有它：MCP 只把 docstring 首行发给模型，且 list 型参数的元素结构在 schema 里是空的
@@ -585,17 +562,19 @@ def describe_tool(name: str = "") -> dict:
     if neg is not None:
         return neg
 
+    routes = _route_hits(key, tools)
+    if routes:
+        return _keyword_result(key, [(_KEYWORD_ROUTE_SCORE, route) for route in routes], tools)
+    if routes == []:
+        response = error_response("TOOL_NOT_FOUND", f"当前实例未启用与「{key}」匹配的工具",
+                                  hint='describe_tool("") 可列出当前实例启用的工具')
+        response.update(matched_by="unavailable", query=key, candidates=[], total_tools=len(tools))
+        return response
+
     hits = _keyword_match(key, tools)
-
-    # 能力词命中直连表：直接给「候选 + 最匹配工具的完整说明」。
-    # 不能让它走下面两条捷径，否则 netlist / wilkinson 这类词会被缩成「名字最像的那一个工具」，
-    # 同类工具（netlist → 寻路 / 导出 / 仿真）就不给候选了，甚至落到 TOOL_NOT_FOUND。
-    if _route_hits(key, tools) and hits:
-        return _keyword_result(key, hits, tools)
-
-    # 只有「名字里真的含这个串」才算名字命中（拼错/前缀）
-    if hits and _norm(key) in _norm(hits[0][1]):
-        top = hits[0][1]
+    name_hits = [n for _, n in hits if len(_norm(key)) >= 3 and _norm(key) in _norm(n)]
+    if len(name_hits) == 1:
+        top = name_hits[0]
         return {
             "success": True,
             "matched_by": "name_fuzzy",
@@ -607,24 +586,26 @@ def describe_tool(name: str = "") -> dict:
             "detail": _build_detail(tools[top], top),
         }
 
-    similar = difflib.get_close_matches(key, list(tools), n=3, cutoff=0.6)
+    if hits:
+        return _keyword_result(key, hits, tools)
+
+    similar = (difflib.get_close_matches(key, list(tools), n=3, cutoff=0.6)
+               if re.fullmatch(r"[a-zA-Z_][a-zA-Z_0-9]*", key) else [])
     if similar:
         resp = error_response(
             "TOOL_NOT_FOUND",
             f"没有名为 {key!r} 的工具；你是不是想要：{', '.join(similar)}",
             hint='describe_tool("") 可列出全部工具名',
+            next_actions=[{"tool": "describe_tool", "arguments": {"name": n}} for n in similar],
         )
         resp["similar"] = similar
         resp["total_tools"] = len(tools)
         return resp
-
-    if hits:
-        return _keyword_result(key, hits, tools)
 
     resp = error_response(
         "TOOL_NOT_FOUND",
         f"没有名为 {key!r} 的工具，也没有匹配「{key}」的能力",
         hint='describe_tool("") 列出全部工具名；或换一个能力关键词，如 "微带线宽"、"滤波器阶数"',
     )
-    resp["total_tools"] = len(tools)
+    resp.update(matched_by="none", query=key, candidates=[], total_tools=len(tools))
     return resp

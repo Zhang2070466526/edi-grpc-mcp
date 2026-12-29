@@ -176,6 +176,36 @@ def test_prefix_typo_resolves_to_real_tool():
 def test_keyword_without_match_is_tool_not_found():
     r = describe_tool("zzz_完全没有的能力_zzz")
     assert r["success"] is False and r["error_code"] == "TOOL_NOT_FOUND"
+    assert r["matched_by"] == "none" and r["candidates"] == []
+
+
+def test_copy_project_gives_only_supported_alternatives():
+    r = describe_tool("帮我复制工程")
+    assert r["success"] is False and r["matched_by"] == "negative"
+    assert r["alternatives"] == ["list_epp_projects", "get_project_summary"]
+    assert [action["arguments"]["name"] for action in r["next_actions"]] == r["alternatives"]
+
+
+def test_weak_text_fragments_do_not_create_candidates():
+    r = describe_tool("整理工程日报")
+    assert r["success"] is False and r["matched_by"] == "none"
+    assert not r["candidates"] and "detail" not in r
+
+
+def test_route_returns_relevant_tools_only():
+    assert [item["name"] for item in describe_tool("微带线宽")["candidates"]] == ["calculate_transline"]
+    assert describe_tool("混频报告")["detail"]["name"] == "export_simulation_report"
+    assert describe_tool("打开 CST 工程")["detail"]["name"] == "cst_open_project"
+    assert describe_tool("draw chart")["detail"]["name"] == "draw_chart"
+
+
+def test_unavailable_route_does_not_fall_back_to_a_different_operation(monkeypatch):
+    from servers import describe_tool as module
+
+    visible = [tool for tool in registered_tools(mcp) if tool.name != "open_document"]
+    monkeypatch.setattr(module, "registered_tools", lambda _: visible)
+    r = describe_tool("查看报告")
+    assert r["matched_by"] == "unavailable" and r["candidates"] == []
 
 
 # ── 负向能力路由（「不存在的需求」明确告知替代路径，别让词面打分误导）────

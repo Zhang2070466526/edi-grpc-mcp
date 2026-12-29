@@ -3172,7 +3172,9 @@ from servers.describe_tool import describe_tool
 describe_tool(name: str = "") -> dict
 ```
 
-查看某个工具要哪些参数、怎么填、最小可运行示例 —— 参数拿不准时先调它，别猜也别读源码。`name` 留空返回全部工具名 + 一句话说明；工具不存在返回 `TOOL_NOT_FOUND` + 相似名建议。
+可以用工具名或 prompt 名查看参数和示例，用能力关键词检索工具。`name` 留空返回全部工具名和摘要。能力检索优先使用明确的能力路由，通用检索要求名称或摘要有完整短语或全部检索词匹配。低相关查询返回 `TOOL_NOT_FOUND` 和空 `candidates`。匹配的能力在当前实例未启用时，`matched_by` 返回 `unavailable`。
+
+已知不提供的能力（如复制工程）返回 `matched_by="negative"`，并在 `alternatives` 中列出当前实例可用的后续工具。工具名拼写相近时可返回 `similar` 和对应的参数查询动作。多个相关候选分数接近时，通过 `next_actions` 查看各候选的参数说明。
 
 返回：`{"success": True, "name": ..., "summary": 首行, "doc": 完整 docstring, "parameters": [...], "example": {...}, "example_source": "handwritten|skeleton", "notes": [...]}`。
 
