@@ -10,16 +10,16 @@
 
 **按「想干什么」快速定位**：
 
-| 想干什么 | 看这里 |
+| 想做什么 | 看这里 |
 |---|---|
-| 理解某个工具走什么协议、怎么实现 | [四、工具实现](#四工具实现) + [一、底层通信原理](#一底层通信原理) |
+| 理解某个工具走什么协议、怎么实现 | [四、工具实现](#四工具实现按通信类型分组) + [一、底层通信原理](#一底层通信原理) |
 | 排查远程连不上 / 421 / 产物打不开 | [三、特殊机制](#三特殊机制)（远程 / 白名单 / 产物传输） |
 | 查配置项 / 错误码 / 返回字段 / 校验管线 | [二、公有设置与公有方法](#二公有设置与公有方法) |
 | 查 Resource / Prompt | [五、Resources](#五resources13-个) / [六、Prompts](#六prompts8-个) |
 
 **章节明细**：
 
-- **[一、底层通信原理](#一底层通信原理)** —— 7 种通信类型 + gRPC / 任务 / 本地 / subprocess / COM 的机制
+- **[一、底层通信原理](#一底层通信原理)** —— 九种实现类型和各后端通信机制
   - `1.1` 通信类型总览
   - `1.2` gRPC 异步调用模型
   - `1.3` 异步任务模型与队列
@@ -43,8 +43,9 @@
   - `3.5` 重启恢复与生命周期
   - `3.6` 日志系统
   - `3.7` Chat 会话与破坏性确认
+  - `3.8` 内部工具过滤
 
-- **[四、工具实现](#四工具实现)** —— 116 个工具按通信类型分组 + 设计动机
+- **[四、工具实现](#四工具实现按通信类型分组)** —— 按通信类型分组，说明各类工具的实现和数据依赖
   - `4.1` 工程管理
   - `4.2` 仿真器件
   - `4.3` 仿真
@@ -83,23 +84,23 @@
 
 ### 1.1 通信类型总览
 
-每个 MCP 工具按底层通信方式分为 9 种实现类型：
+MCP 工具使用下列九种实现方式。一个工具可能组合多种方式。当前工具清单见 [TOOL_INDEX.md](./TOOL_INDEX.md)。
 
-| 类型 | 工具数 | 核心实现 | 说明 |
-|---|---|---|---|
-| gRPC 远程调用 | 35 | `servers/eda/grpc_client.py` | 操作 EDI 工程/器件/模型，统一走 `call_grpc()` |
-| 本地文件读取 | 7 | `servers/eda/project_reader.py` | 读 `.epp` 工程磁盘文件 / 网表 / EDI 日志 / 参数目录，不经 gRPC |
-| 内存服务 | 5 | `simulation.py` / `describe_tool.py` | 读运行时状态（任务注册表、通道状态、工具注册表） |
-| subprocess 命令行 | 9 | `turbocharts/` / `simulation_tool/` | 调 `turbocharts_app.exe`、独立仿真 exe、启动 EDI |
-| COM（ANSYS HFSS） | 7 | `ansys/config.py` | AEDT 工程开关/退出/仿真走 COM |
-| CST 官方 API | 13 | `cst/cst_api.py` | 求解 / 导出 / 结果查询 |
-| LASPCEM | 12 | `laspcem/` | GUI 内嵌 Python + subprocess |
-| 图片 / 文档 | 4 | `multimodal_vision/` | 视觉分析、图片显示、文档预览 |
-| 本地纯计算 | 9 | `microwave/` · `rf_analysis/` | 传输线 / 功分器 / 滤波器阶数 / 混频杂散 / 动态范围，纯数值解算 |
+| 类型 | 核心实现 | 说明 |
+|---|---|---|
+| gRPC 远程调用 | `servers/eda/grpc_client.py` | 操作 EDI 工程、器件和模型，统一走 `call_grpc()` |
+| 本地文件读取 | `servers/eda/project_reader.py` | 读 `.epp` 工程磁盘文件、网表、EDI 日志和参数目录 |
+| 内存服务 | `simulation.py` / `describe_tool.py` | 读取任务注册表、通道状态、工具注册表 |
+| subprocess 命令行 | `turbocharts/` / `simulation_tool/` | 调 TurboCharts、独立仿真 exe，或启动 EDI |
+| COM（ANSYS HFSS） | `ansys/` | AEDT 工程开关、退出和求解 |
+| CST 官方 API | `cst/cst_api.py` | 求解、导出和结果查询 |
+| LASPCEM | `laspcem/` | GUI 内嵌 Python 和 subprocess |
+| 图片 / 文档 | `multimodal_vision/` | 视觉分析、图片显示、文档预览 |
+| 本地纯计算 | `microwave/` · `rf_analysis/` | 传输线、功分器、滤波器、混频杂散和动态范围等计算 |
 
 ### 1.2 gRPC 异步调用模型
 
-EDI 服务通过 `proto/ecserver.proto` 定义 `ExternalCall` 服务（协议版本 v2，45 种事件类型）：
+EDI 的 `ExternalCall` 服务及 `EventType` 枚举定义在 [ecserver.proto](../proto/ecserver.proto)。完整协议见 [gRPC 接口调用说明](../proto/grpc接口调用.md)。
 
 ```proto
 service ExternalCall {
@@ -224,7 +225,7 @@ return STREAM_DISCONNECTED   # 流结束但无终态
 
 #### 通用 TaskRunner
 
-EDA / HFSS / CST 三类长任务复用同一个通用队列 `servers/task_runner.py`（单 worker 线程池 + 内部锁），语义统一：
+HFSS 和 CST 各用一个 `TaskRunner` 实例（单 worker 线程池与内部锁）。EDA 仿真有独立队列和任务注册表，用于处理 gRPC 回调、`ACCEPTED` 状态和增量日志。
 
 - 提交返回 `task_id`；队列满 → 有界拒绝（`QUEUE_FULL` / `TASK_LIMIT_REACHED`）
 - 单实例工具策略按软件分：**HFSS 用 `require_idle=True`（忙就拒，不排队）**；**CST 不用 `require_idle`（忙则排队）**
@@ -445,7 +446,7 @@ CST 工具不走 ANSYS COM，用 CST 官方接口（`servers/cst/cst_api.py`，�
 | `result_dir()` / `default_result_path()` / `result_subdir()` | 默认产物目录三件套（目录 / 带时间戳文件名 / 带时间戳子目录，毫秒+序号不覆盖） |
 | `prune_empty_default_dirs(fn)` | 工具装饰器：本次调用失败时回收它刚建的**空**默认产物目录（见 2.5） |
 | `build_artifact(type_, path, generated_by)` | 产物统一格式（见 2.5） |
-| `build_file_link(path, label)` | `file://` + Markdown 链接（本机产物） |
+| `build_file_link(path, label)` | 产物的 `file_uri`、可用的 `download_url` 和 Markdown 链接 |
 | `get_server_base_url()` / `set_server_address()` | 运行时地址（Host 推导，见 3.1） |
 | `local_host_names()` / `build_transport_security()` | 远程 Host 枚举 + 传输安全（见 3.1） |
 | `registered_tools(mcp)` | 读已注册工具列表 |
@@ -621,7 +622,7 @@ MCP 服务默认只监听本机，通过进程白名单实现「只放行指定 
 **机制**：反查「连接由哪个进程发起」。OS 的 TCP 连接表记录每条连接的 owning PID，客户端无法伪造：
 
 ```
-请求 → 来源端口(request.client.port) → psutil.net_connections 反查 PID → exe 路径 + 命令行 → 白名单子串比对 → 放行 / 403
+请求 → 来源端口(request.client.port) → psutil.net_connections 反查 PID → exe 路径 + 命令行 → 按白名单条目类型匹配 → 放行 / 403
 ```
 
 **核心函数**（`servers/process_guard.py`）：
@@ -646,29 +647,13 @@ MCP 服务默认只监听本机，通过进程白名单实现「只放行指定 
 |---|---|---|
 | `show_image` ≤10MB | base64 内嵌 `ImageContent` | ✅ |
 | `show_image` >10MB | 返回引擎机本地路径 | ❌ |
-| `open_document` link | 生成 `/documents/{token}` HTTP 链接 | ⚠️ 靠 3.1 Host 推导 |
-| 产物 `file://` / `markdown_link` | `build_file_link()`（4 个工具） | ❌ `file://` URI 指向客户端本机 |
-| `.snp` / `.raw` / 任意非办公产物 | `open_document` 白名单只有 10 种办公格式 | ❌ 完全拿不到 |
+| `open_document` link | 生成受支持文档的 `/documents/{token}` HTTP 链接 | 用请求 Host 推导的 URL |
+| 带 `download_url` 的工具产物 | 使用工具返回的 HTTP 下载地址 | 用 `download_url`，`file://` 只适合在引擎机打开 |
+| `.snp` / `.raw` / 其他产物 | `fetch_artifact(file_path)` 生成下载链接 | 用返回的 `url` |
 
-**核心方案：`fetch_artifact(file_path, ttl_seconds=600)`** —— 把引擎机任意产物注册成可下载 URL：
+`fetch_artifact(file_path)` 接收引擎机上已存在的文件路径，支持任意扩展名。它复用 `/documents/{token}`，返回 `url`、`file_name`、`size_bytes` 和 `sha256`。客户端可用文件大小和 SHA-256 核对下载产物。URL 的主机地址按 §3.1 推导。
 
-```python
-@mcp.tool()
-def fetch_artifact(file_path: str, ttl_seconds: int = 600) -> dict:
-    p = Path(file_path).expanduser().resolve()
-    if not p.is_file():
-        return {"success": False, "error_code": "FILE_NOT_FOUND", ...}
-    ttl = max(30, min(int(ttl_seconds), 3600))
-    token, url = _doc_store.register(str(p), disposition="attachment", ttl=ttl)  # 需 per-token ttl
-    return {"success": True, "url": url, "file_name": p.name,
-            "size_bytes": p.stat().st_size, "sha256": _sha256_file(p), "expires_in": ttl}
-```
-
-关键点：**不校验扩展名**（只校验存在），复用 `/documents/{token}` 路由与 store，URL 里的 host 由 3.1 的请求 Host 推导给出。大文件 `sha256` 用手写分块循环（`hashlib.file_digest` 是 3.11+ API，本仓 `requires-python >=3.10`）。
-
-**产物通道的鉴权方式（刻意设计）**：`/documents/{token}`、`/images/{token}` 不在 Bearer 保护清单里——它们靠**不可猜 token**（`secrets.token_urlsafe(24)`）+ 短 TTL 自我鉴权。因为主机浏览器/`curl`/下载器直接拉这些 URL，带不了 MCP 的 `Authorization` 头。
-
-**安全边界**：`fetch_artifact` 是「远程机任意文件读取」通道。配合本期「不做鉴权」⇒ 任何能连到远程机的人都能下载远程机任意文件（含 `.env`）。用户已接受（目录不限制），日后可加目录白名单。
+`/documents/{token}` 和 `/images/{token}` 的 token 由绝对路径经过 URL 编码得到。链接没有内置过期时间，也无需在服务内存中保留注册状态。文件删除或移动后，原地址会返回 404。`Cache-Control` 控制浏览器缓存。下载路由没有身份校验，适用范围和响应见 [HTTP 接口文档](./HTTP_API.md)。
 
 ### 3.4 并发与排队
 
@@ -892,7 +877,7 @@ else:                                 # 两者都没有
 |---|---|---|
 | `launch_laspcem` | subprocess | `Popen(laspcem.exe)`；路径按 `LASPCEM_PATH` → 注册表卸载项 → `.sem` 关联逐级探测 |
 | `open_laspcem_project` | subprocess | `laspcem.exe "<工程>"`（等价双击 .sem） |
-| `close_laspcem_project` | session 脚本 | 发 `CloseProject` 脚本关工程，不动 GUI 进程 |
+| `close_laspcem_project` | 进程管理 | 按 `sem_path` 匹配 GUI 实例并终止。默认排除 `/session` 脚本实例，详见工具契约 |
 | `get_laspcem_setup` | 文件解析 | 读 `.sem` 的 setup / 解算算法 / 扫参设置 |
 | `export_laspcem_snp` | session 脚本 | 只导已求解工程（未解回 `SOLVE_REQUIRED`）；产物按端口数落成 `.s<N>p` |
 | `build_laspcem_report` | session 脚本 | 求解后建报告（`then_report` 链路的一环） |
@@ -912,13 +897,13 @@ else:                                 # 两者都没有
 
 - **`show_image`**：`_validate_image_path`（resolve 防 `..` 遍历、拒网络路径、扩展名白名单）→ ≤10MB 内嵌 `ImageContent`，>10MB 只返回本地路径。
 - **`analyze_image`**：调第三方视觉模型。三项配置全非空即开启；`BoundedSemaphore(2)` 并发控制；system prompt 防图片提示注入；日志不记 Base64/API Key/分析内容；返回 `content_is_untrusted: true`。
-- **`open_document`**：`mode="link"` 生成 10 分钟 HTTP 链接（`/documents/{token}`），`mode="local"` 用 `os.startfile()` 打开；10 种办公格式白名单；UNC 拒绝、nosniff 头。
+- **`open_document`** 使用 `mode="link"` 生成 `/documents/{token}` 链接，有效性取决于原路径上的文件是否仍可访问。`mode="local"` 通过 `os.startfile()` 打开。支持十种文档格式，拒绝 UNC 路径，响应带 `nosniff` 头。
 
-### 4.10 独立仿真工具（固定目录 exe，不走 gRPC/HTTP）
+### 4.10 独立仿真工具（固定目录 exe）
 
-直接调用 EDI 安装目录 `simulation_tool/` 下的四个独立 exe（`settings.simulation_tool_dir`，
-空 = 从 exe/源码目录往上找 EDI 根再拼 `simulation_tool`，找不到回退 `C:\Program Files (x86)\EDI`）；
-四个 exe 的 stdout 都是**单行 UTF-8 JSON**、
+工具调用 EDI 安装目录 `simulation_tool/` 下的独立 exe（`settings.simulation_tool_dir`，
+空 = 从 exe/源码目录往上找 EDI 根再拼 `simulation_tool`，找不到回退 `C:\Program Files (x86)\EDI`）。
+这些 exe 的 stdout 使用**单行 UTF-8 JSON**，
 退出码 0/1 ⇒ 判成败看退出码 + JSON 里的 `success`/`errors`（与 turbocharts 的 rc 恒 0 不同）。
 
 | 工具 | exe | 通信 | 说明 |

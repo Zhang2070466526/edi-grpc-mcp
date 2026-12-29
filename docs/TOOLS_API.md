@@ -16,28 +16,29 @@ from servers.eda.project_manage import list_epp_projects
 
 ## 目录
 
-- **[工程管理（10 个）](#工程管理10个)**：创建 / 扫描 / 打开 / 关闭工程、查询器件、分析变量
-- **[仿真（5 个）](#仿真5个)**：同步 / 异步仿真、网表仿真、任务查询
-- **[导出与分析（4 个）](#导出与分析4个)**：导出网表、截图原理图、器件 CSV、信号链路追踪
-- **[模型库 / 原理图库（6 个）](#模型库--原理图库6个)**：模型替换、模型分类/查询/搜索、性能器件放置、拓扑设计
-- **[建模（7 个）](#建模7个)**：能力发现、属性查询、数据规范、拟合提交（异步）、进度/结果、任务列表、取消
-- **[软 IP（1 个）](#软ip1个)**：按设计描述下载芯片模型
-- **[微波计算（8 个）](#微波计算8个)**：传输线特性阻抗 / 线宽计算、多级威尔金森功分器设计、L 型匹配网络合成、滤波器阶数评估（高通/低通/带通/带阻）、功分器/巴伦节数（本地纯计算，无任务信封）
-- **[射频链路计算（4 个）](#射频链路计算4个)**：多级级联增益/噪声/线性度、混频杂散枚举、噪声底 / 灵敏度 / 压缩受限动态范围、多 Touchstone 对比（本地纯计算，无任务信封）
-- **[工作区（3 个）](#工作区3个)**：创建 / 切换 / 查询当前工作区
-- **[原理图扩展（5 个）](#原理图扩展5个)**：内置器件、清空原理图、连线、批量器件变换
-- **[启动 / 诊断（3 个）](#启动--诊断3个)**：启动 EDI、服务诊断、日志读取
-- **[ANSYS HFSS（9 个）](#ansys-hfss9个)**：AEDT 工程开关、退出、HFSS 异步仿真、子任务查询与取消
-- **[CST 电磁仿真（13 个）](#cst电磁仿真13个)**：异步求解 .cst、导出 S 参数 / 远场方向图
-- **[LASPCEM 电磁仿真（12 个）](#laspcem电磁仿真12个)**：启动 LASPCEM、打开 .sem 工程、aedt 转 sem、异步求解（可带导出/建报告后处理，支持多 design 批量）、任务查询与取消、同步导出 S 参数 / 建报告、读取求解设置
-- **[图表（3 个）](#图表3个)**：RAW 曲线解析、转图、结果对比
-- **[图片（2 个）](#图片2个)**：显示图片、视觉分析
-- **[仿真器件管理（10 个）](#仿真器件管理10个协议-v3)**：器件 Schema、增删改、状态、网表导入、原理图加载
+- **[工程管理（10 个）](#工程管理10-个)**：创建 / 扫描 / 打开 / 关闭工程、查询器件、分析变量
+- **[仿真（5 个）](#仿真5-个)**：同步 / 异步仿真、网表仿真、任务查询
+- **[导出与分析（4 个）](#导出与分析4-个)**：导出网表、截图原理图、器件 CSV、信号链路追踪
+- **[模型库 / 原理图库（6 个）](#模型库--原理图库6-个)**：模型替换、模型分类/查询/搜索、性能器件放置、拓扑设计
+- **[建模（7 个）](#建模7-个)**：能力发现、属性查询、数据规范、拟合提交（异步）、进度/结果、任务列表、取消
+- **[软 IP（1 个）](#软-ip1-个)**：按设计描述下载芯片模型
+- **[微波计算（8 个）](#微波计算8-个)**：传输线特性阻抗 / 线宽计算、多级威尔金森功分器设计、L 型匹配网络合成、滤波器阶数评估（高通/低通/带通/带阻）、功分器/巴伦节数（本地纯计算，无任务信封）
+- **[射频链路计算（4 个）](#射频链路计算4-个)**：多级级联增益/噪声/线性度、混频杂散枚举、噪声底 / 灵敏度 / 压缩受限动态范围、多 Touchstone 对比（本地纯计算，无任务信封）
+- **[工作区（4 个）](#工作区4-个)**：创建 / 切换 / 查询当前工作区
+- **[原理图扩展（8 个）](#原理图扩展8-个)**：内置器件、清空原理图、增删连线、器件变换、布局
+- **[启动 / 诊断（3 个）](#启动--诊断3-个)**：启动 EDI、服务诊断、日志读取
+- **[ANSYS HFSS（11 个）](#ansys-hfss11-个)**：AEDT 工程开关、退出、HFSS 异步仿真、子任务查询与取消
+- **[CST 电磁仿真（12 个）](#cst-电磁仿真12-个)**：异步求解 .cst、导出 S 参数 / 远场方向图
+- **[LASPCEM 电磁仿真（13 个）](#laspcem-电磁仿真13-个)**：启动 LASPCEM、打开 .sem 工程、aedt 转 sem、异步求解（可带导出/建报告后处理，支持多 design 批量）、任务查询与取消、同步导出 S 参数 / 建报告、读取求解设置
+- **[图表（3 个）](#图表3-个)**：RAW 曲线解析、转图、结果对比
+- **[图片（2 个）](#图片2-个)**：显示图片、视觉分析
+- **[仿真器件管理（7 个）](#仿真器件管理7-个-协议-v3)**：器件 Schema、参数更新、删除、状态、端口替换、Out 器件、原理图加载
 - **[Resources & Prompts](#resources--prompts)**：只读资源 + 可复用工作流
-- **[文档（2 个）](#文档2个)**：打开本地文档、下载任意产物
-- **[独立仿真工具（4 个）](#独立仿真工具4个)**：报告导出 exe、TR 链路仿真 exe、混频链路仿真 exe、XY 绘图 exe（固定目录直接调 exe）
+- **[文档（2 个）](#文档2-个)**：打开本地文档、下载任意产物
+- **[独立仿真工具（5 个）](#独立仿真工具5-个)**：报告导出、TR 链路仿真、混频链路仿真、XY 绘图、网表寻路
+- **[工具自描述](#工具自描述)**：工具、能力关键词与调用示例
 - **[辅助](#辅助)**：Chat 上下文
-- **[gRPC 工具统一返回格式](#gRPC工具统一返回格式)**：gRPC 工具的返回结构 + status 语义
+- **[gRPC 工具统一返回格式](#grpc-工具统一返回格式)**：gRPC 工具的返回结构 + status 语义
 
 ---
 
@@ -398,7 +399,7 @@ start_simulation_async(project_path: str, log_source: str = "mcp_client", timeou
 ```python
 from servers.eda.simulation import get_simulation_async_status
 
-get_simulation_async_status(task_id: str) -> dict
+get_simulation_async_status(task_id: str, wait_seconds: int = 0) -> dict
 ```
 
 查询异步仿真任务状态和已实时接收的 `ads_output` 日志。运行中即可查询。
@@ -407,6 +408,7 @@ get_simulation_async_status(task_id: str) -> dict
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `task_id` | str | 是 | `start_simulation_async` 返回的 task_id |
+| `wait_seconds` | int | 否 | 等待终态的上限（秒），默认 0 立即返回，限制在 0–120 秒 |
 
 返回：
 ```python
@@ -536,7 +538,7 @@ export_project_netlist(project_path: str, timeout_seconds: int = 60) -> dict
 ```python
 from servers.eda.design_export import capture_schematic
 
-capture_schematic(project_path: str, output_path: str, timeout_seconds: int = 60) -> dict
+capture_schematic(project_path: str, output_path: str = "", timeout_seconds: int = 60) -> dict
 ```
 
 截取原理图为图片（PNG/JPG 等）。
@@ -554,7 +556,7 @@ capture_schematic(project_path: str, output_path: str, timeout_seconds: int = 60
 ```python
 from servers.eda.design_export import export_schematic_components_to_csv
 
-export_schematic_components_to_csv(project_path: str, csv_path: str, timeout_seconds: int = 60) -> dict
+export_schematic_components_to_csv(project_path: str, csv_path: str = "", timeout_seconds: int = 60) -> dict
 ```
 
 将工程原理图中的有效器件信息导出为 CSV，用于器件替换和 replace_schematic_components_from_csv 接口配对使用，不单独使用。导出列为 original_model_type/name/id 与 alternative_model_type/name/id（后三列留空），供 replace_schematic_components_from_csv 后续模型替换填写。仿真控制器、端口、变量等 EXCLUDED_TYPES 不导出。csv_path 未以 .csv 结尾时服务端自动追加后缀；父目录必须已存在。
@@ -596,7 +598,7 @@ get_signal_chain(project_path: str, start_component: str = "",
         {"instance": "TermG2", "type": "Port", "role": "load", "model": ""},
     ],
     "branch_count": 0,
-    "truncated": false,
+    "truncated": False,
     "warning": "",
     "skipped_lines": 8,
 }
@@ -611,7 +613,7 @@ get_signal_chain(project_path: str, start_component: str = "",
 ```python
 from servers.eda.model_replace import replace_schematic_components_from_csv
 
-replace_schematic_components_from_csv(project_path: str, csv_path: str, timeout_seconds: int = 60) -> dict
+replace_schematic_components_from_csv(project_path: str, input_csv_path: str, timeout_seconds: int = 60) -> dict
 ```
 
 按 CSV 批量替换元件模型。
@@ -619,7 +621,7 @@ replace_schematic_components_from_csv(project_path: str, csv_path: str, timeout_
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `project_path` | str | 是 | — | `.epp` 文件绝对路径 |
-| `csv_path` | str | 是 | — | CSV 文件绝对路径 |
+| `input_csv_path` | str | 是 | — | 输入 CSV 文件的绝对路径 |
 | `timeout_seconds` | int | 否 | 60 | 最长等待秒数 |
 
 ---
@@ -629,14 +631,15 @@ replace_schematic_components_from_csv(project_path: str, csv_path: str, timeout_
 ```python
 from servers.eda.model_library import get_model_category_params
 
-get_model_category_params(timeout_seconds: int = 60) -> dict
+get_model_category_params(timeout_seconds: int = 60, categories_only: bool = True) -> dict
 ```
 
-获取模型管理模块的全部子类及对应参数列表。不需要打开工程，也不需要 `project_path`。
+获取模型库子类。默认仅返回子类和总类的 ID 与名称，传 `categories_only=False` 获取完整参数定义。可直接调用，无需打开工程。
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `timeout_seconds` | int | 否 | 60 | 最长等待秒数 |
+| `categories_only` | bool | 否 | True | 是否仅返回分类字段 |
 
 ---
 
@@ -645,16 +648,17 @@ get_model_category_params(timeout_seconds: int = 60) -> dict
 ```python
 from servers.eda.model_library import search_public_models
 
-search_public_models(sub_type: str, filters: list | None = None, timeout_seconds: int = 60) -> dict
+search_public_models(sub_type: str, filters: list | None = None, timeout_seconds: int = 60, limit: int = 50) -> dict
 ```
 
-按子类查询公共模型库。`sub_type` 是模型子类 ID（非空字符串），`filters` 数组原样转发给模型服务。返回裁剪响应（`code`/`message`/`data`）。
+按子类查询公共模型库。`filters` 每项使用 `key` 和 `min`、`max` 中的至少一个。`key` 取自 `get_model_category_params(categories_only=False)` 返回的参数 ID。截断时 `details.truncated=true`，`details.count` 为命中总数。
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `sub_type` | str | 是 | — | 模型子类 ID（如 "61"） |
-| `filters` | list | 否 | [] | 过滤条件数组（原样转发） |
+| `filters` | list | 否 | None | 过滤条件，例如 `[{"key": "gain", "min": 20}]` |
 | `timeout_seconds` | int | 否 | 60 | 最长等待秒数 |
+| `limit` | int | 否 | 50 | 最多返回的结果数，0 表示不限 |
 
 ---
 
@@ -663,7 +667,7 @@ search_public_models(sub_type: str, filters: list | None = None, timeout_seconds
 ```python
 from servers.eda.model_library import search_personal_models
 
-search_personal_models(sub_type: str, filters: list | None = None, timeout_seconds: int = 60) -> dict
+search_personal_models(sub_type: str, filters: list | None = None, timeout_seconds: int = 60, limit: int = 50) -> dict
 ```
 
 按子类查询个人模型库。参数与返回结构同 `search_public_models`。
@@ -671,8 +675,9 @@ search_personal_models(sub_type: str, filters: list | None = None, timeout_secon
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `sub_type` | str | 是 | — | 模型子类 ID（如 "61"） |
-| `filters` | list | 否 | [] | 过滤条件数组（原样转发） |
+| `filters` | list | 否 | None | 过滤条件，格式同公共模型查询 |
 | `timeout_seconds` | int | 否 | 60 | 最长等待秒数 |
+| `limit` | int | 否 | 50 | 最多返回的结果数，0 表示不限 |
 
 ---
 
@@ -700,7 +705,7 @@ add_performance_component(project_path: str, component_uuid: str, position: dict
 ```python
 from servers.eda.model_library import design_schematic_topology
 
-design_schematic_topology(requirement: str, timeout_seconds: int = 180) -> dict
+design_schematic_topology(requirement: str, project_name: str = "", timeout_seconds: int = 600) -> dict
 ```
 
 按自然语言需求设计电路拓扑（收发组件、滤波器、天线等），在当前工作区新建并打开工程。
@@ -709,7 +714,8 @@ design_schematic_topology(requirement: str, timeout_seconds: int = 180) -> dict
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `requirement` | str | 是 | — | 自然语言需求（非空） |
-| `timeout_seconds` | int | 否 | 180 | 最长等待秒数（含取拓扑 + 下载 + 模型库扫描），上限 300 |
+| `project_name` | str | 否 | "" | 工程名，留空由服务端按需求命名 |
+| `timeout_seconds` | int | 否 | 600 | 最长等待秒数，涵盖拓扑生成、下载和模型库扫描 |
 
 返回（gRPC 统一结构，业务字段在 `details` 中）：
 
@@ -868,7 +874,8 @@ modeling_cancel(task_id: str) -> dict
 ```python
 from servers.eda.soft_ip import design_chip
 
-design_chip(description: str, save_path: str, freq: float | None = None, bandwidth: float | None = None, timeout_seconds: int = 120) -> dict
+design_chip(description: str, save_path: str = "", freq: float | None = None,
+            bandwidth: float | None = None, timeout_seconds: int = 600) -> dict
 ```
 
 按用户输入的指标设计芯片电路（天线、滤波器、负载等），生成对应的 AEDT 模型文件，落到 `save_path` 指定路径。阶数/拓扑/指标由所选模型自身决定，本工具不校验指标、也不回模型名。描述写不中 → `FAILED`「指定分类下未找到该描述的模型」。
@@ -879,7 +886,7 @@ design_chip(description: str, save_path: str, freq: float | None = None, bandwid
 | `save_path` | str | 否 | 默认产物目录 | 目标文件完整路径（如 `D:/soft-ip/PCB.aedt`）；留空落到 `<result_dir>/design_chip_<时间戳>.aedt` |
 | `freq` | float | 否 | None | 可选中心频率（>0，GHz）；未提供时服务端按该软 IP 插值范围中点补齐 |
 | `bandwidth` | float | 否 | None | 可选**相对带宽，单位 %**（5 = 5%）；未提供时同上。⚠️ 部分软 IP **必填**（不给 → `FAILED`「缺少相对带宽（bandwidth,单位:%）」）；超出有效范围（实测带通模板 **[1.2267, 6.27922]%，与 freq 无关**：20/25/30 GHz 同区间）也会 `FAILED` |
-| `timeout_seconds` | int | 否 | 120 | 最长等待秒数 |
+| `timeout_seconds` | int | 否 | 600 | 最长等待秒数 |
 
 返回（gRPC 统一结构）：`{"success": true, "status": "SUCCEEDED", "details": {"description": "...", "freq": 20, "bandwidth": 6, "save_path": "D:/soft-ip/BPF_20G.aedt", "status": "MODEL_DESIGN_COMPLETED"}}`。
 
@@ -965,7 +972,7 @@ get_current_workspace_summary(timeout_seconds: int = 60) -> dict
 
 ---
 
-## 原理图扩展（5 个）
+## 原理图扩展（8 个）
 
 ### `list_ideal_components`
 
@@ -1191,7 +1198,7 @@ get_service_logs(lines: int = 50, keyword: str = "", level: str = "", source: st
 
 ---
 
-## ANSYS HFSS（9 个）
+## ANSYS HFSS（11 个）
 
 ### `open_hfss_project`
 
@@ -1243,7 +1250,7 @@ close_hfss_project(project_name: str = "", project_path: str = "", save_before_c
 ```python
 from servers.ansys.project_manage import quit_aedt
 
-quit_aedt(force: bool = False, confirm: bool = False, timeout_seconds: int = 30) -> dict
+quit_aedt(force: bool = False, confirm: bool = False, timeout_seconds: int = 10) -> dict
 ```
 
 退出 AEDT **程序**（关掉整个 AEDT 窗口、收掉进程）：不是关工程。
@@ -1260,7 +1267,7 @@ quit_aedt(force: bool = False, confirm: bool = False, timeout_seconds: int = 30)
 |---|---|---|---|---|
 | `force` | bool | 否 | False | True = 直接 `taskkill /F`；**必须同时传 `confirm=True`**，否则回 `CONFIRM_REQUIRED` |
 | `confirm` | bool | 否 | False | 二次确认闸门：`force=True` 或「目标 AEDT 不是本服务启动的」时必须为 True |
-| `timeout_seconds` | int | 否 | 30 | 等 AEDT 退出的秒数（5–120） |
+| `timeout_seconds` | int | 否 | 10 | 等待 AEDT 退出的秒数（5–120） |
 
 返回：`{"success": true, "status": "quit", "method": "com", "pids_before": [12345], "pids_after": [], "open_projects_before": [], "data_loss_risk": false, "warnings": []}`
 
@@ -1491,9 +1498,9 @@ hfss_task_cancel(task_id: str) -> dict
 
 ---
 
-## CST 电磁仿真（13 个）
+## CST 电磁仿真（12 个）
 
-> 本节覆盖全部 13 个 CST 工具。
+> 历史异步 S 参数导出接口于 2026-12-02 下线，当前使用同步的 `cst_export_snp`。
 >
 > **两条共性约束**（2026-11-27 起在入口统一拦截，CST 侧 8 个带 `model_path` 的工具一致）：
 > ① `model_path` 必须**纯 ASCII**——CST 自带库按 ANSI 路径查文件，路径含中文/全角字符时
@@ -1528,7 +1535,7 @@ cst_solve_async(model_path: str) -> dict
 ```python
 from servers.cst import cst_solve_query
 
-cst_solve_query(task_id: str) -> dict
+cst_solve_query(task_id: str, wait_seconds: int = 0) -> dict
 ```
 
 查询 CST 求解任务：返回进度，完成时附带 model_path。一次调用同时拿到进度和结果。
@@ -1536,6 +1543,7 @@ cst_solve_query(task_id: str) -> dict
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `task_id` | str | 是 | `cst_solve_async` 返回的 task_id |
+| `wait_seconds` | int | 否 | 等待终态的上限（秒），默认 0 立即返回，限制在 0–120 秒 |
 
 返回（完成）：`{"success": true, "completed": true, "status": "SUCCEEDED", "model_path": "C:/.../xxx.cst"}`；运行中 `{"success": true, "completed": false, "status": "RUNNING"}`；失败 `{"success": false, "error_code": "CST_SOLVE_FAILED"}`。
 
@@ -1544,7 +1552,7 @@ cst_solve_query(task_id: str) -> dict
 ```python
 from servers.cst import cst_export_snp
 
-cst_export_snp(model_path: str, output_dir: str = "", port_count: int | None = None) -> dict
+cst_export_snp(model_path: str, output_dir: str = "", port_count: int | None = None, ref_z: float = 50.0) -> dict
 ```
 
 导出 CST 模型的 S 参数为 Touchstone .sNp 文件（需先求解）。无会话直接读结果。
@@ -1554,6 +1562,7 @@ cst_export_snp(model_path: str, output_dir: str = "", port_count: int | None = N
 | `model_path` | str | 是 | — | .cst 模型文件绝对路径（需已求解） |
 | `output_dir` | str | 否 | 默认产物目录 | 导出目录；留空落到 `<result_dir>/cst_export_snp_<时间戳>/` |
 | `port_count` | int | 否 | None | 端口数（None 自动推断） |
+| `ref_z` | float | 否 | 50.0 | 写入 Touchstone 选项行 `R` 字段的参考阻抗（Ω）。模型采用其他参考阻抗时传对应值 |
 
 返回：`{"success": true, "snp_path": "C:/.../xxx.s2p", "artifacts": [{"type": "snp", "path": "C:/.../xxx.s2p", "name": "xxx.s2p", "generated_by": "cst_export_snp"}], "file_uri": "file:///...", "download_url": "...", "markdown_link": "..."}`；失败 `{"success": false, "error_code": "CST_EXPORT_FAILED"}`。语义区分：从未求解（结果树为空）报 `CST_SOLVE_REQUIRED`、求解了但没 S 参数结果报 `NO_S_PARAMETER_RESULTS`——前者先 `cst_solve_async` 解完再导，后者查端口/结果是否真配了 S 参数。与其余产物类工具同口径：`artifacts` + `build_file_link` 的可点链接（远程可直接下载）。
 
@@ -1579,7 +1588,7 @@ cst_export_farfield(model_path: str, output_dir: str = "") -> dict
 ```python
 from servers.cst import cst_export_farfield_query
 
-cst_export_farfield_query(task_id: str) -> dict
+cst_export_farfield_query(task_id: str, wait_seconds: int = 0) -> dict
 ```
 
 查询远场导出任务：返回进度，完成时附带 farfield_txts + artifacts 与可点链接。一次调用同时拿到进度和结果。
@@ -1587,6 +1596,7 @@ cst_export_farfield_query(task_id: str) -> dict
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `task_id` | str | 是 | `cst_export_farfield` 返回的 task_id |
+| `wait_seconds` | int | 否 | 等待终态的上限（秒），默认 0 立即返回，限制在 0–120 秒 |
 
 返回（完成）：`{"success": true, "completed": true, "status": "SUCCEEDED", "farfield_txts": ["C:/.../farfield (...).txt"], "artifacts": [{"type": "farfield_txt", "path": "...", "generated_by": "cst_export_farfield"}], "file_uri": "file:///...", "download_url": "...", "markdown_link": "...", "solved_now": false, "solve_seconds": 0.0}`；运行中 `{"success": true, "completed": false, "status": "RUNNING"}`；失败 `{"success": false, "error_code": "CST_EXPORT_FARFIELD_FAILED"}`。`artifacts` 逐文件一条，链接指向第一个 txt。`farfield_txts` 为空时 `solved_now` 说明本次有没有先跑求解（`true` = 已求解但导不出，`need_farfield_monitor` 同时为 `true`）。
 
@@ -1687,7 +1697,7 @@ cst_task_cancel(task_id: string) -> dict
 
 example: `{"task_id": "<string>"}`
 
-## LASPCEM 电磁仿真（11 个）
+## LASPCEM 电磁仿真（13 个）
 
 > LASPCEM（西安电子科技大学国产电磁仿真平台）无 COM/gRPC 接口，程序化入口是 GUI 内嵌 Python 脚本（`app`/`cem`/`report`/`viewer` 全局对象），用 `laspcem /session <脚本>` 执行（会弹 GUI，需要可见桌面会话）。
 >
@@ -1733,14 +1743,14 @@ launch_laspcem(laspcem_path: str = "") -> dict
 ```python
 from servers.laspcem.launcher import open_laspcem_project
 
-open_laspcem_project(project_path: str, laspcem_path: str = "", force_new_instance: bool = False) -> dict
+open_laspcem_project(sem_path: str, laspcem_path: str = "", force_new_instance: bool = False) -> dict
 ```
 
 在 LASPCEM 中打开 .sem 工程（等价于双击 .sem）。LASPCEM 无进程间投递，带文件启动一律新起 GUI 实例，故本工具做同工程去重：目标 .sem 已在某实例命令行里则复用；`force_new_instance=True` 强制新开。
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `project_path` | str | 是 | — | .sem 文件绝对路径 |
+| `sem_path` | str | 是 | — | .sem 文件绝对路径 |
 | `laspcem_path` | str | 否 | 自动检测 | laspcem.exe 路径 |
 | `force_new_instance` | bool | 否 | False | 该工程已打开时也强制再起新实例 |
 
@@ -1753,14 +1763,15 @@ open_laspcem_project(project_path: str, laspcem_path: str = "", force_new_instan
 关闭在 LASPCEM 中打开某个 `.sem` 的 GUI 实例（等价于关窗口）。
 
 ```python
-close_laspcem_project(project_path: str, force: bool = False) -> dict
+close_laspcem_project(sem_path: str, force: bool = False, include_script_sessions: bool = False) -> dict
 # → {"success": true, "project": "...", "closed": [29792], "remaining": [], "message": "..."}
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `project_path` | str | 是 | — | `.sem` 绝对路径。**不要求文件仍存在** —— 工程被删/改名后，实例 cmdline 仍可能指向原路径，这种残留更要能关掉 |
-| `force` | bool | 否 | False | terminate 超时后再 kill；默认只 terminate 并等 5 s |
+| `sem_path` | str | 是 | — | `.sem` 绝对路径。工程删除或改名后仍可按原路径定位残留实例 |
+| `force` | bool | 否 | False | terminate 超时后再 kill，默认只 terminate 并等 5 s |
+| `include_script_sessions` | bool | 否 | False | 将通过 `/session` 启动的脚本实例也纳入处理。这类实例的命令行只有脚本路径，无法按 `sem_path` 限定，开启前需核对影响范围 |
 
 - 按 **cmdline 里的工程路径**匹配实例（LASPCEM 没有进程间 IPC，只能这样定位）。
 - 工程被 GUI 打开期间，`export_laspcem_snp` / `build_laspcem_report` 一律回 `PROJECT_IN_USE`；
@@ -2175,7 +2186,7 @@ run_laspcem_solve_batch_async(sem_paths: list[string], setup_name: string = "", 
 查询 LASPCEM 求解任务（配合 run_laspcem_solve_async 的 task_id）。
 
 ```python
-laspcem_solve_query(task_id: string) -> dict
+laspcem_solve_query(task_id: str, wait_seconds: int = 0) -> dict
 ```
 
 | 参数 | 类型 | 必填 | 说明 |
@@ -2228,7 +2239,7 @@ example: `{"task_id": "<string>"}`
 
 ## 微波计算（8 个）
 
-> 本地纯计算（不产生 task 信封，`details` 为 `null`，数据在顶层）。数值解算独立复核过（见 `审查报告.md` §十四）。
+> 本地纯计算。业务字段在顶层。数值问题见[审查报告第三节](./审查报告.md#三数值崩溃--静默错值p1已实测复现)。
 
 ### `calculate_transline`
 
@@ -2290,8 +2301,7 @@ design_wilkinson(h_mm: float, er: float, f0_ghz: float, n_sections: int,
 
 `fbw` 与 `ripple_db` 同时给时**以 `fbw` 为准**，并在 `warnings` 里说明 `ripple_db` 被忽略。两种情况 `warnings` 都非空，agent 必须转告用户，不能只报 `success: true`。
 
-⚠️ **一个已知缺陷（未修，详见 `审查报告.md` §十四）**：
-**`MW-1` 隔离电阻方向错**：`n ≥ 2` 用启发式拟合，取值**朝输出端单调递减**（正确倾向应递增）。实测 `n=2` 带内最差隔离 **−13.30 dB**（数值最优 ≈ −20.97 dB）；`n=4/5/6/10` 一律同向递减 ⇒ 系统性偏差，n≥2 的隔离电阻值**不可直接采用**。
+⚠️ **已知缺陷 W-1**。`n ≥ 2` 时，启发式拟合的隔离电阻朝输出端递减。历史验证中，`n=2` 的带内最差隔离为 **−13.30 dB**，数值优化结果约为 **−20.97 dB**。`n=4/5/6/10` 同样递减。采用多节隔离电阻前需验证带内隔离。详见[审查报告第三节](./审查报告.md#三数值崩溃--静默错值p1已实测复现)。
 
 ---
 
@@ -2581,7 +2591,7 @@ calculate_cascade(stages: list) -> dict
 ```python
 from servers.turbocharts.convert_raw import list_result_curves
 
-list_result_curves(result_path: str) -> dict
+list_result_curves(raw_path: str) -> dict
 ```
 
 调用引擎原生 `--curve-info` 列出 RAW 中可用的「依赖 → 曲线名 + 可用单位」。引擎是唯一事实源，不再手写解析 RAW 头部。
@@ -2590,7 +2600,7 @@ list_result_curves(result_path: str) -> dict
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `result_path` | str | 是 | RAW 文件路径 |
+| `raw_path` | str | 是 | 已存在的 RAW 文件路径 |
 
 返回：
 ```python
@@ -2686,7 +2696,7 @@ CSV 行为：SP 多条曲线一次导出多列；**HB 多条曲线引擎只导�
 from servers.turbocharts.compare_results import compare_simulation_results
 
 compare_simulation_results(
-    result_paths: list[str],
+    raw_paths: list[str],
     curve: str,
     output_path: str = "",
     chart_type: str = "",
@@ -2702,7 +2712,7 @@ compare_simulation_results(
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `result_paths` | list | 是 | RAW 文件路径（2-8 个） |
+| `raw_paths` | list | 是 | RAW 文件路径（2-8 个） |
 | `curve` | str | 是 | 曲线名 |
 | `output_path` | str | 否 | 输出图片路径；留空落到默认产物目录 `<result_dir>/compare_simulation_results_<时间戳>.png` |
 | `chart_type` | str | 否 | `"SP"` / `"HB"` / `"XDB"`；留空从第一个 RAW 的 Plotname 自动识别，识别不出退 `"SP"` |
@@ -2752,7 +2762,9 @@ show_image(image_path: str) -> list
 ```python
 from servers.multimodal_vision import analyze_image
 
-analyze_image(image_path: str, prompt: str = "请描述图片中的主要内容。", detail: str = "auto", max_tokens: int = 2048) -> dict
+analyze_image(image_path: str,
+              prompt: str = "请详细描述这张图片中的全部内容：文字、数据、图表、曲线、数值、错误信息等。不要遗漏任何细节。",
+              detail: str = "auto", max_tokens: int = 2048) -> dict
 ```
 
 调用视觉模型分析本地图片内容，返回结构化文字结果。**本工具会把图片上传到第三方视觉模型**。
@@ -2764,7 +2776,7 @@ analyze_image(image_path: str, prompt: str = "请描述图片中的主要内容�
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `image_path` | str | 是 | — | 本地图片绝对路径（PNG/JPEG/WebP） |
-| `prompt` | str | 否 | "请描述图片中的主要内容。" | 分析需求 |
+| `prompt` | str | 否 | 见签名中的完整提示词 | 分析需求 |
 | `detail` | str | 否 | "auto" | auto / low / high |
 | `max_tokens` | int | 否 | 2048 | 分析结果最大长度（128-4096） |
 
@@ -2782,7 +2794,7 @@ analyze_image(image_path: str, prompt: str = "请描述图片中的主要内容�
 
 ---
 
-## 仿真器件管理（10 个）— 协议 v3
+## 仿真器件管理（7 个）— 协议 v3
 
 ### `get_simulation_component_schema`
 
@@ -2964,31 +2976,29 @@ fetch_artifact(file_path: str) -> dict
 
 ---
 
-## 独立仿真工具（4 个）
+## 独立仿真工具（5 个）
 
-> 直接调用 EDI 安装目录固定子目录下的四个 exe（`settings.simulation_tool_dir`，空 = 从
-> exe/源码目录往上找 EDI 根再拼 `simulation_tool`，找不到回退 `C:\Program Files (x86)\EDI`），
-> **不走 gRPC/HTTP**。四个 exe 的 stdout
-> 都是单行 UTF-8 JSON、退出码 0/1，判成败直接看退出码 + JSON 的 success/errors（drawtool 是 status/error_code）。
+> 工具调用 EDI 安装目录下的本地 exe。`settings.simulation_tool_dir` 留空时，从 exe 或源码目录向上查找 EDI 根目录并定位 `simulation_tool`，回退根目录为 `C:\Program Files (x86)\EDI`。TR 和混频工具的前置步骤还可能访问 EDI。子进程的退出码与 JSON 响应用于判断结果。
 
 ### `export_simulation_report`
 
 ```python
 from servers.simulation_tool import export_simulation_report
 
-export_simulation_report(report: dict, output_dir: str, schematic: str = "", timeout_seconds: int = 300) -> dict
+export_simulation_report(report: dict | None = None, output_dir: str = "", schematic: str = "",
+                         timeout_seconds: int = 300, overwrite: bool = False, report_path: str = "") -> dict
 ```
 
-用 `Report_Exporter.exe` 把报告 JSON 渲染成 `document.pdf` / `document.docx` / `report.json`
-（独立 exe 版：不依赖渲染服务，也不需要 EDI）。`report` **透传 exe 原生 JSON**，校验交给 exe
-（errors 原样带回 code/stage/message）。
+用 `Report_Exporter.exe` 把报告 JSON 渲染成 `document.pdf` / `document.docx` / `report.json`。`report` 和 `report_path` 二选一，报告数据采用 exe 的原生 JSON 格式。校验错误保留 `code`、`stage` 和 `message`。
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `report` | dict | 是 | — | 报告数据对象，非空 dict。常用字段见下 |
-| `output_dir` | str | 否 | 默认产物目录 | 输出目录；留空落到 `<result_dir>/export_simulation_report_<时间戳>/`（自动创建）；三个目标文件任一已存在时 exe 拒绝 |
-| `schematic` | str | 否 | "" | 可选原理图图片路径，覆盖 report 的 schematic_path |
+| `report` | dict | 二选一 | None | 非空报告数据对象，常用字段见下 |
+| `report_path` | str | 二选一 | "" | 报告 JSON 文件路径，适合已保存到磁盘的大报告 |
+| `output_dir` | str | 否 | "" | 输出目录，留空自动创建 `<result_dir>/export_simulation_report_<时间戳>/` |
+| `schematic` | str | 否 | "" | 可选原理图图片路径，覆盖 `schematic_path` |
 | `timeout_seconds` | int | 否 | 300 | 最长等待秒数 |
+| `overwrite` | bool | 否 | False | 默认拒绝覆盖。显式传 True 时，先删除输出目录中已有的三个目标文件，再导出 |
 
 `report` 常用字段：`model_name`（封面型号）/ `description` / `conclusion` /
 `components`（`[{type,model,manufacturer,specs}]`）/
@@ -3042,7 +3052,7 @@ run_tr_simulation(epp_path: str, links: list, indicators: str = "工作频率,�
 ```python
 from servers.simulation_tool import run_mixer_simulation
 
-run_mixer_simulation(project: dict, out_dir: str, workers: int = 10,
+run_mixer_simulation(project: dict, out_dir: str = "", workers: int = 10,
                      timeout_seconds: int = 1800) -> dict
 ```
 
@@ -3137,6 +3147,8 @@ find_netlist_paths(netlist_path: str, ep_path: str, pairs: list, max_paths: int 
 
 ---
 
+## 工具自描述
+
 ### `describe_tool`
 
 ```python
@@ -3188,7 +3200,7 @@ response = await svc.chat(session_id="abc123", message="打开第一个工程")
 >
 > **失败响应不动**：`success=false` 时 `details` 原样保留 —— 里面是诊断（`failures` / `log_tail` / 原始事件），不再搬任何字段到顶层（否则会被误读成"0 条成功"）。
 
-所有 gRPC 工具（19 个）的返回结构统一如下（完整字段）：
+下例展示通过 EDI gRPC 提交任务并收到结果时的任务信封。各工具的业务字段及列表键以对应条目为准。
 
 ```json
 {

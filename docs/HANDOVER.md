@@ -6,7 +6,7 @@
 - **[代码仓库](#代码仓库)**：仓库地址
 - **[目录结构](#目录结构)**：项目文件树
 - **[技术栈](#技术栈)**：依赖库、版本
-- **[MCP 工具清单](#MCP工具清单)**：全部工具分类
+- **[MCP 工具清单](#mcp-工具清单)**：工具索引与调用契约
 - **[配置说明](#配置说明)**：.env 配置
 - **[启动方式](#启动方式)**：运行命令
 - **[通信流程](#通信流程)**：gRPC / 本地调用
@@ -25,7 +25,7 @@
 
 将 EDA-PMDS/EDI 的 gRPC 接口和本地命令行工具封装为 MCP 服务，使 AI 客户端能通过自然语言操作 EDA 工程。
 
-当前版本为**本地 MCP 模式**：每台电脑独立运行，服务、文件、EDI 均在本机，无需公共服务或远程 Agent。
+MCP 服务与 EDI、HFSS、CST 或 LASPCEM 运行在引擎机上。客户端可同机连接，也可通过 Streamable HTTP 远程接入。工程路径和仿真产物以引擎机的文件系统为准。
 
 ## 代码仓库
 
@@ -59,16 +59,16 @@ servers/
     soft_ip.py            # 按描述下载芯片模型（1 工具）
     edi_launcher.py       # 启动 EDI + 服务诊断（3 工具）
     workspace_ops.py      # 工作区：创建/切换/查询（4 工具）
-    schematic_ops.py      # 原理图扩展操作（5 工具）
+    schematic_ops.py      # 原理图扩展操作
   turbocharts/
     config.py             # run_turbocharts（信号量串行）
     convert_raw.py        # RAW 转图 + 曲线查询（2 工具）
     compare_results.py    # 仿真对比（1 工具）
-  ansys/                  # ANSYS HFSS 工具（7 个）
+  ansys/                  # ANSYS HFSS 工具
     config.py             # 进程检测/COM 附着/锁文件
     project_manage.py     # 工程打开/关闭/启动/信息
     run_analysis.py       # 异步仿真
-  cst/                    # CST 电磁仿真工具（13 个）
+  cst/                    # CST 电磁仿真工具
     __init__.py           # 公共 API re-export
     cst_api.py            # 安装检测/API 加载/会话管理
     simulate.py           # 仿真求解（异步，一次性会话）
@@ -105,7 +105,7 @@ README.md                # 项目主文档
 
 ## 技术栈
 
-Python 3.12+ / uv 包管理 / FastMCP (mcp >= 1.0.0) / grpcio >= 1.81.0 / protobuf >= 7.35.0 / python-dotenv / httpx / matplotlib / numpy / psutil / pywin32
+普通源码环境使用 uv，项目声明的最低 Python 版本为 `3.10`，主要依赖为 `mcp>=1.28.1,<2`、`grpcio>=1.82.1,<2`、`protobuf>=7.35.0,<8`。完整声明见 [pyproject.toml](../pyproject.toml)。Win7 采用独立冻结环境，依赖和补丁以 [Win7 部署与启动手册](./WIN7部署与启动手册.md) 为准。
 
 CST 电磁仿真依赖：CST 官方 Python 接口（cst.interface / cst.results，通过注册表定位，需本机安装 CST）
 
@@ -113,30 +113,9 @@ PyPI: https://pypi.org/project/edi-grpc-mcp/  |  当前版本：0.1.13
 
 ## MCP 工具清单
 
-工具总数随版本变化（当前 101 个，以运行时 `/ready` 的 `tool_count` 为准），按功能分 18 类：
+源码版 `0.1.13` 在 `MCP_HIDE_INTERNAL_TOOLS=0` 下注册 **116 个工具**。工程、建模、仿真、射频计算和产物工具见自动生成的[全量索引](./TOOL_INDEX.md)与[分模式索引](./TOOL_INDEX_FILTERED.md)。实际部署以 `/ready` 返回的 `tool_count` 和 `tools_hash` 为准。
 
-| 分类 | 数量 | 说明 |
-|---|---|---|
-| 工程管理 | 10 | 创建 / 扫描 / 打开 / 关闭工程、查询器件、分析变量、批量查询器件 |
-| 仿真器件 | 7 | 器件 Schema、增删改、状态、网表导入、原理图加载 |
-| 仿真 | 5 | 同步 / 异步仿真、网表仿真、任务查询 |
-| 导出与分析 | 4 | 导出网表、截图原理图、导出器件 CSV、信号链路追踪 |
-| 模型库 / 原理图库 | 6 | 模型替换、模型分类/查询/搜索、性能器件放置、拓扑设计（到原理图库检索并实例化） |
-| 软 IP | 1 | 按设计描述下载芯片模型（生成 AEDT 模型） |
-| 启动 / 诊断 | 3 | 启动 EDI、服务状态、日志读取 |
-| 工具自描述 | 1 | describe_tool（查工具参数 / 能力检索 / 相似名建议） |
-| 工作区 | 4 | 创建 / 切换 / 查询工作区 |
-| 原理图扩展 | 5 | 内置器件、理想器件放置、清空原理图、连线、批量器件变换 |
-| ANSYS HFSS | 8 | AEDT 工程开关、HFSS 异步仿真 |
-| CST 电磁仿真 | 13 | 异步求解 / 查询 / 取消、结果浏览、导出 S 参数 / 远场方向图 |
-| LASPCEM 电磁仿真 | 12 | 启动/打开/导入 aedt、异步求解、导出 S 参数、建报告、孤儿进程清理 |
-| 图表与图片 | 5 | RAW 曲线、转图、结果对比、显示、视觉分析 |
-| 报告与文档 | 2 | 打开本地文档、下载任意产物（fetch_artifact） |
-| 微波工具 | 7 | 传输线计算、威尔金森功分器设计、滤波器阶数评估（高通/低通/带通/带阻）、功分器/巴伦节数（本地纯计算，无任务信封） |
-| 射频链路计算 | 3 | 混频杂散分析（analyze_mixer_spur）、噪声底/灵敏度/压缩受限动态范围（calculate_rf_dynamic_range）（本地纯计算，无任务信封） |
-| 独立仿真 | 5 | 独立报告导出（Report_Exporter.exe → PDF/DOCX）、TR 纯硬编码仿真（TR_Simulator.exe）、混频链路仿真（mixer_simulation.exe）、XY 数据绘图（drawtool.exe） |
-
-> 完整工具签名、参数、返回格式见 [TOOLS_API.md](./TOOLS_API.md)，工具一览表见 [README.md](../README.md)。
+单个工具的参数、默认值和示例以 `describe_tool("工具名")` 为准，按领域查阅见 [工具 API](./TOOLS_API.md)。历史快照中的 101 个工具对应 2026-11-26 的 `0.1.13` 版本，工具集指纹为 `e20f2d44`。
 
 ## 配置说明
 
@@ -148,7 +127,8 @@ EDI_PATH=                                    # 留空自动检测（往上找 ED
 MCP_RESULT_DIR=                              # 默认产物目录（工具生成截图/图表/报告/CSV 时没传输出路径就落到这；留空 = 系统临时目录下 mcp_result/，即 %TEMP%/mcp_result）
 MCP_TRANSPORT=streamable-http
 MCP_PORT=50026
-MCP_ALLOWED_PROCESSES=                    # 可选：默认 hermes_cli.main,edi-agent-service.exe（写死在 settings.py），置空=关闭；配置后只放行「精确匹配」白名单的来源进程访问 /mcp
+MCP_HIDE_INTERNAL_TOOLS=0               # 0 全量，1 隐藏内部工具，2 仅内部工具与本地计算，3 隐藏软 IP 与 LASPCEM
+# MCP_ALLOWED_PROCESSES=hermes_cli.main,edi-agent-service.exe  # 内置默认值，显式留空会关闭白名单
 MCP_BIND_HOST=127.0.0.1                   # 监听地址；远程填 0.0.0.0（等价 --host 0.0.0.0）
 MCP_EXTRA_ALLOWED_HOSTS=                  # 手工补 Host 允许列表（逗号分隔）；只在客户端用自动枚举不到的名字时才需要
 MCP_PROBE_ENABLED=1                       # 白名单关闭时（本机置空/远程自动忽略）的来源进程探针开关（建议保持 1）
@@ -180,11 +160,8 @@ gRPC 工具：AI 客户端 -> MCP 工具 -> grpc_client.call_grpc() -> PerformAc
 ## 测试
 
 ```powershell
-uv run python tests/test_project_reader.py
-uv run python tests/test_component_tools.py
-uv run python tests/test_turbocharts_runner.py
-uv run python tests/test_health.py
-uv run python tests/test_tool_registry.py
+uv run pytest -q
+uv run python scripts/precommit_check.py
 ```
 
 ## 打包
@@ -245,7 +222,7 @@ python -m grpc_tools.protoc -I proto --python_out=proto --grpc_python_out=proto 
 ### 产物格式
 - 所有文件生成工具返回统一的 `artifacts` 数组
 - MCP 负责生成，客户端负责显示——message 用"已生成"不说"已显示"
-- 报告自动返回 HTTP 预览链接（60 分钟有效）
+- 文档预览和产物下载使用 HTTP 链接。链接有效性取决于引擎机上原路径中的文件是否仍可访问。远程客户端需要取回文件时，可用工具返回的 `download_url`，或调用 `fetch_artifact(file_path)`。
 
 ### 配置管理
 - 所有环境变量收敛到 `servers/settings.py` → Settings dataclass (frozen)
@@ -253,15 +230,16 @@ python -m grpc_tools.protoc -I proto --python_out=proto --grpc_python_out=proto 
 - EDI_PATH / TURBOCHARTS_PATH 留空自动检测
 
 ### 访问控制
-- 通过进程白名单 `MCP_ALLOWED_PROCESSES` 实现（**只保护 `/mcp`**）：默认 `hermes_cli.main,edi-agent-service.exe`（写死在 settings.py），置空=关闭鉴权；配置后只放行来源进程 exe/命令行**精确匹配**白名单的请求，其余返回 403（实现详见 `docs/IMPLEMENTATION.md` §11.17、`servers/process_guard.py`）
+- 本机 `/mcp` 由进程白名单 `MCP_ALLOWED_PROCESSES` 控制，默认 `hermes_cli.main,edi-agent-service.exe`。显式置空可关闭白名单。匹配规则和适用路由见 [实现文档 §3.2](./IMPLEMENTATION.md#32-进程白名单)。
 - ⚠️ **远程 / 局域网部署**（服务在远程机/引擎机，客户端在主机）：
-  - ✅ **第十八轮已落地 ①–④**：现在启动加 **`--host 0.0.0.0`** 即可远程 —— ① `--host` 参数化；② `transport_security` 按本机全部网卡 IP（含非环回 IPv6）+ 主机名（含大小写）动态枚举（**不做则 `/mcp` 一律 421 `Invalid Host header`**）；③ 产物链接按请求 `Host` 推导（实测 LAN 调用 → LAN 链接且 `GET` 200 字节一致）；④ 白名单远程自动忽略/探针开关。**⛔ 未做：⑤ `fetch_artifact`（取回 `.snp`/`.raw` 等产物）、⑥⑦ Host 校验之外的反代兜底**。**逐文件状态见 `docs/IMPLEMENTATION.md` 三、特殊机制**；已端到端实测 **31/31**（真实子进程起服务，LAN/主机名/IPv6 三路握手）。⚠️ **远程机上的 exe 必须重新打包**（旧版没有 `--host`）。
+  - 引擎机用 `--host 0.0.0.0` 启动。服务枚举本机网卡 IP 和主机名用于 Host 校验，并按请求 Host 生成下载地址。`.snp`、`.raw` 等可通过 `fetch_artifact` 取回。非环回模式忽略本机进程白名单。
+  - 历史端到端实测见 2026-09-21 的提交 `9125cdb` 所整理的记录。LAN、主机名和 IPv6 三种方式共通过 **31/31** 项检查，LAN 链接返回 HTTP 200，下载文件字节一致。
   - **地址零配置**：绑 `0.0.0.0` + 枚举本机 IP/**主机名**（实测：白名单只列 IP 时，用主机名访问会被 421，且大小写敏感）+ 请求 `Host` 推导；`MCP_EXTRA_ALLOWED_HOSTS` 只在看到 421 时补。
   - **本期不加鉴权**（内网直接访问）：留空白名单后 `/tools/list`、`/metrics`、`/upload`、`/chat` 均匿名可达；`/health` `/metrics` 等自定义路由**不走** Host 校验。
-  - **多台远程机**：主机侧并列多个 server 条目即可（`eda-hfss`/`eda-cst`…，工具名带前缀、可并行）；≥3 台或要自动选机再上「主机侧网关」（§5.2 L1/L2/L3）。
-  - **重启 / 关机**：任务状态在内存，重启即丢；旧 `task_id` → `TASK_NOT_FOUND` + **`outcome_known=false`**（结果未知）；孤儿软件进程 / 残留锁 / 半成品处置见 §6.3；**重启机器后记得重开 EDI**（否则 `/ready` 的 `grpc=offline`）。
+  - 多台引擎机可在客户端配置多个服务器条目，例如 `eda-hfss` 和 `eda-cst`。
+  - 重启会清除内存中的任务状态。查询旧 `task_id` 可能返回 `TASK_NOT_FOUND` 和 `outcome_known=false`。重启机器后检查 EDI 是否已开启，并在 `/ready` 确认 `grpc` 状态。
   - **异常排查**：`docs/HTTP_API.md`「远程排障速查」（421/403/连不上/404/断点续传）。
-  - 远程机制见 `docs/IMPLEMENTATION.md` 三、特殊机制；**未修代码问题**见 `docs/审查报告.md`（远程剩余项 §13.3、可追溯与日志 §13.1）
+  - 远程接入机制见 [实现文档 §3](./IMPLEMENTATION.md#三特殊机制)。遗留问题见 [审查报告](./审查报告.md)。
 
 ### Chat 与工具注册
 - Chat 工具列表从 MCP 元数据自动生成，排除同步阻塞和 COM 依赖工具

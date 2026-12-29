@@ -2,12 +2,15 @@
 
 > 文档版本：汇总第一版  
 > 负责人：陈传昔  
-> 更新时间：2026-07-07  
+> 实测快照日期：2026-07-07
+>
 > 适用范围：EDI-MMS、EDI 客户端 gRPC、turbocharts_app、TR 仿真数据手册生成工具、仿真助手及 DeepSeek API 依赖。
+>
+> 环境地址、安装路径、请求示例和验证状态均对应当时使用的 `EDI_cloud_InstallerV1.0.2测试版20260706.exe` 及配套环境。当前仓库的接入契约见 [MCP 工具 API](./TOOLS_API.md) 和 [MCP HTTP API](./HTTP_API.md)。
 
 ### 基础环境信息
 
-| 项目 | 当前信息 |
+| 项目 | 实测环境（2026-07-07） |
 |---|---|
 | EDI-MMS Web前端 | `http://192.168.0.164:8080` |
 | EDI-MMS REST API | `http://192.168.0.164:8000`（根据当前实测请求） |
@@ -28,7 +31,7 @@
 | 静态核对 | 已核对接口文档、协议文件、脚本或命令参数，未实际运行完整业务 |
 | 待确认 | 当前资料不足、文档与实现不一致或需开发确认 |
 
-本文件汇总 EDI 系统当前对外接口、调用字段、响应示例、验证状态及待确认事项，可作为独立交付文档使用。
+本文件保留该次 EDI 联调的接口、调用字段、响应示例和验证结果。更换安装包或服务器后，按目标环境复测外部 EDI-MMS、仿真助手及 TR 工具。
 
 ### 1.2 鉴权与通用约定
 
@@ -457,7 +460,7 @@ Content-Type: application/json
 
 > 本文档只收实测过的接口摘要；完整协议（全部 EventType、payload 示例、FetchEvent 事件流）见 [`../proto/grpc接口调用.md`](../proto/grpc接口调用.md)。
 
-验证状态：已连接最新 EDI 客户端 `127.0.0.1:50055` 进行最小实测。
+验证状态为历史最小实测。2026-07-07 使用上表安装包的 EDI 客户端，在 `127.0.0.1:50055` 验证。
 
 本次实测结果：
 
@@ -607,7 +610,7 @@ turbocharts_app.exe --raw "C:\Users\crb\Desktop\中文路径测试\result_S_SWEE
 
 本节根据当前 TR 仿真数据手册生成工具调用说明整理。
 
-验证状态：已找到并在当前安装环境中以管理员权限启动 `C:\Program Files (x86)\EDI\simulation_report\TR_Simulator.exe`。
+历史验证环境使用 `C:\Program Files (x86)\EDI\simulation_report\TR_Simulator.exe`，当时已以管理员权限启动。当前 MCP 的 TR 仿真入口见 [`run_tr_simulation`](./TOOLS_API.md#run_tr_simulation)，安装布局见 [实现文档](./IMPLEMENTATION.md)。
 
 文件信息：大小39,690,660字节，文件时间2026-07-02 14:38:30；x64程序；SHA-256为`A33FF2B1FB8376B0E6A120FC8557D9EE881C5BADD368A396559B0E5990A4650A`；未写入Windows文件版本和产品版本，也未提供数字签名。同目录只有该EXE，未见随附DLL或配置文件。
 
@@ -807,7 +810,7 @@ https://api.deepseek.com/chat/completions
 - 不同用户会话隔离。
 - 删除会话后继续 chat/confirm 应返回会话不存在或已过期。
 
-## 7. 当前待确认与待补验证
+## 7. 该次联调的待确认项
 
 | 优先级 | 项目 | 待确认/验证内容 |
 |---|---|---|

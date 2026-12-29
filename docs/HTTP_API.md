@@ -4,7 +4,9 @@
 
 > 默认地址 `http://127.0.0.1:50026`。默认只监听本机;加 `--host 0.0.0.0`(或设 `MCP_BIND_HOST=0.0.0.0`)可监听所有网卡(远程访问,见下节「访问控制与远程部署」)。
 >
-> ⚠️ **访问控制只有进程白名单,且仅作用于 `/mcp`**;远程/局域网部署另有若干坑 —— 见下节「访问控制与远程部署」。
+> 进程白名单仅作用于 `/mcp`。局域网部署的访问范围见下节。
+>
+> 下文工具数量示例采用源码 `0.1.13`、`MCP_HIDE_INTERNAL_TOOLS=0` 的完整注册表。冻结包和过滤模式以实际 `/ready` 为准，见 [分模式工具索引](./TOOL_INDEX_FILTERED.md)。
 
 ---
 
@@ -68,7 +70,7 @@
 | 连不上但端口看着开着 | 防火墙未放行 | 放行入站 TCP `MCP_PORT`(默认 50026) |
 | 工具全失败、但服务本身正常 | EDI 客户端没在跑(ADS gRPC 50055 不通) | 看 **`GET /ready` 的 `grpc` 字段**(`online`/`offline`)—— 最直接的预检;重启机器后**记得重开 EDI** |
 | **`/health`、`/ready` 每次要 ~0.15s,而 `/tools/list` 只要几毫秒** | 这两个端点各自做一次 `settimeout(0.15)` 的 EDI TCP 探测,EDI 不在时会**等满超时** | 属预期行为,**起 EDI 即消失** |
-| 产物链接打开 **404** | 文件已删/改名(token 是路径本身,路径不变就永久有效;**没有过期**一说) | 重新调 `fetch_artifact` / `open_document(mode="link")` 注册新链接 |
+| 产物链接打开 **404** | 文件已删除、移动或改名，或链接中的路径无效 | 确认产物的实际位置，再用新路径调用 `fetch_artifact` 或 `open_document(mode="link")` |
 | 大文件下载中断后想续传 | —— | 支持 **`Range`**(实测返回 **206**) |
 | 一边跑任务一边下载/探活都卡住 | 同步工具占用了事件循环(服务被冻结) | 见 `docs/IMPLEMENTATION.md` 三、特殊机制(3.4 并发与排队) |
 | 客户端报超时但服务端还在跑 | 客户端 read 超时比工具耗时短 | 长任务改走**异步**接口(`start_*` → 轮询) |
@@ -92,8 +94,8 @@
     "turbocharts_ready": true,
     "simulation_tool_ready": true,
     "eda_grpc_server": "127.0.0.1:50055",
-    "tool_count": 101,
-    "tools_hash": "a1b2c3d4"
+    "tool_count": 116,
+    "tools_hash": "253c97c0"
 }
 ```
 
@@ -123,8 +125,8 @@
     "stateless": true,
     "version": "0.1.13",
     "grpc": "online",
-    "tool_count": 101,
-    "tools_hash": "a1b2c3d4",
+    "tool_count": 116,
+    "tools_hash": "253c97c0",
     "started_at": 1750000000.0,
     "bind_host": "127.0.0.1",
     "allowed_hosts": 3
@@ -197,10 +199,11 @@
 
 **请求**:无参数。
 
-**成功响应**(HTTP 200):
+**成功响应**（HTTP 200，`groups` 仅展示一个分组示例）。
+
 ```json
 {
-    "total": 101,
+    "total": 116,
     "groups": [
         {
             "group": "EDI · gRPC",
@@ -271,7 +274,16 @@
             "duration_ms": 123.4,
             "summary": "找到 3 个工程",
             "args": {"folder_path": "C:/Projects"},
-            "result": {"success": true, "count": 3},
+            "result": {
+                "success": true,
+                "folder": "C:/Projects",
+                "total": 3,
+                "projects": [
+                    {"name": "demo1", "path": "C:/Projects/demo1.epp", "size": 0},
+                    {"name": "demo2", "path": "C:/Projects/demo2.epp", "size": 0},
+                    {"name": "test", "path": "C:/Projects/test.epp", "size": 0}
+                ]
+            },
             "error": ""
         }
     ],
@@ -487,7 +499,7 @@
 
 **请求**:路径参数 `token`。
 
-**成功响应**:按文件类型返回;PDF 默认 `inline` 预览,DOCX 默认 `attachment` 下载,其余按 `mimetypes` 推断。
+**成功响应**按文件类型设置 `Content-Type`。`open_document(mode="link")` 默认对 PDF 使用 `inline`，其他支持的格式使用 `attachment`，也可以传 `disposition` 覆盖。`fetch_artifact` 返回下载地址。
 
 **失败响应**:
 | 情况 | HTTP 状态码 | 响应 |
@@ -551,7 +563,7 @@ edi_uptime_seconds 3600
 
 ## 附:统一返回字段说明(gRPC 工具)
 
-所有 gRPC 工具的返回(经 `/mcp` 的 `tools/call`)统一包含以下字段,语义见 [TOOLS_API.md](./TOOLS_API.md) 的「gRPC 工具统一返回格式」:
+经 `/mcp` 调用的 EDI gRPC 任务返回下列信封字段。列表工具及其他业务字段按各工具契约读取。详见 [TOOLS_API.md](./TOOLS_API.md#grpc-工具统一返回格式)。
 
 ```json
 {

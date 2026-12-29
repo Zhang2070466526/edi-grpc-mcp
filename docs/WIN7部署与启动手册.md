@@ -7,7 +7,9 @@
 > - **路径 A（推荐）**：拿到的是**已经打包好的** `dist\edi-mcp\` → 直接部署启动，见 **§3**。目标机**不需要** Python / pip / venv / 联网。
 > - **路径 B**：要在 Win7 上**从源码跑/重新打包** → 先建环境（§4）→ 打 SDK 补丁（§5）→ 打包（§6）。
 >
-> **实测基线**：开发机 74 PE / 86.6 MB；Win7 真机 115 PE / 87.5 MB；两者体检均 0 红线。⚠️ **本手册的数字对应 Win7 冻结交付包，exe 与源码两套口径**：**打包 exe（`sys.frozen`，无条件下架 `analyze_image`）= 111 工具 / `aa068b5e` / `v0.1.13`**；**源码态（非 frozen）= 112 工具 / `9735920e` / `v0.1.13`**（2026-12-02）。§3 / §6 / 附录 B 走 exe 口径（111），§2.4 / §4 走源码口径（112）。若从主干重新打包，两套数字都要重抓（`grep -n 'aa068b5e\|9735920e\|tool_count=111\|tool_count=112' docs/WIN7部署与启动手册.md` 定位）。
+> **历史实测**。2026-09-14 的兼容性记录为开发机 74 PE / 86.6 MB、Win7 真机 115 PE / 87.5 MB，两者体检均为 0 红线。2026-12-02 记录的 `v0.1.13` 工具集为冻结包 **111 / `aa068b5e`**、源码 **112 / `9735920e`**。
+>
+> **新交付**。当前源码全量注册 116 个工具，按冻结规则去掉 `analyze_image` 后全量预期为 115 个。各模式见 [工具索引](./TOOL_INDEX_FILTERED.md)。重打包后以实际模式的 `/ready`、产物体检和 Win7 冒烟为准，并填写附录 B。
 
 ---
 
@@ -18,7 +20,8 @@
 1. 目标机装两个补丁：**KB4474419**（SHA-2 签名）→ **KB3118401**（UCRT）——**顺序不能反**
 2. 把整个 `edi-mcp\` 目录拷到目标机，例如 `C:\edi-mcp\`（**整个目录，不是只拷 exe**）
 3. 双击 `start_local.bat`（本机）或 `start_remote.bat`（远程访问，见《实现原理与机制》）
-4. 浏览器打开 `http://127.0.0.1:50026/ready` → 看到 `"status":"ready"` 就算成功
+4. 浏览器打开 `http://127.0.0.1:50026/ready`，记录 `status`、`version`、`tool_count`、`tools_hash` 和 `grpc`。
+5. 使用 TR 或混频仿真时，按 §3.3 确认实际运行账户可以写入 EDI 的仿真目录。
 
 **路径 B（从源码建环境并打包）**
 
@@ -56,7 +59,7 @@ scripts\win7\setup_win7_env.bat
 
 **三条环境纪律**：
 
-1. **`--dist` 分开产物**：开发机的 3.12 构建默认输出 `dist/edi-mcp`，Win7 交付构建用 `--dist dist-win7/edi-mcp`。混在一起会分不清哪个能上 Win7 —— 判据：`_internal\python312.dll` = 3.12 打的（**Win7 必崩**）；`python310.dll` + 74/115 个 PE = 3.10 冻结栈打的（可用）。
+1. **用 `--dist` 分开产物**。开发机的 3.12 构建默认输出 `dist/edi-mcp`，Win7 交付构建用 `--dist dist-win7/edi-mcp`。检查冻结包包含 `_internal\python310.dll`，并以 §6.3 的兼容性体检及真机验证作为验收依据。
 2. **绝不跨机拷** `.venv` / `.venv-win7`：`pyvenv.cfg` 绑创建机的解释器路径。到目标机用 `scripts\win7\install_win7_env.py` 重建（§4.2）。
 3. **绝不把 `.env` 拷去现场**：仓库根的 `.env` 含凭据；交付产物里的 `.env` 由打包器生成（模板见 §3.3）。
 
@@ -102,7 +105,7 @@ mcp 侧反推：`1.28.1` 要求 `pydantic>=2.11`（→ 必炸）；`1.13.0` 起�
 
 **结论（原先那份《WIN7降级可行性评估》的取舍，该文已并入本文并删除）**：路线①（降 Python 3.9 + 自研传输层 ~300 行 + 14 个依赖全降）、② VM、③ vendor SDK 打补丁 —— 全部否掉；采纳 **路线⑤：PythonWin7 跑 3.10 + 全栈冻结到 Rust<1.78 时代（mcp 1.12.4 / pydantic 2.10.6 / pydantic-core 2.27.2 / rpds-py 0.18.1）+ 1 处 SDK 补丁（§5）**。
 
-### 2.4 六关实测（开发机 CPython 3.10.20）
+### 2.4 历史六关实测（CPython 3.10.20，工具集记录于 2026-12-02）
 
 | # | 关卡 | 判据 | 结果 |
 |---|---|---|---|
@@ -113,7 +116,7 @@ mcp 侧反推：`1.28.1` 要求 `pydantic>=2.11`（→ 必炸）；`1.13.0` 起�
 | 5 | 服务启动 | `/ready` `/health` | `tool_count=112`、`tools_hash=9735920e` |
 | 6 | 新旧协议互通 | mcp 1.28.1 客户端 连 1.12.4 服务端 | 握手 `protocol 2025-06-18`，112 工具 / 13 资源 / 8 prompt |
 
-真机加载与实机运行两关已于 **2026-09-14 在 Win7 真机验证通过**（见 §6.4、§10）。
+Win7 真机加载与运行的兼容性记录见 §6.4。上表的工具数和指纹属于 2026-12-02 记录的源码快照。
 
 ---
 
@@ -165,7 +168,7 @@ certutil -hashfile edi-mcp-win7.zip MD5
 | `.env` | 全部运行配置（§3.3） |
 | `_internal\` | 运行时依赖（Python / gRPC / 冻结栈…… 几千个文件） |
 
-PE 文件数自检（真机基线 **115**）：
+统计交付产物的 PE 文件数。2026-09-14 真机历史基线为 **115** 个。
 
 ```cmd
 dir /s /b C:\edi-mcp\*.dll C:\edi-mcp\*.pyd C:\edi-mcp\*.exe | find /c /v ""
@@ -184,7 +187,9 @@ dir /s /b C:\edi-mcp\*.dll C:\edi-mcp\*.pyd C:\edi-mcp\*.exe | find /c /v ""
 | `MCP_ALLOWED_PROCESSES` | `hermes_cli.main,edi-agent-service.exe`（**写死在代码 settings.py，`.env`/dist 无需再填**） | **进程白名单**（仅本机模式生效）：**精确匹配**（整词命令行 token / exe 文件名 / 完整路径，**不做裸子串**）。**默认 `hermes_cli.main,edi-agent-service.exe`，置空=关闭白名单**；**远程模式（`--host 0.0.0.0`）自动忽略**。客户端换名字后不同步改 → 调用被拒 |
 | `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL` | 空 | 填了才启用 `/chat` 多轮工具调用 |
 
-`.env` 是 UTF-8/ASCII 文本，记事本可改，但**别存成 UTF-16**（另存为选 ANSI / UTF-8）。**改完重启服务生效。**
+`.env` 使用 UTF-8 或 ASCII，改完后重启服务。
+
+**TR／混频仿真目录权限**。使用服务的实际运行账户检查 `simulation_tool\tr_simulation\data` 和 `simulation_tool\mixer_simulation\data` 是否存在且可写。跑 ADS 指标时还需能在 EDI 安装根目录的 `simulation` 下创建临时网表目录。若 EDI 安装在 `Program Files`，由部署人员预建目录并为运行账户授予所需的目录权限。`MCP_RESULT_DIR` 管理 MCP 自己的产物目录，仿真 exe 仍写入各自的 `data` 目录。已知 `WinError 5` 情况见 [审查报告 ST-2](./审查报告.md)。
 
 ### 3.4 启动服务
 
@@ -207,7 +212,7 @@ cd /d C:\edi-mcp && edi_mcp_server.exe --transport streamable-http --port 50026
 
 Host 默认 `127.0.0.1`；远程模式用 `--host 0.0.0.0`（`start_remote.bat` 已带），详见《实现原理与机制》。
 
-**确认已就绪**：浏览器打开 `http://127.0.0.1:50026/ready`（启动中返回 503，等几秒刷新）。真机实测返回：
+**确认已就绪**。浏览器打开 `http://127.0.0.1:50026/ready`。启动中会返回 503。下面保留 `v0.1.13` 冻结包的历史响应示例，工具集对应 2026-12-02 记录。
 
 ```json
 {"status":"ready","transport":"streamable-http","stateless":true,"version":"0.1.13",
@@ -218,13 +223,13 @@ Host 默认 `127.0.0.1`；远程模式用 `--host 0.0.0.0`（`start_remote.bat` 
 |---|---|
 | `status` | `ready` = 初始化完成可服务 |
 | `transport` | 当前通信方式 |
-| `version` | 服务版本（基线 0.1.13） |
+| `version` | 当前运行的服务版本。历史示例为 `0.1.13` |
 | `grpc` | `online` = `EDA_GRPC_SERVER` 已连通；`offline` = EDI 没起/地址不对 |
-| `tool_count` | 注册工具数（基线 **111**） |
-| `tools_hash` | 工具集指纹（基线 `aa068b5e`）；与客户端不一致 = 两边不是同一版 |
+| `tool_count` | 当前模式注册的工具数。旧包示例为 **111** |
+| `tools_hash` | 当前工具名称集合的指纹。旧包示例为 `aa068b5e`。排查差异时核对构建提交和过滤模式 |
 | `started_at` | 启动时间戳（秒） |
 
-`grpc:offline` 不影响服务自身启动，但**业务工具会失败** —— 先确保 EDI 已启动。
+服务可在 `grpc:offline` 时进入就绪状态。调用依赖 EDI gRPC 的工具前，先启动 EDI 并确认 `/ready` 中的 `grpc` 为 `online`。
 
 ### 3.5 接口一览（都在 `MCP_PORT`，默认 50026）
 
@@ -246,7 +251,7 @@ Host 默认 `127.0.0.1`；远程模式用 `--host 0.0.0.0`（`start_remote.bat` 
 
 1. **MCP 地址**填 `http://127.0.0.1:50026/mcp`（本机）或 `http://<远程机IP>:50026/mcp`（远程，见《实现原理与机制》）。
 2. **进程白名单**（仅本机模式生效）：客户端进程名要能匹配 `MCP_ALLOWED_PROCESSES`（默认 `hermes_cli.main,edi-agent-service.exe`，写死在代码）。**远程模式（`--host 0.0.0.0`）自动忽略白名单**。被拒时服务端日志有 `拒绝非白名单进程 ... 403` 记录。**"客户端连不上 / 403" 先查这条。**
-3. **一致性自检**：客户端看到的工具数应为 **111**、`tools_hash` 与 `/ready` 相同（基线 `aa068b5e`）。对不上 = 客户端连的不是这版服务。
+3. **一致性自检**。将客户端的工具列表与目标实例的 `/ready` 对照，再将 `tool_count` 和 `tools_hash` 与附录 B 的本次交付记录比对。若有差异，检查客户端连接地址、工具过滤模式和缓存。
 
 ### 3.7 停止 / 卸载
 
@@ -296,13 +301,15 @@ netstat -ano | findstr ":50026"
 依赖清单用仓库根目录的 **[`requirements-win7.txt`](../requirements-win7.txt)**，**不要**用主 `pyproject.toml` / `uv.lock`（那里 `mcp>=1.28.1` 与冻结栈冲突）。
 
 ```cmd
-scripts\win7\setup_win7_env.bat                      :: 双击/命令行皆可（先体检 Python 3.10 与 UCRT）
-.venv-win7\Scripts\python.exe scripts\win7\install_win7_env.py --check    :: 只体检，不装
-.venv-win7\Scripts\python.exe scripts\win7\install_win7_env.py           :: 装到 .venv-win7（可重复执行）
+scripts\win7\setup_win7_env.bat
+REM 只做环境体检
+.venv-win7\Scripts\python.exe scripts\win7\install_win7_env.py --check
+REM 重跑安装时使用
+.venv-win7\Scripts\python.exe scripts\win7\install_win7_env.py
 .venv-win7\Scripts\python.exe scripts\win7\install_win7_env.py --recreate --no-smoke
 ```
 
-脚本收尾四项自检（全部 PASS 才算成）：依赖 import 关 → 全栈 `.pyd` Win7 红线扫描（**0 命中**才过）→ 工具注册数（期望 **112**）→ 起服务探 `/ready`。
+默认安装流程会检查依赖导入、`.pyd` Win7 红线、工具注册数是否大于 0，并探测 `/ready`。脚本通过后，按本次过滤模式核对实际工具数和指纹。2026-12-02 的 112 个工具仅对应 §2.4 的历史源码快照。
 
 **离线安装**（现场不通网）：先在有网机器下载 wheel，再拷过去装：
 
@@ -334,8 +341,8 @@ if issubclass(param.annotation, Context):   # ← 字符串注解 → TypeError
 本项目大量模块带 `from __future__ import annotations`（注解是字符串）→ **服务端导入即崩**：`TypeError: issubclass() arg 1 must be a class`。上游到 `mcp 1.14.1` 才修，而 1.14.1 要 `pydantic>=2.11`（红线）→ **补丁绕不开**。
 
 ```cmd
-.venv-win7\Scripts\python.exe scripts\win7\patch_mcp_win7.py            :: 幂等
-.venv-win7\Scripts\python.exe scripts\win7\patch_mcp_win7.py --check    :: 只检查状态
+.venv-win7\Scripts\python.exe scripts\win7\patch_mcp_win7.py
+.venv-win7\Scripts\python.exe scripts\win7\patch_mcp_win7.py --check
 ```
 
 补丁 = 上游等价实现：先 `get_type_hints()` 解析字符串注解，再递归识别 `Context`（含 `Context | None`）。
@@ -349,7 +356,7 @@ if issubclass(param.annotation, Context):   # ← 字符串注解 → TypeError
 
 ```cmd
 cd /d C:\edi-grpc-mcp
-.venv-win7\Scripts\python.exe -m pip install pyinstaller==6.22.3            :: 一次性
+.venv-win7\Scripts\python.exe -m pip install pyinstaller==6.22.3
 .venv-win7\Scripts\python.exe scripts\win7\build_win7_exe.py --smoke --dist dist-win7/edi-mcp
 ```
 
@@ -373,7 +380,9 @@ cd /d C:\edi-grpc-mcp
 - `[i] 包内 UCRT 与本机 System32 同源，降级为提示`：Win7 上打包会把**本机 UCRT**（`_internal\ucrtbase.dll` + 一批 `api-ms-win-*` 垫片）收进包，与本机 `System32\ucrtbase.dll` 逐字节相同时**不算红线**（本机 Python 此刻就在用同一文件）；只有**外来版本**才计入 redlines
 - CRT 清单：`dist 自带` / `仍需系统提供` / UCRT API set 计数
 
-### 6.4 实测基线（2026-09-14）
+### 6.4 历史实测基线
+
+PE 数、红线数和体积是 2026-09-14 的兼容性记录。`/ready` 行保留 2026-12-02 的冻结工具集记录。
 
 | 项 | 开发机（Windows 10） | Win7 真机 |
 |---|---|---|
@@ -381,9 +390,9 @@ cd /d C:\edi-grpc-mcp
 | PE 文件数 | 74 | **115**（多出的是本机 UCRT 垫片） |
 | 体检红线 | 0 | 0（包内 UCRT 与系统同源 → 提示） |
 | 目录体积 | 86.6 MB | 87.5 MB |
-| 冒烟 `/ready` | `tool_count=111`、`tools_hash=aa068b5e` | 同左（当时 `grpc:offline`：EDI 没起） |
+| 历史 `/ready`（`v0.1.13`，2026-12-02 工具集记录） | `tool_count=111`、`tools_hash=aa068b5e` | 同左（`grpc:offline` 的记录对应 EDI 未启动） |
 
-> 判据速记：**74 PE = 带 msvcp140 捆绑的新 spec；70 PE = 旧 spec（CRT 没随包带）；115 PE = 在 Win7 上打包**。
+> 2026-09-14 的对照记录中，含 `msvcp140` 的开发机构建为 74 PE，旧 spec 为 70 PE，Win7 本机构建为 115 PE。新构建按实际 PE 体检结果验收。
 
 ### 6.5 现场实跑自检脚本（`scripts/win7/diag_win7_exe.py`）
 
@@ -469,12 +478,15 @@ taskkill /f /im edi_mcp_server.exe
 | 项 | 值 |
 |---|---|
 | 打包机 / 打包日期 | |
+| 服务版本 / 源码提交 / `MCP_HIDE_INTERNAL_TOOLS` | |
 | zip 文件名 + md5 | |
 | `edi_mcp_server.exe` md5（打包机现算） | |
-| PE 文件数 | 现场打包基线 **115** |
-| 目录体积 | 现场打包基线 **87.5 MB** |
-| `/ready` JSON（或截图） | |
-| `tool_count` / `tools_hash` | 基线 **111** / **aa068b5e** |
+| PE 文件数 / 红线数 / 目录体积 | |
+| Win7 真机 `/ready` JSON（或截图） | |
+| `tool_count` / `tools_hash` | |
+| EDI 连接与 TR／混频目录写入检查 | |
+
+历史对照见 §6.4。
 
 ---
 
