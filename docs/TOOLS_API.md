@@ -3061,13 +3061,15 @@ run_mixer_simulation(project: dict, out_dir: str = "", workers: int = 10,
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `project` | object | 是 | — | 混频工程参数表 `{name, epp, links}`。链路包含端口、输入频率和功率、链路级 `orders`、`lo[]`、`indicators[]`，可选 `switch_controls`、`attenuator_controls`、`phase_shifter_controls` |
-| `out_dir` | str | 否 | 默认产物目录 | 结果目录；留空落到 `<result_dir>/run_mixer_simulation_<时间戳>/`（response.json / condition_matrix.json / runs 落这里） |
+| `out_dir` | str | 否 | 默认产物目录 | 留空时创建 `<result_dir>/run_mixer_simulation_<时间戳>/`。指定目录已存在时，在同一级创建独立的 `<目录名>_run_<时间戳>[_序号]/`，保留原目录中的产物。以返回的 `out_dir` 为准。 |
 | `workers` | int | 否 | 10 | 并发进程数；EDI 不稳定时降 5 |
 | `timeout_seconds` | int | 否 | 1800 | 最长等待秒数（上限 3600） |
 
 ⚠️ 2026-12-01 版 exe 只接受 `--project/--out/--workers`：旧参数 `turbocharts_exe` 已从签名删除（exe 侧 `--turbocharts-exe` 已移除，传了 argparse 直接失败）。
 
 控制项的格式为 `{instance, control}`，`control` 是非负十进制整数。链路、LO 和 `victim` 的开关用 `switch_controls`，链路和 `victim` 的衰减器用 `attenuator_controls`，链路的数控移相器用 `phase_shifter_controls`。旧控制字段会在预检时拒绝。
+
+参数校验失败时不创建本轮结果目录。exe 执行失败或超时时，可通过 `details.out_dir` 找到本轮已生成的诊断文件。结果目录无法创建时返回 `OUTPUT_DIR_CREATE_FAILED`。
 
 `lo[]` 支持 `fixed`、`tracking` 和 `sweep`。每条链路最多一个 `sweep` LO，该级必填有限正数 `step_freq_ghz`，链路输入频率须为 `[F,F,step]`。镜像抑制、输入P1dB、输出P1dB 和 Psat 需拆成固定 LO 工况。噪声扫 `noisefreq`。`orders` 按链路给 HB 阶数，单级 `{"FREQ":5,"LO":5}`，两级 `{"FREQ":5,"LO1":5,"LO2":5}`。完整示例及 14 项指标字段见 [Mixer Simulator 使用说明](../servers/simulation_tool/Mixer_Simulator使用说明.md)。
 

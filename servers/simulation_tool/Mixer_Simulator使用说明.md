@@ -455,7 +455,7 @@ except json.JSONDecodeError:
 ## 注意事项
 
 - 多链路工程的指标汇总按 `link_index` 区分；分链路/分频点数值读 `runs/<condition>/run.json` 的 `postprocess`。
-- 复跑同一个 `out_dir` 时，包装层会先清掉上一轮的 `response.json` / `error.json` / `condition_matrix.json` / `runs`（目录里其它文件不动），避免旧结果混进本次 `artifacts`。
+- MCP 调用指定的 `out_dir` 已存在时，本轮在同一级创建 `<目录名>_run_<时间戳>[_序号]`，原目录中的产物保留。成功时查看返回的 `out_dir` 和 `artifacts`。exe 执行失败或超时时，可通过 `details.out_dir` 找到本轮已写入的诊断文件。
 - 程序不接受 `--netlist`、`--components`；固定从 `epp` 同目录取 `netlist.log`。
 - `component.json` 只是可选的器件库（用来把「开关类实例」排在 `SWITCH_NOT_FOUND` 提示前面），2026-12-01 版 exe 不读它，缺了不拦。
 - 核对扫频分辨率时，以 `condition_matrix.json` 的实际步长为准。独立扫 LO 使用对应的 `step_freq_ghz`，查看结果时使用 LO 频率轴。

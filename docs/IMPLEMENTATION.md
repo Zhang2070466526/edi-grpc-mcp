@@ -914,6 +914,8 @@ else:                                 # 两者都没有
 | `draw_chart` | `simulation_report/drawtool.exe` | 子进程 | XY 数据绘图：写 JSON 配置（chart_type/series/marks/标题）→ 折线图/箭头图 PNG/JPG（固定 1600×1000） |
 | `find_netlist_paths` | `tr_simulation/Netlist_Pathfinder.exe` | 子进程 | 拓扑寻路（**仅 TR 链路**）：端口对 → 全部信号路径 + 每条路径的开关目标 Bits；`max_paths`/`max_states`/`timeout` 控预算，超预算该对 `status=incomplete` |
 
+混频结果目录在参数预检通过后分配。指定目录已存在时，包装层在同一级原子创建独立的运行目录，并基于该目录解析结果和收集产物。成功或失败的复跑都保留原目录。
+
 ### 4.11 微波计算（本地纯计算，不走 gRPC/COM）
 
 微波工具不走 gRPC / COM / subprocess，是进程内纯数值解算（numpy + scipy），返回数据在顶层（无任务信封，`details` 为 `null`）。算法脚本与 MCP 封装同包（`servers/microwave/`，阶数评估在 `filter_order/` 子包），频率参数对外统一 GHz、内部转 Hz。

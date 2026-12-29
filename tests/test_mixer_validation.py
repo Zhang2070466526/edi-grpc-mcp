@@ -368,9 +368,9 @@ def test_command_level_failure_still_errors(tmp_path, monkeypatch):
     (tmp_path / "netlist.log").write_text(_NETLIST, encoding="utf-8")
     proj = {"name": "t", "epp": str(epp), "links": [_link()["links"][0]]}
     out = tmp_path / "out"
-    out.mkdir()
 
     def fake_run_exe(exe, args, timeout):
+        assert Path(args[args.index("--out") + 1]) == out
         payload = {"status": "failed", "errors": [{"location": "epp", "reason": "未找到网表 x"}]}
         (out / "error.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
         return {"returncode": 2, "stdout": json.dumps(payload, ensure_ascii=False),
@@ -382,6 +382,91 @@ def test_command_level_failure_still_errors(tmp_path, monkeypatch):
     r = run_mixer_simulation(project=proj, out_dir=str(out))
     assert r["success"] is False and r["error_code"] == "SIMULATION_EXECUTION_FAILED", r
     assert "未找到网表" in r["message"], r
+
+
+@pytest.fixture
+def mixer_rerun(tmp_path, monkeypatch):
+    import servers.simulation_tool.mixer_simulation as mixer_mod
+
+    epp = tmp_path / "p.epp"
+    epp.touch()
+    (tmp_path / "netlist.log").write_text(_NETLIST, encoding="utf-8")
+    project = _link()
+    project["epp"] = str(epp)
+    monkeypatch.setattr(mixer_mod, "tcp_port_open", lambda *args: True)
+    monkeypatch.setattr(mixer_mod, "result_dir", lambda: str(tmp_path))
+    previous_dir = tmp_path / "out"
+    previous_artifacts = {
+        previous_dir / "response.json": b'{"status":"ok","condition_count":1}',
+        previous_dir / "condition_matrix.json": b'{"conditions":[]}',
+        previous_dir / "runs" / "previous.log": b"previous run",
+    }
+    for path, content in previous_artifacts.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+    return mixer_mod, project, previous_dir, previous_artifacts
+
+
+@pytest.mark.parametrize(("timeout", "error_code"), [(0, "INVALID_PARAMETERS"), (1, "EXE_NOT_FOUND")])
+def test_rerun_preflight_preserves_previous_artifacts(mixer_rerun, monkeypatch, timeout, error_code):
+    mixer_mod, project, previous_dir, previous_artifacts = mixer_rerun
+    missing_exe = previous_dir.parent / "missing.exe"
+    monkeypatch.setattr(mixer_mod, "MIXER_SIMULATION_PATH", str(missing_exe))
+
+    result = run_mixer_simulation(project, str(previous_dir), timeout_seconds=timeout)
+
+    assert result["success"] is False and result["error_code"] == error_code
+    assert all(path.read_bytes() == content for path, content in previous_artifacts.items())
+    assert not list(previous_dir.parent.glob("out_run_*"))
+
+
+@pytest.mark.parametrize(("failure", "error_code"), [
+    ("timeout", "TOOL_TIMEOUT"), ("exe_error", "SIMULATION_EXECUTION_FAILED"),
+])
+def test_failed_rerun_keeps_previous_artifacts_and_its_own_diagnostics(
+    mixer_rerun, monkeypatch, failure, error_code,
+):
+    mixer_mod, project, previous_dir, previous_artifacts = mixer_rerun
+
+    def fake_run_exe(exe, args, timeout):
+        actual = Path(args[args.index("--out") + 1])
+        assert actual.parent == previous_dir.parent and actual != previous_dir
+        payload = {"status": "failed", "errors": [{"reason": "fixture failure"}]}
+        (actual / "error.json").write_text(json.dumps(payload), encoding="utf-8")
+        if failure == "timeout":
+            raise RuntimeError("fixture timeout")
+        return {"json": payload, "returncode": 2}
+
+    monkeypatch.setattr(mixer_mod, "run_exe", fake_run_exe)
+    result = run_mixer_simulation(project, str(previous_dir))
+
+    assert result["success"] is False and result["error_code"] == error_code
+    assert (Path(result["details"]["out_dir"]) / "error.json").is_file()
+    assert all(path.read_bytes() == content for path, content in previous_artifacts.items())
+
+
+def test_successful_reruns_return_distinct_current_artifacts(mixer_rerun, monkeypatch):
+    mixer_mod, project, previous_dir, previous_artifacts = mixer_rerun
+
+    def fake_run_exe(exe, args, timeout):
+        actual = Path(args[args.index("--out") + 1])
+        payload = {"status": "ok", "condition_count": 1, "results": [
+            {"status": "ok", "link_index": 0, "indicator": "变频增益"},
+        ]}
+        (actual / "response.json").write_text(json.dumps(payload), encoding="utf-8")
+        return {"json": payload, "returncode": 0}
+
+    monkeypatch.setattr(mixer_mod, "run_exe", fake_run_exe)
+    first = run_mixer_simulation(project, str(previous_dir))
+    second = run_mixer_simulation(project, str(previous_dir))
+
+    assert first["out_dir"] != second["out_dir"]
+    for result in (first, second):
+        assert result["success"] is True and result["condition_count"] == 1
+        actual = Path(result["out_dir"])
+        assert actual.parent == previous_dir.parent and actual != previous_dir
+        assert {Path(item["path"]) for item in result["artifacts"]} == {actual, actual / "response.json"}
+    assert all(path.read_bytes() == content for path, content in previous_artifacts.items())
 
 
 def test_all_conditions_failed_is_error(tmp_path, monkeypatch):

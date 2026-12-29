@@ -606,8 +606,8 @@ def default_result_path(tool_name: str, extension: str = "") -> str:
     return str(base / f"{tool_name}_{stamp}_overflow{ext}")     # 极端情况兜底，不抛异常
 
 
-def result_subdir(tool_name: str) -> str:
-    """生成默认产物子目录（原子创建）：`<result_dir>/<工具名>_<时间戳>[_序号]/`。
+def result_subdir(tool_name: str, *, parent: Path | None = None) -> str:
+    """原子创建 `<工具名>_<时间戳>[_序号]/`，默认使用 `result_dir()` 作父目录。
 
     不带 `exist_ok`：撞名时 `mkdir` 抛 `FileExistsError` 再加序号重试 —— 这是原子的，
     并发调用也不会两个线程拿到同一个目录（多文件/目录类产物混在一起很难排查）。
@@ -615,7 +615,7 @@ def result_subdir(tool_name: str) -> str:
     建好的目录会登记到当前线程的「本次调用」栈上，供 `prune_empty_default_dirs`
     在工具失败时回收（见下）。
     """
-    base = Path(result_dir())
+    base = Path(result_dir()) if parent is None else parent
     stamp = _artifact_stamp()
     for i in range(100):
         suffix = "" if i == 0 else f"_{i}"

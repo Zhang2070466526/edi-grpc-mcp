@@ -17,7 +17,6 @@ import json
 import logging
 import math
 import re
-import shutil
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
@@ -48,9 +47,6 @@ _logger = logging.getLogger("simulation_tool.mixer_simulation")
 # 新版 exe 不生成 PDF/DOCX 报告，也不落 conditions.json/charts.json/CSV/ads_output.log。
 _KEY_EXT = {".json": "json", ".png": "image", ".raw": "raw", ".log": "log"}
 _MAX_ARTIFACTS = 60
-
-#: 复跑同一 out_dir 时先清掉的上一轮产物（exe 只会往这几个位置写）
-_STALE_ENTRIES = ("response.json", "error.json", "condition_matrix.json", "runs")
 
 # ── 14 指标单一事实源（与新版 exe 内部常量逐字对齐）────────────────────────────
 # 名称必须与 exe 完全一致：exe 的 validation 会 `"".join(name.split())` 归一化后再查字段，
@@ -668,7 +664,7 @@ def run_mixer_simulation(
     Args:
         project: 参数表的结构见 tools/list 中 `MixerProject` 的 JSON Schema。
             links[] 含端口、输入频率与功率、本振、orders、控制项和指标。
-        out_dir: 结果目录；留空则落到默认产物目录下的子目录（<result_dir>/run_mixer_simulation_<时间戳>/）。response.json / condition_matrix.json / runs 都落这里。
+        out_dir: 结果目录。留空时创建默认产物子目录；指定目录已存在时，在同一级创建独立的 <目录名>_run_<时间戳>。以返回的 out_dir 为准。
         workers: 并发进程数（正整数），默认 10；EDI 不稳定时降到 5。
         timeout_seconds: 最长等待秒数，默认 1800（上限 3600）。
 
@@ -734,11 +730,12 @@ def run_mixer_simulation(
     if err := _check_netlist_consistency(project, netlist):
         return err
 
-    # 2. out_dir / workers 校验
-    if not isinstance(out_dir, str) or not out_dir.strip():
-        out_dir = result_subdir("run_mixer_simulation")
+    # 2. 校验执行参数
     if isinstance(workers, bool) or not isinstance(workers, int) or workers < 1:
         return error_response("INVALID_PARAMETERS", "workers 必须是正整数")
+    if (isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, int)
+            or not 1 <= timeout_seconds <= 3600):
+        return error_response("INVALID_PARAMETERS", "timeout_seconds 必须是 1 到 3600 之间的整数")
 
     # 4. 前置预检：EDI gRPC 必须就绪（exe 固定连 127.0.0.1:50055 取网表/跑仿真）
     host, sep, port = EDA_GRPC_SERVER.rpartition(":")
@@ -754,43 +751,43 @@ def run_mixer_simulation(
             f"EDI 的 gRPC 服务未就绪（{EDA_GRPC_SERVER} 连不上），混频仿真需要从 EDI 取网表，请先启动 EDI 软件",
             hint="启动 EDI（或先用 launch_edi）并确认 /ready 的 grpc 为 online 后重试")
 
-    # 5. 参数表写临时 JSON（--project 要的是文件路径，不是内联 JSON）
-    tmp_dir = tempfile.mkdtemp(prefix="edi_mixer_", dir=result_dir())
-    project_file = Path(tmp_dir) / "project.json"
+    # 5. 先序列化参数表，再为本轮分配输出目录。
     try:
-        project_file.write_text(json.dumps(project, ensure_ascii=False, allow_nan=False), encoding="utf-8")
+        project_json = json.dumps(project, ensure_ascii=False, allow_nan=False)
     except (TypeError, ValueError) as exc:
-        shutil.rmtree(tmp_dir, ignore_errors=True)
         return error_response("LINK_JSON_INVALID", f"project 含无法 JSON 序列化的值: {exc}")
 
-    # 6. 构造命令并运行（2026-12-01 版 exe 只认 --project/--out/--workers；
-    #    它已删除 --turbocharts-exe，传了会直接 argparse 报错 rc=2、不写任何结果）
-    args = ["--project", str(project_file), "--out", out_dir, "--workers", str(workers)]
-
-    # 5b. 复跑同一 out_dir 时先清掉上一轮产物（response/error + condition_matrix/runs）。
-    #     只清这几个已知位置，不动用户自己放进来的东西；否则 collect_simulation_artifacts
-    #     的 rglob 会把上一轮的指标 JSON 当成本次结果，噪声自检也会读到旧文件误报。
-    out_path = Path(out_dir)
-    if out_path.is_dir():
-        for stale in _STALE_ENTRIES:
-            target = out_path / stale
-            try:
-                if target.is_dir():
-                    shutil.rmtree(target, ignore_errors=True)
-                else:
-                    target.unlink(missing_ok=True)
-            except OSError:
-                pass
-
+    requested_dir = out_dir
     try:
-        run = run_exe(MIXER_SIMULATION_PATH, args, timeout_seconds)
+        if isinstance(requested_dir, str) and requested_dir.strip():
+            destination = Path(requested_dir)
+            try:
+                destination.mkdir(parents=True)
+            except FileExistsError:
+                if not destination.is_dir():
+                    raise
+                out_dir = result_subdir(f"{destination.name}_run", parent=destination.parent)
+        else:
+            out_dir = result_subdir("run_mixer_simulation")
+    except (OSError, RuntimeError) as exc:
+        return error_response("OUTPUT_DIR_CREATE_FAILED", f"无法创建混频仿真结果目录: {exc}",
+                              requested_out_dir=requested_dir)
+
+    # 6. exe 只接收参数表文件、实际输出目录和 worker 数。
+    try:
+        with tempfile.TemporaryDirectory(prefix="edi_mixer_", dir=result_dir(),
+                                         ignore_cleanup_errors=True) as tmp_dir:
+            project_file = Path(tmp_dir) / "project.json"
+            project_file.write_text(project_json, encoding="utf-8")
+            args = ["--project", str(project_file), "--out", out_dir, "--workers", str(workers)]
+            run = run_exe(MIXER_SIMULATION_PATH, args, timeout_seconds)
     except ExeNeedsElevation as exc:
         return error_response(
             "EXE_NEEDS_ELEVATION", str(exc), retryable=True,
             exe=MIXER_SIMULATION_PATH, winerror=740,
             hint="核对仿真程序的部署版本和运行账户权限")
     except RuntimeError as exc:
-        return error_response("TOOL_TIMEOUT", str(exc), retryable=True,
+        return error_response("TOOL_TIMEOUT", str(exc), retryable=True, out_dir=out_dir,
                               hint="链路/指标多时把 timeout_seconds 调大（上限 3600）后重试")
     except ValueError as exc:
         return error_response("INVALID_PARAMETERS", str(exc))
@@ -799,8 +796,6 @@ def run_mixer_simulation(
                               hint="确认 EDI 安装目录下 simulation_tool/mixer_simulation/mixer_simulation.exe 存在")
     except OSError as exc:
         return error_response("EXE_START_FAILED", str(exc), mixer_simulation_path=MIXER_SIMULATION_PATH)
-    finally:
-        shutil.rmtree(tmp_dir, ignore_errors=True)
 
     # 7. 解析结果：新版 exe 的 stdout 只有摘要 {status, condition_count, runs}，
     #    全量 results[]/indicators[] 在 <out>/response.json 里，要单独读。
@@ -810,7 +805,7 @@ def run_mixer_simulation(
         return error_response(
             "SIMULATION_EXECUTION_FAILED",
             run["json_error"] or "exe 未输出合法 JSON 且 <out>/response.json 不存在",
-            stdout=run["stdout"], stderr=run["stderr"], return_code=run["returncode"],
+            stdout=run["stdout"], stderr=run["stderr"], return_code=run["returncode"], out_dir=out_dir,
         )
     status = data.get("status") or summary.get("status", "")
     results = data.get("results") or []
