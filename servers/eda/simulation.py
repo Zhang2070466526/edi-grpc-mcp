@@ -160,6 +160,8 @@ def _task_not_found(task_id: str) -> dict[str, Any]:
         "task_success": None,
         "outcome_known": False,
         "error_code": "TASK_NOT_FOUND",
+        "retryable": False,
+        "next_actions": [{"tool": "list_eda_tasks", "arguments": {}}],
         "task_id": task_id,
         "status": "UNKNOWN",
         "message": "仿真任务不存在、已经过期或服务已经重启",
@@ -304,6 +306,8 @@ def _run_sim_task(
                 "completed": True,
                 "outcome_known": False,
                 "task_success": None,
+                "retryable": False,
+                "next_actions": [{"tool": "get_service_logs", "arguments": {"source": "mcp", "keyword": task_id}}],
                 "failure_source": "mcp",
                 "task_id": task_id,
                 "client_uuid": client_uuid,
@@ -459,6 +463,7 @@ def get_simulation_async_status(task_id: str, wait_seconds: int = 0, *, log_mode
         business_success = True
 
     log_fields = {"ads_output": _current_ads_output(task)} if log_mode == "full" else task["log_fields"]
+    result = task.get("result") or {}
     return {
         "success": business_success,
         "completed": completed,
@@ -475,6 +480,7 @@ def get_simulation_async_status(task_id: str, wait_seconds: int = 0, *, log_mode
         "created_at": task["created_at"],
         "started_at": task["started_at"],
         "finished_at": task["finished_at"],
+        **{key: result[key] for key in ("next_actions", "retryable") if key in result},
     }
 
 

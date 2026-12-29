@@ -762,7 +762,8 @@ def run_mixer_simulation(
         return error_response(
             "EDA_GRPC_OFFLINE",
             f"EDI 的 gRPC 服务未就绪（{EDA_GRPC_SERVER} 连不上），混频仿真需要从 EDI 取网表，请先启动 EDI 软件",
-            hint="启动 EDI（或先用 launch_edi）并确认 /ready 的 grpc 为 online 后重试")
+            hint="启动 EDI（或先用 launch_edi）并确认 /ready 的 grpc 为 online 后重试",
+            next_actions=[{"tool": "get_service_status", "arguments": {}}])
 
     # 5. 先序列化参数表，再为本轮分配输出目录。
     try:
@@ -800,8 +801,13 @@ def run_mixer_simulation(
             exe=MIXER_SIMULATION_PATH, winerror=740,
             hint="核对仿真程序的部署版本和运行账户权限")
     except RuntimeError as exc:
-        return error_response("TOOL_TIMEOUT", str(exc), retryable=True, out_dir=out_dir,
-                              hint="链路/指标多时把 timeout_seconds 调大（上限 3600）后重试")
+        response = error_response(
+            "TOOL_TIMEOUT", str(exc), out_dir=out_dir,
+            hint="求解结果未知。先检查本轮产物和 ADS 求解进程，确认任务已结束后再决定是否重跑。",
+            next_actions=[{"tool": "get_service_logs", "arguments": {"source": "mcp", "keyword": "run_mixer_simulation"}}],
+        )
+        response["outcome_known"] = False
+        return response
     except ValueError as exc:
         return error_response("INVALID_PARAMETERS", str(exc))
     except FileNotFoundError as exc:

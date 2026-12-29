@@ -466,6 +466,8 @@ get_simulation_async_result(task_id: str) -> dict
 
 完成但失败 / 超时 / 断连时 `success` 为 `false`：`FAILED` → `task_success=false, outcome_known=true`；`TIMEOUT`/`STREAM_DISCONNECTED` → `task_success=null, outcome_known=false`。
 
+超时或断连时，状态和结果接口会透传 `retryable=false` 与 `next_actions`，可按给出的参数检查 EDI 连通性和相关 MCP 日志。任务已过期或服务重启时，`TASK_NOT_FOUND` 返回已知任务的查询入口。
+
 ---
 
 ### `simulate_netlist`
@@ -3076,6 +3078,8 @@ run_mixer_simulation(project: dict, out_dir: str = "", workers: int = 10,
 
 参数校验失败时不创建本轮结果目录。exe 执行失败或超时时，可通过 `details.out_dir` 找到本轮已生成的诊断文件。结果目录无法创建时返回 `OUTPUT_DIR_CREATE_FAILED`。
 
+混频 `TOOL_TIMEOUT` 表示求解结果未知，返回 `outcome_known=false`、`retryable=false` 和日志查询动作。检查本轮产物并确认 ADS 求解进程已结束，再决定是否重跑。
+
 网表实例仍使用旧字段 `Bits` 时，`SWITCH_NOT_FOUND` 的 `details.netlist_field` 为 `Bits`，`details.expected_field` 为 `Control`。请用支持 `Control` 的 EDI 重新导出 `netlist.log`。返回变频增益时，`message` 会包含本次返回的增益点数。
 
 `lo[]` 支持 `fixed`、`tracking` 和 `sweep`。每条链路最多一个 `sweep` LO，该级必填有限正数 `step_freq_ghz`，链路输入频率须为 `[F,F,step]`。镜像抑制、输入P1dB、输出P1dB 和 Psat 需拆成固定 LO 工况。噪声扫 `noisefreq`。`orders` 按链路给 HB 阶数，单级 `{"FREQ":5,"LO":5}`，两级 `{"FREQ":5,"LO1":5,"LO2":5}`。完整示例及 14 项指标字段见 [Mixer Simulator 使用说明](../servers/simulation_tool/Mixer_Simulator使用说明.md)。
@@ -3236,6 +3240,8 @@ response = await svc.chat(session_id="abc123", message="打开第一个工程")
 各 `status`（成功 / 失败情况）语义：
 
 > `hint` 是机器可读动作指令，agent 优先读它而非从 `success`/`task_success`/`outcome_known` 做布尔推断。EDA gRPC 家族取值：`ok` / `task_failed` / `outcome_unknown` / `service_unavailable` / `busy` / `rejected` / `protocol_error` / `too_large`；通用错误响应 `retry_safe` / `do_not_retry`；异步提交 `poll`。
+
+错误响应可能附带 `next_actions`，每项形如 `{"tool":"get_service_status","arguments":{}}`。沿用现有的 `suggested` 字段时，同一动作也会出现在 `next_actions` 中。`retryable` 说明原调用是否适合重试。处理结果未知的任务时，先使用诊断动作核对状态和日志。`QUEUE_TIMEOUT` 发生在请求发往 EDI 之前，排队条件恢复后可再提交。
 
 | status | 含义 | success | outcome_known | task_success |
 |---|---|---|---|---|

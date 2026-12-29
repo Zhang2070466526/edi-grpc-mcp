@@ -9,7 +9,7 @@
       最主要的技术原因。
 
 做法：包装 `ToolManager.call_tool`，在真正执行前用 `tool.fn_metadata.arg_model` 先校验一次；
-失败就地返回与业务工具**同构**的 dict 信封（走 structuredContent，`isError` 保持 false）：
+失败就地返回与业务工具**同构**的 dict 信封（走 structuredContent，`isError=true`）：
 
     {"success": False,
      "error_code": "MISSING_REQUIRED_ARGUMENT",     # 词典里已有的码，不是新造
@@ -100,6 +100,7 @@ def _build_envelope(tool_name: str, arguments: dict, model: Any,
         "MISSING_REQUIRED_ARGUMENT" if missing else "INVALID_PARAMETERS",
         "；".join(parts) or "参数校验未通过",
         hint=f'参数说明与可抄示例：describe_tool("{tool_name}")',
+        next_actions=[{"tool": "describe_tool", "arguments": {"name": tool_name}}],
     )
     resp["tool"] = tool_name
     resp["missing"] = missing
@@ -108,7 +109,6 @@ def _build_envelope(tool_name: str, arguments: dict, model: Any,
     if unexpected:
         resp["unexpected"] = unexpected
     resp["received"] = sorted(arguments)
-    resp["next_actions"] = [{"tool": "describe_tool", "arguments": {"name": tool_name}}]
     return resp
 
 
@@ -134,12 +134,12 @@ def _unexpected_envelope(tool_name: str, arguments: dict, fields: list[str]) -> 
         "无法识别的参数：" + "、".join(
             (f"{k} → 是否想传 {v}？" if v else k) for k, v in unexpected.items()),
         hint=f'参数说明与可抄示例：describe_tool("{tool_name}")',
+        next_actions=[{"tool": "describe_tool", "arguments": {"name": tool_name}}],
     )
     resp["tool"] = tool_name
     resp["unexpected"] = unexpected
     resp["received"] = sorted(arguments)
     resp["accepted"] = sorted(fields)
-    resp["next_actions"] = [{"tool": "describe_tool", "arguments": {"name": tool_name}}]
     return resp
 
 

@@ -444,6 +444,9 @@ def test_failed_rerun_keeps_previous_artifacts_and_its_own_diagnostics(
     assert result["success"] is False and result["error_code"] == error_code
     assert (Path(result["details"]["out_dir"]) / "error.json").is_file()
     assert all(path.read_bytes() == content for path, content in previous_artifacts.items())
+    if failure == "timeout":
+        assert result["outcome_known"] is False and result["retryable"] is False
+        assert result["next_actions"][0]["tool"] == "get_service_logs"
 
 
 def test_successful_reruns_return_distinct_current_artifacts(mixer_rerun, monkeypatch):

@@ -131,7 +131,7 @@ _HINT_BY_STATUS = {
     "FAILED": "task_failed",        # EDI 业务任务失败（工具本身没坏）
     "TIMEOUT": "outcome_unknown",   # 结果未知，别当失败、别自动重试非幂等
     "STREAM_DISCONNECTED": "outcome_unknown",
-    "GRPC_UNAVAILABLE": "service_unavailable",  # EDI 没起，先 launch_edi 再重试
+    "GRPC_UNAVAILABLE": "service_unavailable",  # 先检查 EDI 连接
     "QUEUE_TIMEOUT": "busy",        # 排队超时，稍后重试
     "REJECTED": "rejected",         # 请求被拒，修参数
     "PROTOCOL_MISMATCH": "protocol_error",
@@ -164,7 +164,7 @@ def _terminal_result(
     # project_path / result_path 已在顶层单独返回，从 details 中移除避免重复
     latest_details.pop("project_path", None)
     latest_details.pop("result_path", None)
-    return {
+    result = {
         "success": success,
         "completed": True,
         "outcome_known": outcome_known,
@@ -181,6 +181,16 @@ def _terminal_result(
         "log_complete": log_complete,
         "details": latest_details,
     }
+    if not outcome_known and status in {"TIMEOUT", "STREAM_DISCONNECTED", "PROTOCOL_MISMATCH", "PAYLOAD_TOO_LARGE"}:
+        result["retryable"] = False
+        result["next_actions"] = [
+            {"tool": "get_service_status", "arguments": {}},
+            {"tool": "get_service_logs", "arguments": {"source": "mcp", "keyword": task_id[:12]}},
+        ]
+    elif status in {"GRPC_UNAVAILABLE", "QUEUE_TIMEOUT"}:
+        result["retryable"] = status == "QUEUE_TIMEOUT"
+        result["next_actions"] = [{"tool": "get_service_status", "arguments": {}}]
+    return result
 
 
 # ---------------------------------------------------------------------------

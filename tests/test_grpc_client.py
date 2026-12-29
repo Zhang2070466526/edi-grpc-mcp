@@ -95,6 +95,11 @@ class TestGrpcStubBehavior:
         assert r["status"] == "TIMEOUT"
         assert r["ads_output"] == "partial log"
         assert r["log_complete"] is False
+        assert r["outcome_known"] is False and r["retryable"] is False
+        assert r["next_actions"] == [
+            {"tool": "get_service_status", "arguments": {}},
+            {"tool": "get_service_logs", "arguments": {"source": "mcp", "keyword": "t1"}},
+        ]
 
     def test_protocol_mismatch_results(self):
         from servers.eda.grpc_client import _terminal_result
@@ -134,6 +139,13 @@ class TestGrpcStubBehavior:
         for status, hint in expected.items():
             r = _terminal_result(status == "SUCCEEDED", status, "m", "u1", "t1", "OPEN_PROJECT")
             assert r["hint"] == hint, status
+
+    def test_queue_timeout_can_retry_unsent_request(self):
+        from servers.eda.grpc_client import _terminal_result
+
+        result = _terminal_result(False, "QUEUE_TIMEOUT", "busy", "u1", "t1", "OPEN_PROJECT")
+        assert result["retryable"] is True
+        assert result["next_actions"] == [{"tool": "get_service_status", "arguments": {}}]
 
     def test_success_message_is_task_completed_not_simulation(self):
         from servers.eda.grpc_client import _terminal_result

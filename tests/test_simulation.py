@@ -324,12 +324,16 @@ class TestResultSuccessSemantics:
             self._cleanup()
 
     def test_timeout_success_false(self):
-        from servers.eda.simulation import get_simulation_async_result
-        self._put_task(self._result("TIMEOUT", False, None, False))
+        from servers.eda.grpc_client import _terminal_result
+        from servers.eda.simulation import get_simulation_async_result, get_simulation_async_status
+        result = _terminal_result(False, "TIMEOUT", "timeout", "u1", "test-res-sem", "SIMULATE_PROJECT")
+        self._put_task(result)
         try:
             r = get_simulation_async_result("test-res-sem")
+            status = get_simulation_async_status("test-res-sem", log_mode="none")
             assert r["success"] is False
             assert r["task_success"] is None
+            assert status["retryable"] is False and status["next_actions"] == r["next_actions"]
         finally:
             self._cleanup()
 

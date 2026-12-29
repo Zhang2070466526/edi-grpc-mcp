@@ -521,6 +521,8 @@ MCP 初始化中返回 HTTP 503。初始化完成后返回 HTTP 200，EDI 离线
 
 **请求 / 响应**:JSON-RPC 2.0 格式,包括 `initialize`、`tools/list`、`tools/call`、`resources/list`、`resources/read`、`prompts/list`、`prompts/get` 等方法。
 
+工具已执行并返回错误时，可在 MCP 的 `structuredContent` 中查看 `error_code`、`retryable` 和可选的 `next_actions`。每项动作包含工具名和具体 `arguments`，用于排查或获取参数说明。
+
 > 该端点由 FastMCP 框架处理,客户端(Claude Code、OpenClaw 等)通过 MCP SDK 接入,无需手动构造请求。详细协议见 [MCP 规范](https://modelcontextprotocol.io)。
 >
 > ⚠️ **本服务唯一受进程白名单保护的路径就是 `/mcp`**;非环回监听时还会被 SDK 的 DNS-rebinding 校验以 `421 Invalid Host header` 拒绝 —— **该阻塞已修**:非环回启动时会显式重建允许列表(本机全部 IP + 主机名大小写 + 非环回 IPv6 + `MCP_EXTRA_ALLOWED_HOSTS`)—— 见「访问控制与远程部署」节。

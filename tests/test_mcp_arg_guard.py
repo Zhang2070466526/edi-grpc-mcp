@@ -116,6 +116,21 @@ def test_hints_registered_in_chat_dictionary(code):
     assert code in ERROR_CODES
 
 
+def test_legacy_suggested_is_available_as_next_action():
+    from servers.utils import error_response
+
+    suggested = {"tool": "get_service_status", "arguments": {}}
+    error = error_response("X", "fixture", suggested=suggested)
+    assert error["suggested"] == suggested
+    assert error["next_actions"] == [suggested]
+
+
+def test_tool_level_invalid_parameters_guide_the_caller():
+    body = _call("get_simulation_async_status", {"task_id": "t1", "log_cursor": "0:0"})
+    assert body["error_code"] == "INVALID_PARAMETERS" and body["retryable"] is False
+    assert body["next_actions"] == [{"tool": "describe_tool", "arguments": {"name": "get_simulation_async_status"}}]
+
+
 # ── ⑥ 失败必须在协议层标错（2026-11-17）──────────────────────
 
 def test_failed_envelope_sets_iserror():

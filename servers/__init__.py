@@ -127,9 +127,15 @@ async def _offloading_run(self, arguments, context=None, convert_result=False):
     except Exception as exc:  # noqa: BLE001 —— 工具抛异常也要给客户端结构化错误
         _log.warning("tool=%s raised: %s", getattr(self, "name", "?"), exc, exc_info=True)
         from servers.utils import error_response  # noqa: PLC0415 —— 懒 import 避开包初始化循环
-        return _as_error_result(error_response("TOOL_EXECUTION_FAILED", str(exc)))
+        actions = None
+        if mcp._tool_manager.get_tool("get_service_logs") is not None:
+            actions = [{"tool": "get_service_logs", "arguments": {"source": "mcp", "keyword": self.name}}]
+        return _as_error_result(error_response("TOOL_EXECUTION_FAILED", str(exc), next_actions=actions))
 
     if isinstance(result, dict) and result.get("success") is False:
+        if result.get("error_code") in {"INVALID_PARAMETERS", "MISSING_REQUIRED_ARGUMENT",
+                                       "LINK_JSON_INVALID", "LINK_MISSING_FIELD"}:
+            result.setdefault("next_actions", [{"tool": "describe_tool", "arguments": {"name": self.name}}])
         # 拒绝事件必须留痕：真机回归里 P2 就是「日志只有 INFO、错误码无处可查」，
         # 排障只能靠猜。这里统一按 WARNING 记工具名 + 错误码 + 首句消息。
         _log.warning("tool=%s failed code=%s msg=%s", getattr(self, "name", "?"),

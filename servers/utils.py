@@ -215,7 +215,7 @@ _DEFAULT_HINTS: dict[str, str] = {
     "CST_SOLVE_REQUIRED": "CST 模型还没有求解结果（结果树为空）；先 cst_solve_async 解完再导出",
     "EXPORT_FAILED": "看 details 与 AEDT 日志的原始错误：确认 setup/sweep 名对、该 sweep 已求解、输出目录可写",
     # ── 任务/进程（此前退化成 do_not_retry，补 actionable 指引）──
-    "TASK_NOT_FOUND": "任务不存在、已过期或服务已重启（任务状态在内存里，重启即丢）；重新提交，别当失败重试",
+    "TASK_NOT_FOUND": "任务不存在、已过期或服务已重启；先核对已有任务、日志和产物，确认后再决定是否提交",
     "TASK_ALREADY_FINISHED": "任务已结束（成功/失败/取消），不能重复操作；用对应的 query/status 查最终结果",
     # 建模（MODELING）：job 按 client_uuid 隔离、同一 uuid 只有一个事件消费流
     "MODELING_CANCEL_FAILED": "取消没被 EDI 接受：确认 task_id 是 modeling_status 返回的那个；"
@@ -318,11 +318,11 @@ _DEFAULT_HINTS: dict[str, str] = {
 
 def error_response(code: str, message: str, retryable: bool = False,
                    hint: str | None = None, suggested: dict[str, Any] | None = None,
+                   *, next_actions: list[dict[str, Any]] | None = None,
                    **extra) -> dict[str, Any]:
-    """构建工具统一错误响应。hint / suggested 为显式形参（顶层），不被 **extra 吞进 details。
+    """构建工具统一错误响应，并在顶层附上可执行的后续工具调用。
 
-    `suggested` 是「机器可读的下一步」：{"tool": 工具名, "arguments": {...}}，告诉 agent
-    失败后直接调哪个工具、带什么参，省掉从 hint 里推理。有明确补救路径的错误码都该带上它。
+    `next_actions` 包含 {"tool": 工具名, "arguments": {...}}。旧有 `suggested` 同步映射到该列表。
     """
     if hint is None:
         hint = _DEFAULT_HINTS.get(code) or ("retry_safe" if retryable else "do_not_retry")
@@ -334,6 +334,10 @@ def error_response(code: str, message: str, retryable: bool = False,
     }
     if suggested:
         result["suggested"] = suggested
+    if next_actions is not None:
+        result["next_actions"] = next_actions
+    elif suggested:
+        result["next_actions"] = [suggested]
     if extra:
         result.setdefault("details", {}).update(extra)
     return result
