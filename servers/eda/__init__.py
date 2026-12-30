@@ -1,5 +1,11 @@
 r"""EDA gRPC MCP 工具包 -- 通过 ExternalCall gRPC 操作 EDI 工程。
 
+修改或查询 EDI 工程、原理图、器件和模型时使用本包。
+先从`project_manage.get_project_summary` 核对工程，按任务切到对应模块；
+需要跑 EDI/ADS 时从 `simulation.start_simulation_async` 提交并按 task_id 查询。
+服务端开发按模块导入工具函数，新增 EDI RPC 复用 `grpc_client` 的通信层。
+独立混频、TR 和报告程序由 `servers.simulation_tool` 接入。
+
 按文件列工具与用途：
 
 config.py — 配置与路径检测（无工具，供其他模块复用）
@@ -23,14 +29,14 @@ project_manage.py — 工程管理（10 工具）
     get_components_static_params  查询器件固有参数（重量/尺寸/封装/厂商/成本）
     batch_query_component_rf_params  按器件型号列表批量查询模型信息
 
-simulation.py — 仿真（6 工具，默认异步）
+simulation.py — 仿真（默认异步）
     start_simulation_async        启动异步仿真，返回 task_id
     get_simulation_async_status   查询异步仿真进度和日志
     get_simulation_async_result   获取异步仿真最终结果
     list_eda_tasks                列出异步仿真任务
     simulate_netlist              仿真网表文件
 
-simulation_components.py — 仿真器件（8 工具）
+simulation_components.py — 仿真器件参数与操作
     get_simulation_component_schema  查询器件参数 schema 和权限
     update_components_from_schematic      按实例名更新参数（三路类型推断）
     replace_port_component           替换端口器件类型（TermG↔P_nToneG）

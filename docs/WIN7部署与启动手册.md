@@ -111,7 +111,7 @@ mcp 侧反推：`1.28.1` 要求 `pydantic>=2.11`（→ 必炸）；`1.13.0` 起�
 |---|---|---|---|
 | 1 | 依赖能 import | `import mcp, grpc, google.protobuf, pydantic, numpy, scipy, win32com, matplotlib, psutil` | 通过 |
 | 2 | 全栈 Win7 静态体检 | `python scripts/win7/check_pyd_imports.py` | **98 个扩展 0 命中红线** |
-| 3 | 工具注册 | `import servers.registry_server` | **112 工具**（需 §5 补丁） |
+| 3 | 工具注册 | `import servers.tooling.registry_server` | **112 工具**（需 §5 补丁） |
 | 4 | 测试套件 | `python -m pytest tests -q` | 全绿 |
 | 5 | 服务启动 | `/ready` `/health` | `tool_count=112`、`tools_hash=9735920e` |
 | 6 | 新旧协议互通 | mcp 1.28.1 客户端 连 1.12.4 服务端 | 握手 `protocol 2025-06-18`，112 工具 / 13 资源 / 8 prompt |

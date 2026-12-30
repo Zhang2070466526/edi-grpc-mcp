@@ -1,5 +1,11 @@
 """多模态视觉工具包 — 图片显示、视觉分析、文档访问。
 
+客户端只需显示本地图片时用 `show_image`，
+需要由视觉模型解读图片时用 `analyze_image`。
+需要预览文档用 `open_document`，
+远程下载已有产物用 `fetch_artifact`。
+新建文件的导出逻辑仍由生成该产物的业务包负责。
+
 image_display.py  图片显示
     show_image           读取本地图片返回 MCP ImageContent（不调模型）
     register_image_url   生成临时 HTTP Token（供 Chat 前端渲染）
@@ -10,6 +16,7 @@ document.py  文档访问
     register_document_url 注册文档 Token 返回预览链接
     fetch_artifact       把任意产物文件注册成可下载 URL（远程取产物）
 validators.py  共享校验（路径/扩展名/Pillow）
+token_registry.py  供图片和文档路由复用的临时文件令牌存储
 """
 
 from servers.multimodal_vision.image_display import show_image, register_image_url, serve_image

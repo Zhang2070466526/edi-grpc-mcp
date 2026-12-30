@@ -37,12 +37,14 @@ D:\GitLabCode\edi-grpc-mcp
 proto/                  # protobuf 协议文件
 servers/
   __init__.py            # 全局 FastMCP 实例 + 版本号
-  registry_server.py     # 工具注册 + Web 路由注册
-  utils.py                # 公共工具函数
-  settings.py             # 统一配置加载
-  task_runner.py          # 通用异步任务队列（EDA/HFSS/CST 复用）
+  common/                 # 配置、公共工具函数、指标、HTTP 状态
+  tasks/                  # 通用异步任务队列与跨引擎任务历史
+  protocol/               # MCP 参数校验、协议兼容、进程访问控制
+  tooling/                # 工具注册与分类、发现、运行条件、参数模型
+    registry_server.py    # 工具注册与 Web 路由注册
   resources_prompts/       # 13 个 Resource + 7 个 Prompt
   multimodal_vision/      # 图片 + 视觉分析 + 文档工具
+    token_registry.py     # 图片与文档的临时访问令牌
   eda/                   # EDI 工程工具（45 个）
     __init__.py           # 公共 API + 工具清单
     config.py             # 配置 / 路径检测
@@ -78,9 +80,10 @@ servers/
     transline.py          # 4 线型特性阻抗/线宽
     wilkinson_designer.py # 多级威尔金森功分器
     filter_order/         # 阶数评估（高通/低通/带通/带阻滤波器 + 功分器/巴伦节数）
-  rf_analysis/            # 射频链路计算（3 个，本地纯计算）
+  rf_analysis/            # 射频链路计算与 Touchstone 结果分析
     mixer_spur.py         # analyze_mixer_spur（混频杂散枚举）
     rf_dynamic_range.py   # calculate_rf_dynamic_range（噪声底/灵敏度/动态范围）
+    snp_compare.py        # Touchstone 读取、对齐与重归一化
   simulation_tool/        # 独立仿真 exe 包装（4 个，固定目录直接调 exe）
     config.py             # exe 路径 / 子进程执行器 / ADS 探测
     report_export.py      # export_simulation_report（报告 exe）
@@ -189,16 +192,16 @@ powershell -File scripts/build.ps1
 
 ## 工具注册机制
 
-所有工具函数通过 `@mcp.tool()` 装饰器定义在 `servers/` 各子包中（eda/、ansys/、turbocharts/、multimodal_vision/、report/），由 `servers/registry_server.py` 统一导入触发注册。各子包的 `__init__.py` 作为公共 API re-export 所有工具函数。
+工具函数在 `servers/` 各业务包中用 `@mcp.tool()` 定义，由 `servers/tooling/registry_server.py` 导入并触发注册。各包的 `__init__.py` 说明职责和推荐入口。
 
 ```
-project_manage.py  ->  eda/__init__.py  ->  registry_server.py  ->  start_servers.py
-  (定义 @mcp.tool())     (re-export)           (import 触发注册)        (解析参数, 启动)
+start_servers.py  ->  servers/tooling/registry_server.py  ->  servers/eda/project_manage.py
+  （解析参数并启动）    （加载工具并配置注册表）                （定义 @mcp.tool()）
 ```
 
 ## 扩展开发
 
-添加 gRPC 工具：在 servers/eda/ 对应文件中添加 @mcp.tool() 装饰器 -> registry_server.py import 模块
+添加 gRPC 工具时，在 `servers/eda/` 对应文件中添加 `@mcp.tool()` 装饰器，并由 `servers/tooling/registry_server.py` 导入该模块。
 
 重新生成 proto：
 ```powershell
@@ -225,7 +228,7 @@ python -m grpc_tools.protoc -I proto --python_out=proto --grpc_python_out=proto 
 - 文档预览和产物下载使用 HTTP 链接。链接有效性取决于引擎机上原路径中的文件是否仍可访问。远程客户端需要取回文件时，可用工具返回的 `download_url`，或调用 `fetch_artifact(file_path)`。
 
 ### 配置管理
-- 所有环境变量收敛到 `servers/settings.py` → Settings dataclass (frozen)
+- 所有环境变量收敛到 `servers/common/settings.py` → Settings dataclass (frozen)
 - 启动时 validate() 校验 gRPC 地址格式、端口范围、传输方式
 - EDI_PATH / TURBOCHARTS_PATH 留空自动检测
 
@@ -333,7 +336,7 @@ python -m grpc_tools.protoc -I proto --python_out=proto --grpc_python_out=proto 
 52. CST 官方 Python 接口通过注册表定位（CST DESIGN ENVIRONMENT_AMD64.exe），需本机安装 CST
 53. 求解与远场导出采用一次性会话（连接 → run_solver → 保存/导远场 → 关闭），不保持会话复用；导出 S 参数无会话直接读结果
 54. CST 求解/导出逻辑原在参考脚本 `cst_libraries.py` 中，现已全部抽取到 `simulate.py`（求解）与 `result_export.py`（S 参数 + 远场方向图），参考脚本已删除
-55. CST/HFSS 异步任务复用通用 `TaskRunner`（`servers/task_runner.py`）；EDA 仿真保留自有注册表（增量日志推送 + gRPC 回调 + ACCEPTED 状态是 TaskRunner 无法优雅承载的）
+55. CST/HFSS 异步任务复用通用 `TaskRunner`（`servers/tasks/task_runner.py`）；EDA 仿真保留自有注册表（增量日志推送 + gRPC 回调 + ACCEPTED 状态是 TaskRunner 无法优雅承载的）
 56. CST 求解/导出统一走 `cst_runner` 串行队列（含 `cst_export_snp` 经 `run_sync` 同步执行），避免无会话读结果与求解会话并发
 
 ## 维护人

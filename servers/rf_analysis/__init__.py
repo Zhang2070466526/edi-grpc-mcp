@@ -1,9 +1,15 @@
-"""射频链路计算 —— 混频杂散分析 + 射频链路灵敏度/动态范围计算 + 级联计算 + sNp 对比。
+"""射频链路计算与 Touchstone 结果分析。
 
-mixer_spur.py       混频杂散分析（C++ mixerspuranalyzer 的 Python 重写，含 analyze_mixer_spur 工具）
-rf_dynamic_range.py 灵敏度/动态范围（C++ rfdynamicrangecalculator 的 Python 重写，含 calculate_rf_dynamic_range 工具）
-cascade.py          多级级联增益/噪声/线性度（Friis 公式，含 calculate_cascade 工具）
-snp_compare_tool.py 多 Touchstone 对齐/重归一化/出对比图（compare_snp 工具）
+已有链路参数时，用 `calculate_cascade` 算级联指标，
+用`calculate_rf_dynamic_range` 算灵敏度与动态范围，
+用 `analyze_mixer_spur` 枚举混频杂散。
+已有 Touchstone 文件时，用 `compare_snp` 对比并出图，
+用 `check_snp_spec`按规格验收。
+Python 内部可从包入口导入这些工具。
+
+维护 Touchstone 读入、频率对齐和阻抗重归一化时使用 `snp_compare.py`，
+面向调用方的对比和验收逻辑分别在 `snp_compare_tool.py` 和 `snp_spec.py`。
+需要实际执行混频或从引擎导出 S 参数时，使用对应的仿真或引擎包。
 """
 from servers.rf_analysis.mixer_spur import analyze_mixer_spur
 from servers.rf_analysis.rf_dynamic_range import calculate_rf_dynamic_range

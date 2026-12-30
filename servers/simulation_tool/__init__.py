@@ -1,14 +1,13 @@
-"""独立仿真工具包 — 直接调用固定目录下的五个 exe（不走 gRPC/HTTP）。
+"""独立仿真、网表寻路、报告和 XY 绘图程序的 MCP 包装。
 
-simulation_tool 目录（固定，见 settings.simulation_tool_dir）：
-    simulation_report/Report_Exporter.exe  独立报告导出（document.pdf/docx/report.json）
-    simulation_report/drawtool.exe         XY 数据绘图（JSON 配置 → 曲线图 PNG/JPG）
-    tr_simulation/TR_Simulator.exe         TR 纯硬编码仿真（网表→路径分析→ADS→结果提取）
-    tr_simulation/Netlist_Pathfinder.exe   独立网表寻路（netlist+EP+端口对→路径+开关 Bits）
-    mixer_simulation/mixer_simulation.exe  混频链路仿真（上下变频/多通道/任意级变频）
+混频项目先用 `preflight_mixer_simulation` 做只读预检，长时间运行时用`start_mixer_simulation_async` 提交，再按 task_id 查询。
+同步混频入口、项目校验与产物处理在 `mixer_simulation`，
+异步编排在 `mixer_tasks`。按网表跑 TR 用 `tr_simulation`，只查路径用 `netlist_pathfinder`。
+从仿真结果生成报告用 `report_export`，把已有 XY 数据画成曲线图用 `xy_chart`。
 
-五个 exe 的 stdout 都是单行 UTF-8 JSON、退出码 0/1，判成败直接看退出码 + JSON 的
-success/errors（drawtool 是 status/error_code；比 turbocharts 的 rc 恒 0 要简单）。
+接入新的独立程序时，复用 `config` 中的目录配置和进程执行逻辑，
+在对应包装模块按该程序的契约处理输入、输出和产物。
+直接调用 EDI gRPC 的仿真入口放在 `servers.eda`。
 """
 
 from servers.simulation_tool.report_export import export_simulation_report

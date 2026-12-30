@@ -1,15 +1,16 @@
-"""LASPCEM 电磁仿真 — 启动 / 打开工程 / aedt 转 sem / 异步求解（可带后处理）/ 同步导出·建报告 / 读设置。
+"""LASPCEM 工程管理、AEDT 工程转换、异步求解和结果导出。
 
-设计：只有「求解」是慢操作 → 只把求解做成异步任务；
-导出/报告是 5–6 s 的同步快工具，未求解时立刻返回 SOLVE_REQUIRED。
-“先求解再导出/建报告”由**服务端**在求解任务里串（run_laspcem_solve_async(then_export/then_report)），
-调用方不需要自己按顺序调工具。
+处理 .sem 工程的打开、设置读取或导出时，从 `launcher` 入手；
+已有.aedt 工程需要在 LASPCEM 求解时，先用 `import_aedt_as_sem` 转换。
+新求解通过 `async_solve` 提交后按 task_id 查询。按需在提交时指定then_export 或 then_report，交给任务串接后处理。
+处理已有求解结果时可直接调用同步导出和建报告工具。
 
 config.py       可执行路径检测 + 进程状态
 script_gen.py   脚本生成（导入 aedt / 求解 / 补保存 / 导出 S 参数 / 建报告）
 setup_reader.py 从 .sem 提取变量/解名/setup 名/端口数 + 求解状态判断
 launcher.py     启动 / 打开 / 导入 / 导出 / 建报告 工具 + 求解内部实现
-async_solve.py  异步求解任务（提交 / 查询 / 取消 / 列表，含 then_export / then_report 串联）
+async_solve.py  单次与批量异步求解、任务查询、取消、列表和孤儿进程清理
+project_registry.py  工程占用登记，协调同一工程的求解和导出
 """
 from __future__ import annotations
 

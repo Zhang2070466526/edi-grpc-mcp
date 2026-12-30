@@ -1874,7 +1874,7 @@ run_laspcem_solve(sem_path: str, setup_name: str = "", timeout_seconds: int = 72
 ### 异步求解（大模型用这组）
 
 LASPCEM 求解在 GUI 里跑，大模型可能几十分钟到几小时。同步的 `run_laspcem_solve` 会一直占住
-MCP 请求，容易客户端超时；异步组把它丢进后台**单 worker 串行队列**（`servers/task_runner.py`），
+MCP 请求，容易客户端超时；异步组把它丢进后台**单 worker 串行队列**（`servers/tasks/task_runner.py`），
 立即返回 `task_id`。
 
 ```python
@@ -3247,7 +3247,7 @@ find_netlist_paths(netlist_path: str, ep_path: str, pairs: list, max_paths: int 
 ### `describe_tool`
 
 ```python
-from servers.describe_tool import describe_tool
+from servers.tooling.describe_tool import describe_tool
 
 describe_tool(name: str = "") -> dict
 ```

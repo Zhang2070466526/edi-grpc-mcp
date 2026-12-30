@@ -1,5 +1,11 @@
-"""ANSYS 工具包 — HFSS / AEDT 仿真自动化（11 工具）。
+"""通过 AEDT COM 接入 ANSYS HFSS，管理工程、求解与结果导出。
 
+处理 .aedt 工程或需要查询 AEDT 会话时，从 `project_manage` 入手；
+提交 Setup 求解、查看日志或导出 Touchstone 时，使用 `run_analysis`。
+异步调用提交一次后按 task_id 查询，列表和取消使用本包的 `tasks`。
+Python 内部调用可从 `servers.ansys` 导入下列公开工具。
+
+aedt_procs.py        AEDT 进程、版本与 ProgID 识别
 config.py            进程检测 / COM 附着（多 ProgID 回退）/ 锁文件管理
 com_child.py         隔离子进程：单次 COM 操作（超时可 kill，卡死不拖服务）
 project_manage.py    AEDT 工程管理（5 工具）

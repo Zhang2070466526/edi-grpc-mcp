@@ -1,5 +1,9 @@
 """Turbocharts 工具包 — ADS RAW 文件图表生成（3 工具 + 1 Resource）。
 
+已有 ADS RAW 仿真结果时，先用 `list_result_curves` 找曲线名，再用 `turbocharts_convert` 输出图表和 CSV；
+对比多个 RAW 文件时用`compare_simulation_results`。
+这些工具也可从包入口导入。Touchstone 文件对比走 `servers.rf_analysis`，已有 XY 数据作图走`servers.simulation_tool.xy_chart`。
+
 convert_raw.py      RAW 转图 + 曲线查询（2 工具）
     turbocharts_convert  RAW → 曲线图 + CSV
     list_result_curves   解析 RAW 返回可用曲线名

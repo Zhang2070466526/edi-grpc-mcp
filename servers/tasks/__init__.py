@@ -1,1 +1,9 @@
-"""Shared asynchronous task execution and history."""
+"""异步任务执行与跨引擎任务历史。
+
+新增后台工具需要有界队列、任务状态快照或取消能力时，从 `task_runner`导入 `TaskRunner`，由引擎自己提供运行函数及取消方式。
+引擎已有任务队列时，可通过 `task_history.record_task` 接入统一历史。
+用户可通过 MCP 工具 `list_simulation_history` 查询持久化任务摘要。
+
+引擎实时日志、求解器进度和终止逻辑由对应业务包管理。
+轮询运行中任务时使用该引擎的状态工具，查阅跨引擎历史时使用统一查询。
+"""

@@ -86,7 +86,7 @@ MCP_ALLOWED_PROCESSES=       # 可选：默认 hermes_cli.main,edi-agent-service
 - `EDI_PATH`：EDI 根下找 `EDI.exe` → `EDA-PMDS.exe` → `CAIS.exe`
 - `TURBOCHARTS_PATH`：EDI 根下找 `turbocharts_app.exe` → `TurboCharts.exe`
 
-`MCP_HIDE_INTERNAL_TOOLS=1` 时，会把依赖 EDI gRPC(50055) 的工具（及配套的 prompt/resource）从智能体的可见面下架——`tools/list`、`describe_tool`、按名调用都感知不到，但工具代码保留、可逆（改回 0 重启即恢复）。名单见 `servers/registry_server.py` 的 `_INTERNAL_TOOLS` / `_INTERNAL_PROMPTS` / `_INTERNAL_RESOURCES`。
+`MCP_HIDE_INTERNAL_TOOLS=1` 时，会把依赖 EDI gRPC(50055) 的工具（及配套的 prompt/resource）从智能体的可见面下架——`tools/list`、`describe_tool`、按名调用都感知不到，但工具代码保留、可逆（改回 0 重启即恢复）。名单见 `servers/tooling/registry_server.py` 的 `_INTERNAL_TOOLS` / `_INTERNAL_PROMPTS` / `_INTERNAL_RESOURCES`。
 
 ### 启动
 
@@ -208,21 +208,26 @@ edi-grpc-mcp/
 │
 ├── servers/                            # MCP 服务主体
 │   ├── __init__.py                     #   FastMCP 实例 + 版本号，支持 stateless_http
-│   ├── registry_server.py              #   注册入口：导入所有子包触发 @mcp.tool() 注册
-│   │                                   #   同时注册 8 条 HTTP 自定义路由
-│   ├── utils.py                        #   公共工具层
-│   │                                   #     validate_file() — 文件校验
-│   │                                   #     error_response() — 统一错误响应（submitted_response / queue_full_response 同处）
-│   │                                   #     build_file_link() — file:// + Markdown 链接
-│   │                                   #     get_server_base_url() — 运行时地址
-│   │                                   #     set_server_address() — CLI 参数覆盖
-│   │                                   #     ServerAddress — 运行时地址 dataclass
-│   │                                   #     SERVER_STARTED_AT — 服务启动时间戳
-│   ├── settings.py                     #   统一配置：Settings dataclass (frozen, lru_cache)
-│   │                                   #   所有环境变量收敛于此，启动时 validate()
-│   ├── task_runner.py                  #   通用异步任务队列（EDA/HFSS/CST 复用，单 worker 串行）
-│   ├── describe_tool.py                #   工具自描述（describe_tool：完整参数 + 可抄示例 + 相似名建议）
-│   ├── param_models.py                 #   入参 pydantic 模型（position/parameters/mixers 等裸 dict → 可读字段表）
+│   ├── common/                         #   共享配置、响应与路径函数、指标、HTTP 状态
+│   │   ├── settings.py
+│   │   ├── utils.py
+│   │   ├── metrics.py
+│   │   └── http_status.py
+│   ├── tasks/                          #   通用异步任务队列、跨引擎任务历史
+│   │   ├── task_runner.py
+│   │   └── task_history.py
+│   ├── protocol/                       #   MCP 参数校验、协议兼容、进程访问控制
+│   │   ├── mcp_arg_guard.py
+│   │   ├── protocol_compat.py
+│   │   └── process_guard.py
+│   ├── tooling/                        #   工具与路由注册、分类、发现、运行条件和参数模型
+│   │   ├── registry_server.py
+│   │   ├── tool_catalog.py
+│   │   ├── tool_classify.py
+│   │   ├── describe_tool.py
+│   │   ├── tool_readiness.py
+│   │   ├── param_models.py
+│   │   └── schema_descriptions.py
 │   │
 │   ├── resources_prompts/              #   MCP Resource & Prompt（13 Resource + 8 Prompt）
 │   │   ├── __init__.py                 #     注册入口（import 下面 6 模块触发注册）
@@ -287,7 +292,8 @@ edi-grpc-mcp/
 │   │   ├── validators.py               #     共享校验：图片路径/扩展名/Pillow 内容验证
 │   │   ├── image_display.py            #     show_image + HTTP /images/{token} 路由
 │   │   ├── vision_analyzer.py          #     analyze_image (OpenAI Vision API, Semaphore(2))
-│   │   └── document.py                 #     open_document（link/local）+ /documents/{token}
+│   │   ├── document.py                 #     open_document（link/local）+ /documents/{token}
+│   │   └── token_registry.py           #     图片与文档的临时访问令牌
 │   │
 │   ├── microwave/                      #   微波无源电路计算 (7 个)
 │   │   ├── __init__.py                 #     公共 API re-export
@@ -296,10 +302,14 @@ edi-grpc-mcp/
 │   │   ├── wilkinson_designer.py       #     多级威尔金森功分器（微带尺寸委托 transline）
 │   │   └── filter_order/               #     阶数评估（高通/低通/带通/带阻滤波器 + 功分器/巴伦节数）
 │   │
-│   ├── rf_analysis/                    #   射频链路计算 (3 个，本地纯计算)
+│   ├── rf_analysis/                    #   射频链路计算与 Touchstone 结果分析
 │   │   ├── __init__.py                 #     公共 API re-export
 │   │   ├── mixer_spur.py               #     analyze_mixer_spur（混频杂散枚举）
-│   │   └── rf_dynamic_range.py         #     calculate_rf_dynamic_range（噪声底/灵敏度/动态范围）
+│   │   ├── rf_dynamic_range.py         #     calculate_rf_dynamic_range（噪声底/灵敏度/动态范围）
+│   │   ├── cascade.py                  #     calculate_cascade（级联）
+│   │   ├── snp_compare.py              #     Touchstone 读取、对齐与重归一化
+│   │   ├── snp_compare_tool.py         #     compare_snp（对比与出图）
+│   │   └── snp_spec.py                 #     check_snp_spec（规格验收）
 │   │
 │   ├── simulation_tool/                #   独立仿真 exe 包装 (5 个)
 │   │   ├── __init__.py                 #     公共 API re-export

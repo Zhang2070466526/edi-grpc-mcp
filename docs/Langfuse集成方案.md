@@ -58,12 +58,12 @@
 | `servers/chat/service.py:293` | `_system_with_context(session)`：动态 system prompt（当前工程 / task_id 等上下文注入点） |
 | `servers/chat/service.py:202-265` | 数据类：`Activity{tool,label,status,duration_ms,summary,result,error}`、`ChatSession`、`ChatResponse{success,session_id,request_id,reply,activities,context,media}` |
 | `servers/chat/service.py:516-523 / 695-709` | 三条失败路径：LLM 非 200、`httpx.RequestError`、通用异常 |
-| `servers/metrics.py` | `record_tool_call()` 只累计 `{count, errors, total_ms}`（无内容、无 trace 树、无 LLM 维度） |
-| `servers/registry_server.py:89-97` | 路由：`/`、`/ui`、`/health`、`/chat`(POST)、`/tools/list`、`/metrics` |
-| `servers/settings.py:72-80` | 配置项：`llm_api_key` / `llm_base_url` / `llm_model`；`vision_api_key` / `vision_base_url` / `vision_model` / `vision_timeout` / `vision_max_mb` |
+| `servers/common/metrics.py` | `record_tool_call()` 只累计 `{count, errors, total_ms}`（无内容、无 trace 树、无 LLM 维度） |
+| `servers/tooling/registry_server.py:89-97` | 路由：`/`、`/ui`、`/health`、`/chat`(POST)、`/tools/list`、`/metrics` |
+| `servers/common/settings.py:72-80` | 配置项：`llm_api_key` / `llm_base_url` / `llm_model`；`vision_api_key` / `vision_base_url` / `vision_model` / `vision_timeout` / `vision_max_mb` |
 | `servers/multimodal_vision/vision_analyzer.py` | 第二处 LLM 调用（视觉，OpenAI 兼容 / DashScope 格式） |
 | `pyproject.toml` | 依赖中**无** `openai` / `langfuse` / `opentelemetry`；均为待新增 |
-| `servers/registry_server.py`、`start_servers.py` | MCP 传输：streamable-http（默认，本机）/ stdio；远程模式 `--host` |
+| `servers/tooling/registry_server.py`、`start_servers.py` | MCP 传输：streamable-http（默认，本机）/ stdio；远程模式 `--host` |
 
 **一句话结论**：仓库内置了一个完整 agent 循环（`ChatService`），目前只有「一行 `_logger.info`（`:538`）」+「Prometheus 计数（`/metrics`）」两级粗粒度观测，缺 trace 树、缺 LLM 维度（token/成本/延迟分位）、缺可回放的失败样本。Langfuse 正是补这一层。
 
@@ -227,7 +227,7 @@ LANGFUSE_HOST=https://cloud.langfuse.com      # 或自托管 http://127.0.0.1:30
 ### 6.2 做法
 
 - MCP server 侧初始化 OTLP exporter，指向 Langfuse OTLP 端点（自托管 `…/api/public/otel`，路径**待实测**）。
-- 每个工具 handler 包一个 span（落点：`servers/registry_server.py` 注册层）。
+- 每个工具 handler 包一个 span（落点：`servers/tooling/registry_server.py` 注册层）。
 - 若客户端在 MCP 请求 `_meta` 里透传 W3C `traceparent` / `tracestate` / `baggage`，则 server 内的 span 成为外部 trace 的子节点。
 
 ### 6.3 未验证项（落地前必须实测）

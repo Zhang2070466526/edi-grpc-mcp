@@ -1,17 +1,16 @@
-"""MCP 服务器集合 — 全局 MCP 实例 + 版本号。
+"""EDI MCP 服务实现包，提供全局 FastMCP 实例与服务版本。
 
-本模块是 MCP 服务的「心脏」：创建全局唯一的 mcp 实例，所有工具/资源/提示词
-都挂在这个实例上。整个项目通过 `from servers import mcp` 引用它。
+定义工具、Resource 或 Prompt 时，用 `from servers import mcp` 获取同一个实例。
+启动入口在仓库根目录的 `start_servers.py`，由它加载`servers.tooling.registry_server` 完成工具和 HTTP 路由注册。
 
-子包：
-  - servers.eda : EDA gRPC 服务（工程、网表、仿真、模型、信号链）
-  - servers.turbocharts : turbocharts_app 图表生成
-  - servers.ansys : ANSYS HFSS 工具（COM 附着）
-  - servers.cst : CST 电磁仿真（求解 / S 参数 / 远场方向图导出）
-  - servers.multimodal_vision : 图片显示 / 视觉分析 / 文档访问
-  - servers.resources_prompts : MCP Resources & Prompts（7 Resource + 8 Prompt）
-  - 另有 6 个 Resource 随业务包走：turbocharts（RAW 转图说明）+ simulation_tool（5 个 exe 说明文档）
-  - servers.chat : 聊天模块（会话管理、LLM 工具闭环）
+新增实现时，按依赖和使用场景选择子包：
+- `eda`、`ansys`、`cst`、`laspcem` 负责各自引擎的接入与工程操作。
+- `simulation_tool` 包装独立仿真程序，`turbocharts` 负责 ADS RAW 曲线处理。
+- `microwave` 负责微波电路设计计算，`rf_analysis` 负责射频链路与 Touchstone 结果分析。
+- `multimodal_vision` 负责图片、文档和产物访问，`chat` 负责聊天与工具浏览页面。
+- `resources_prompts` 维护服务级引用资料和工作流模板。
+- 跨功能的配置与响应、任务执行、协议适配、工具注册分别归入
+  `common`、`tasks`、`protocol`、`tooling`。
 """
 
 # FastMCP：MCP 框架的核心类，用于创建 MCP 服务器实例。

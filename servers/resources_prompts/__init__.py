@@ -1,35 +1,16 @@
-"""MCP Resources & Prompts — 本目录 7 个 Resource + 7 个 Prompt（全服务合计 8 Resource + 7 Prompt）。
+"""服务级 MCP Resources 与 Prompts。
 
-按语义拆为 6 个文件，每个文件的 @mcp.resource() / @mcp.prompt() 装饰器在 import 时触发注册。
+需要让客户端读取可复用的资料或状态时，使用 `@mcp.resource()`。
+服务概览、运行状态与工程目录放在 `resources_service.py`，仿真器件参数、
+操作指南和错误码等参考资料放在 `resources_reference.py`。
+随独立程序或图表引擎发布的说明资料留在对应业务包的 `resource.py`。
 
-resources_service.py — 服务状态类（3 个 Resource）：
-  edi://service/overview — 服务版本、协议版本、gRPC 目标、安全规则
-  edi://service/status   — 实时运行时状态（gRPC 通道、队列占用、工具指纹）
-  edi://projects         — 工作区工程目录清单（名称/路径/大小）
+需要提供可在客户端选择的多步工作流时，使用 `@mcp.prompt()`。工程检查、
+仿真分析、器件操作、报告诊断和 AEDT/LASPCEM 对比按主题放在各 `prompts_*.py`。
+这些模板引用已有工具，具体操作由对应业务工具执行。
 
-resources_reference.py — 参考类（4 个 Resource）：
-  edi://reference/simulation-components — 仿真器件参数目录（与 get_schema 同源）
-  edi://reference/operation-guide     — 操作安全约束（创建/删除/导入规则）
-  edi://reference/error-codes         — 错误码词典（状态码→含义→建议动作）
-  edi://reference/tr-simulation-guide — TR 仿真指标与链路字段（由代码目录动态生成）
-
-prompts_project.py — 工程类（2 个 Prompt）：
-  inspect_edi_project  — 只读检查工程：概览→变量→器件→仿真配置
-  analyze_signal_chain — 追踪信号链路并逐级说明
-
-prompts_simulation.py — 仿真类（1 个 Prompt）：
-  run_and_review_simulation — 异步仿真 + 日志分析（含轮询限制）
-
-prompts_component.py — 器件类（2 个 Prompt）：
-  configure_simulation_component — 按需求配置 SP/HB/XDB 器件参数
-  select_component                — 从公共/个人模型库选型（含替换闭环）
-
-prompts_report.py — 报告/诊断类（2 个 Prompt）：
-  create_simulation_report — 协调多工具生成 PDF/DOCX 仿真报告
-  troubleshoot_edi_error   — 诊断 gRPC 调用错误并给排查建议
-
-注意：另有 1 个 Resource 不在此目录：
-  edi://reference/turbocharts-guide — 在 servers/turbocharts/resource.py（引擎说明原文）
+新增 Resource 或 Prompt 后，通过本包导入定义模块，使注册入口在启动时加载它。
+客户端按 URI 读取 Resource，按名称获取 Prompt。
 """
 
 from servers.resources_prompts.resources_service import (  # noqa: F401

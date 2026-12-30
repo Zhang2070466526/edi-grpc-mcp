@@ -402,9 +402,11 @@ CST 工具不走 ANSYS COM，用 CST 官方接口（`servers/cst/cst_api.py`，�
 
 ## 二、公有设置与公有方法
 
+共享配置、响应函数、指标与 HTTP 就绪状态放在 `servers/common/`。任务队列和跨引擎历史放在 `servers/tasks/`，MCP 参数校验、协议兼容和进程访问控制放在 `servers/protocol/`。`servers/tooling/registry_server.py` 是工具和 HTTP 路由的注册入口，工具目录、分类、运行条件及参数 schema 也在 `servers/tooling/`。Touchstone 读取、对齐和重归一化由 `servers/rf_analysis/snp_compare.py` 提供，供结果对比和规格验收共用。
+
 ### 2.1 配置统一（Settings）
 
-所有环境变量收敛到 `servers/settings.py` → `Settings` dataclass（`frozen=True` + `@lru_cache` 单例）。其他模块通过 `get_settings()` 读取，不再直接 `os.getenv()`。字段名小写下划线，大小写不敏感匹配环境变量（`eda_grpc_server` ↔ `EDA_GRPC_SERVER`）。
+所有环境变量收敛到 `servers/common/settings.py` → `Settings` dataclass（`frozen=True` + `@lru_cache` 单例）。其他模块通过 `get_settings()` 读取，不再直接 `os.getenv()`。字段名小写下划线，大小写不敏感匹配环境变量（`eda_grpc_server` ↔ `EDA_GRPC_SERVER`）。
 
 启动时 `start_servers.py` 调用 `settings.validate()` 做业务级格式校验（不阻断启动，仅打印警告）：gRPC 地址 host:port 格式、端口范围、传输方式合法性、监听地址格式。
 
@@ -429,7 +431,7 @@ CST 工具不走 ANSYS COM，用 CST 官方接口（`servers/cst/cst_api.py`，�
 
 ### 2.2 公有方法（utils.py）
 
-跨模块复用的校验/响应/地址工具，都在 `servers/utils.py`：
+跨模块复用的校验/响应/地址工具，都在 `servers/common/utils.py`：
 
 | 函数 | 作用 |
 |---|---|
@@ -570,7 +572,7 @@ FastMCP 只在构造时 host ∈ 环回才自动填 `allowed_hosts`；本仓在 
 修法：在 `mcp.streamable_http_app()` **之前**显式重建 `transport_security`：
 
 ```python
-# servers/utils.py
+# servers/common/utils.py
 def local_host_names() -> list[str]:
     """环回 + 全部网卡 IP（psutil）+ 主机名/FQDN（含大小写）。"""
     # getaddrinfo(gethostname) 会漏网卡，必须用 psutil.net_if_addrs()
@@ -593,7 +595,7 @@ if not is_loopback_host(host) or extra_hosts:
 `get_server_base_url()` 把 `0.0.0.0` 强映射成 `127.0.0.1` → 远程主机的产物链接会指向它自己的 localhost。修法：用 `ContextVar` 记录当前请求的 `Host`，产物链接按它推导：
 
 ```python
-# servers/utils.py
+# servers/common/utils.py
 _request_base_url: ContextVar[str] = ContextVar("mcp_request_base_url", default="")
 
 def get_server_base_url() -> str:
@@ -617,7 +619,7 @@ class RequestBaseURLMiddleware(BaseHTTPMiddleware):
 
 ### 3.2 进程白名单
 
-MCP 服务默认只监听本机，通过进程白名单实现「只放行指定 agent 进程、拒绝其它进程」。核心在 `servers/process_guard.py`，接线在 `start_servers.py`。
+MCP 服务默认只监听本机，通过进程白名单实现「只放行指定 agent 进程、拒绝其它进程」。核心在 `servers/protocol/process_guard.py`，接线在 `start_servers.py`。
 
 **机制**：反查「连接由哪个进程发起」。OS 的 TCP 连接表记录每条连接的 owning PID，客户端无法伪造：
 
@@ -625,7 +627,7 @@ MCP 服务默认只监听本机，通过进程白名单实现「只放行指定 
 请求 → 来源端口(request.client.port) → psutil.net_connections 反查 PID → exe 路径 + 命令行 → 按白名单条目类型匹配 → 放行 / 403
 ```
 
-**核心函数**（`servers/process_guard.py`）：
+**核心函数**（`servers/protocol/process_guard.py`）：
 - `find_client_process(client_port, server_port)`：遍历 `psutil.net_connections(kind="inet")`，找 `raddr.port == server_port 且 laddr.port == client_port` 的已建立连接，返回 `(exe 完整路径, 命令行)`。
 - `resolve_client_process(...)`：带 60s TTL 缓存的查询（keep-alive 复用端口时避免每次扫全表）。
 - `ProcessProbeMiddleware`：探针，只打印来源进程（`exe=` + `cmd=`），不拦截。
@@ -633,7 +635,7 @@ MCP 服务默认只监听本机，通过进程白名单实现「只放行指定 
 
 进程可识别但未匹配时返回 `MCP_CLIENT_NOT_ALLOWED`，无法识别时返回 `MCP_CLIENT_UNIDENTIFIED`。两类 403 都带服务生成的 `request_id` 和同值的 `X-Request-ID` 响应头。用该 ID 找到服务日志中的对应记录。就绪检查只描述服务状态和 EDI 连通性，当前客户端的接入情况以 `/mcp` 响应为准。
 
-**接线**：默认 `hermes_cli.main,edi-agent-service.exe` 写死在 `servers/settings.py`（`MCP_ALLOWED_PROCESSES` 可覆盖、置空关闭）。本机模式且白名单有值 → 挂 `ProcessWhitelistMiddleware`；白名单置空或**远程模式（`--host` 非环回，白名单自动忽略）** → 挂 `ProcessProbeMiddleware`。远程反查不到来源进程（客户端源端口不在本机 TCP 表），若仍启用会把所有远程请求拦成 403。
+**接线**：默认 `hermes_cli.main,edi-agent-service.exe` 写死在 `servers/common/settings.py`（`MCP_ALLOWED_PROCESSES` 可覆盖、置空关闭）。本机模式且白名单有值 → 挂 `ProcessWhitelistMiddleware`；白名单置空或**远程模式（`--host` 非环回，白名单自动忽略）** → 挂 `ProcessProbeMiddleware`。远程反查不到来源进程（客户端源端口不在本机 TCP 表），若仍启用会把所有远程请求拦成 403。
 
 **匹配规则**：每条白名单条目**精确对应进程身份，不做裸子串/后缀匹配**——路径型条目（含 `/`）= exe 路径精确相等或目录前缀；关键词型 = 完整命令行 token 或 exe basename。反查不到来源进程 → 默认拒绝（`fail_open=False`）。
 
@@ -678,7 +680,7 @@ FastMCP 对**同步工具**是直接调用（无 `to_thread`）→ 工具跑在*
 
 **实现**：在 `servers/__init__.py` monkeypatch `Tool.run`，所有同步工具在 MCP 调用时整段丢到工作线程（`anyio.to_thread.run_sync` + 子线程 `asyncio.run` 驱动），事件循环立即回来接单；工具函数本身保持 sync（直接调用仍返回 dict，Python API 不变）。异步任务不受影响（worker 在 `ThreadPoolExecutor` 里）。
 
-**配套加锁**：offload 后同类工具并发会争用共享资源（turbocharts 子进程、Matplotlib 全局状态）。`servers/utils.py` 的 `per_tool_mutex` 装饰器给 `turbocharts_convert` / `compare_simulation_results` 各加一把独立锁，同类工具互斥、不同工具互不阻塞（实测不锁时并发 2 个 turbocharts 耗时 3.7×）。
+**配套加锁**：offload 后同类工具并发会争用共享资源（turbocharts 子进程、Matplotlib 全局状态）。`servers/common/utils.py` 的 `per_tool_mutex` 装饰器给 `turbocharts_convert` / `compare_simulation_results` 各加一把独立锁，同类工具互斥、不同工具互不阻塞（实测不锁时并发 2 个 turbocharts 耗时 3.7×）。
 
 ### 3.5 重启恢复与生命周期
 
@@ -742,8 +744,8 @@ Chat 层拦截 → 保存 `PendingAction` → 展示操作摘要 → 用户明�
   - `1` = 下架内部项（黑名单）；
   - `2` = 保留内部工具、无依赖计算工具和通用查询（白名单）；
   - `3` = 下架软 IP（design_chip）+ LASPCEM 电磁仿真工具（其余含内部 gRPC 工具保留）。
-- `servers/tool_catalog.py` 集中维护可见性、客户端短名、读写和确认标记、运行条件及任务历史归属。工具分组沿用 `servers/tool_classify.py` 的模块映射。Mode 3 按 LASPCEM 分组过滤，批量求解自动随分组下架。
-- `registry_server.py` 在注册并注入 schema 后用 `tool_visible` 应用过滤策略；配套 prompt 和 resource 的列表仍各自维护。`scripts/gen_tool_index.py` 使用从注册元数据派生的集合生成各模式索引。历史与运行条件只查询当前可见的引擎或工具。
+- `servers/tooling/tool_catalog.py` 集中维护可见性、客户端短名、读写和确认标记、运行条件及任务历史归属。工具分组沿用 `servers/tooling/tool_classify.py` 的模块映射。Mode 3 按 LASPCEM 分组过滤，批量求解自动随分组下架。
+- `servers/tooling/registry_server.py` 在注册并注入 schema 后用 `tool_visible` 应用过滤策略；配套 prompt 和 resource 的列表仍各自维护。`scripts/gen_tool_index.py` 使用从注册元数据派生的集合生成各模式索引。历史与运行条件只查询当前可见的引擎或工具。
 
 **不可见覆盖的面**：`tools/list`、`describe_tool("")`（含「相似名建议」，`registered_tools` 已 pop 掉故不会漏名）、`describe_tool("名字")` 返回「不存在」、按名调用返回「不存在」、Chat 工具集、`instructions`（已改成不枚举工具名）。
 
