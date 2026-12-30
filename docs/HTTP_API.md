@@ -20,7 +20,8 @@
 | GET | `/ui` | 内置聊天界面(HTML 单页应用) |
 | GET | `/tools` | 工具浏览器页面(按引擎/领域分组,点击看用法) |
 | GET | `/tools/list` | 已注册 MCP 工具名称 + 描述列表 |
-| GET | `/tools/grouped` | 按「引擎 → 领域」分组的工具 JSON(含 usage/只读/破坏性标注) |
+| GET | `/tools/grouped` | 按引擎与领域分组的工具目录，可省略完整说明 |
+| GET | `/tools/detail` | 读取一个可见工具的说明 |
 | POST | `/chat` | 聊天(LLM 多轮工具调用闭环) |
 | POST | `/upload` | 文件上传(multipart/form-data,上限 100 MB) |
 | GET | `/images/{token}` | 图片访问(token = urlencode 路径,**永久有效**) |
@@ -38,7 +39,7 @@
 |---|---|---|
 | `POST /mcp` | ✅ **唯一受保护** | 接入被拒时返回 403、`error_code` 和 `request_id`。来源进程详情留在服务日志中 |
 | `/health`、`/ready`、`/metrics` | ❌ | 诊断路径,放行 |
-| `/ui`、`/`、`/tools`、`/tools/list`、`/tools/grouped` | ❌ | 浏览器界面/工具浏览,放行(**直接返回全量工具名 + 描述**) |
+| `/ui`、`/`、`/tools`、`/tools/list`、`/tools/grouped`、`/tools/detail` | ❌ | 浏览器界面与当前可见工具的目录和说明 |
 | `POST /upload`、`POST /chat` | ❌ | 放行(LLM 端点、上传端点均无鉴权) |
 | `GET /images/{token}`、`GET /documents/{token}` | ❌ | 无身份校验,token 是 **urlencode 的绝对路径**(确定性、可猜测)。⚠️ **`/documents/{token}` 是通用的「产物下载」通道**:远程取回 `.snp`/`.raw`/图/任意文件都复用它与 `_doc_store`(工具 `fetch_artifact`,**不校验扩展名/目录**)。**不要把 Bearer 之类的鉴权加到这个路由上**,否则主机的浏览器/`curl` 下载会失败(它们带不了自定义头) |
 
@@ -202,9 +203,9 @@ MCP 初始化中返回 HTTP 503。初始化完成后返回 HTTP 200，EDI 离线
 
 ## 4.2 GET /tools/grouped — 分组工具 JSON
 
-**用途**:返回按「引擎 → 领域」两级分组的工具,每个工具附带完整 usage(原 docstring)与只读/破坏性标注。给工具浏览器页面(或需要分类视图的客户端)用。
+按引擎和领域返回工具目录，并附只读和破坏性标注。
 
-**请求**:无参数。
+默认 `include_usage=true`，每个工具保留完整 `usage`，兼容原客户端。工具页与 Chat 侧栏首屏使用 `GET /tools/grouped?include_usage=false`，每项返回 `name`、`label`、`description`、`readonly`、`destructive`。`include_usage` 只接受 `true` 或 `false`，其他值返回 HTTP 400。
 
 **成功响应**（HTTP 200，`groups` 仅展示一个分组示例）。
 
@@ -234,6 +235,12 @@ MCP 初始化中返回 HTTP 503。初始化完成后返回 HTTP 200，EDI 离线
 ```
 
 > 一级分组顺序固定:`EDI · gRPC → 独立仿真工具 → ANSYS HFSS → CST → LASPCEM → 本地纯计算 → 图表/图片/文档 → 自描述`;匹配不到的工具归入「其他」。
+
+---
+
+## 4.3 GET /tools/detail — 单工具说明
+
+`GET /tools/detail?name=get_mixer_simulation_status` 返回 `{ "name": "get_mixer_simulation_status", "usage": "完整工具说明" }`。缺少 `name` 返回 HTTP 400。工具未注册或被当前部署模式过滤时返回 HTTP 404。工具页展开卡片时才请求说明，并在本页内缓存。
 
 ---
 

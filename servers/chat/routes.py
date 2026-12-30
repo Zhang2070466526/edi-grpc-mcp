@@ -21,6 +21,7 @@ from servers.chat.service import ChatService
 from servers.eda.config import EDA_GRPC_SERVER, TURBOCHARTS_PATH
 from servers.http_status import check_tcp, starting_response
 from servers.simulation_tool.config import MIXER_SIMULATION_PATH, REPORT_EXPORTER_PATH, TR_SIMULATOR_PATH
+from servers.tool_catalog import tool_metadata
 from servers.utils import prune_old_files, registered_tools, result_dir
 
 import sys as _sys
@@ -68,19 +69,27 @@ async def tool_browser_page(request: Request):
 
 
 async def tool_browser_api(request: Request):
-    """GET /tools/grouped — 按「引擎 → 领域」两级分组的工具（name/description/usage/标注）。"""
+    """GET /tools/grouped — 按引擎和领域分组，浏览器可以只请求目录。"""
+    include_usage = request.query_params.get("include_usage", "true").lower()
+    if include_usage not in {"true", "false"}:
+        return JSONResponse({"error": "include_usage 必须为 true 或 false"}, status_code=400)
+    tools = registered_tools(mcp)
     groups: dict[str, dict[str, list[dict]]] = {}
-    for t in registered_tools(mcp):
+    for t in tools:
         fn = getattr(t, "fn", None)
         ann = getattr(t, "annotations", None)
         group, domain = _classify(getattr(fn, "__module__", "") or "")
-        groups.setdefault(group, {}).setdefault(domain, []).append({
+        entry = {
             "name": t.name,
             "description": (t.description or "").strip(),
-            "usage": (getattr(fn, "__doc__", "") or "").strip(),
             "readonly": bool(getattr(ann, "readOnlyHint", False)),
             "destructive": bool(getattr(ann, "destructiveHint", False)),
-        })
+        }
+        if include_usage == "true":
+            entry["usage"] = (getattr(fn, "__doc__", "") or "").strip()
+        else:
+            entry["label"] = tool_metadata(t.name).label or t.name
+        groups.setdefault(group, {}).setdefault(domain, []).append(entry)
 
     def _order(group: str) -> int:
         """返回一级分组的展示顺序（未知分组排最后）。"""
@@ -96,7 +105,18 @@ async def tool_browser_api(request: Request):
         }
         for g, domains in sorted(groups.items(), key=lambda kv: _order(kv[0]))
     ]
-    return JSONResponse({"total": len(registered_tools(mcp)), "groups": result})
+    return JSONResponse({"total": len(tools), "groups": result})
+
+
+async def tool_browser_detail(request: Request):
+    """GET /tools/detail — 获取当前可见工具的说明。"""
+    name = request.query_params.get("name", "").strip()
+    if not name:
+        return JSONResponse({"error": "缺少工具名 name"}, status_code=400)
+    tool = next((item for item in registered_tools(mcp) if item.name == name), None)
+    if tool is None:
+        return JSONResponse({"error": "工具不存在"}, status_code=404)
+    return JSONResponse({"name": tool.name, "usage": (getattr(tool.fn, "__doc__", "") or "").strip()})
 
 
 # ── 健康检查 ──

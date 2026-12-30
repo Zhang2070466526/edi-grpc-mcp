@@ -109,6 +109,7 @@ let selected = '';       // 选中领域（'' = 全部）
 let foldedGroups = new Set();   // 折叠的引擎分组（左侧）
 let foldedDomains = new Set();  // 折叠的领域（右侧）
 let domainColors = {};   // 领域 → 颜色（分布图堆叠段用）
+const usageRequests = new Map();
 
 const DOMAIN_COLORS = ['#3b82f6','#8b5cf6','#ec4899','#ef4444','#f59e0b','#84cc16',
   '#10b981','#14b8a6','#06b6d4','#6366f1','#a855f7','#d946ef','#f43f5e','#fb923c',
@@ -116,7 +117,8 @@ const DOMAIN_COLORS = ['#3b82f6','#8b5cf6','#ec4899','#ef4444','#f59e0b','#84cc1
 
 async function load() {
   try {
-    const resp = await fetch('/tools/grouped');
+    const resp = await fetch('/tools/grouped?include_usage=false');
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     data = await resp.json();
     let ci = 0;
     for (const g of data.groups) for (const d of g.domains)
@@ -218,12 +220,12 @@ function render() {
 function toolsHTML(tools) {
   return `<div class="tools">` + tools.map(t => `
     <div class="tool" data-name="${esc(t.name)}">
-      <button onclick="toggle('${esc(t.name)}')">
+      <button aria-expanded="false" onclick="toggle(this, '${esc(t.name)}')">
         <span class="name">${esc(t.name)}</span>
         <span class="desc">${esc(t.description||'')}</span>
         ${t.destructive ? '<span class="warn">⚠️</span>' : ''}
       </button>
-      <div class="usage"><pre>${esc(t.usage||'（无 docstring）')}</pre></div>
+      <div class="usage"><pre></pre></div>
     </div>`).join('') + '</div>';
 }
 
@@ -245,9 +247,28 @@ function toggleAllFold() {
   else { foldedGroups = new Set(allGroups); foldedDomains = new Set(allDomains); }
   render();
 }
-function toggle(name) {
-  const el = root.querySelector(`.tool[data-name="${name}"]`);
-  if (el) el.classList.toggle('open');
+async function toggle(button, name) {
+  const el = button.closest('.tool');
+  const open = el.classList.toggle('open');
+  button.setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  const description = el.querySelector('.usage pre');
+  description.textContent = '正在加载说明…';
+  if (!usageRequests.has(name)) {
+    const request = fetch(`/tools/detail?name=${encodeURIComponent(name)}`).then(async response => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return (await response.json()).usage;
+    }).catch(error => {
+      usageRequests.delete(name);
+      throw error;
+    });
+    usageRequests.set(name, request);
+  }
+  try {
+    description.textContent = await usageRequests.get(name) || '暂无说明';
+  } catch (error) {
+    description.textContent = '说明加载失败，收起后重新展开可重试。';
+  }
 }
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({
