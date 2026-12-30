@@ -7,7 +7,9 @@
 清单漂移时 tests/test_tool_index.py 会 FAIL，提示重跑本脚本。
 """
 import os
+import re
 import sys
+from html import escape
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -24,27 +26,83 @@ from servers.tooling.registry_server import (  # noqa: E402
 )
 
 
-def render_tool_index(tools: list[tuple[str, str]],
+_MODULE_SECTIONS = {
+    "eda.project_manage": "EDI project management",
+    "eda.simulation_components": "Simulation components",
+    "eda.simulation": "EDI simulations",
+    "eda.design_export": "Design export and models",
+    "eda.signal_chain": "Netlists and signal paths",
+    "eda.model_library": "Model and schematic libraries",
+    "eda.model_replace": "Model and schematic libraries",
+    "eda.soft_ip": "Soft IP design",
+    "eda.workspace_ops": "Workspace and schematic",
+    "eda.schematic_ops": "Workspace and schematic",
+    "eda.edi_launcher": "Startup and diagnostics",
+    "eda.modeling": "Device modeling",
+    "ansys": "HFSS and CST engines",
+    "cst": "HFSS and CST engines",
+    "laspcem": "LASPCEM scripts and tasks",
+    "microwave": "Microwave and RF calculations",
+    "rf_analysis": "Microwave and RF calculations",
+    "rf_analysis.snp_compare_tool": "Touchstone comparison and verification",
+    "rf_analysis.snp_spec": "Touchstone comparison and verification",
+    "simulation_tool": "Standalone simulation programs",
+    "simulation_tool.mixer_tasks": "Mixer preflight and tasks",
+    "turbocharts": "RAW charts",
+    "multimodal_vision": "Images and documents",
+    "tasks.task_history": "Task recovery",
+    "tooling.describe_tool": "Tool discovery and schemas",
+    "tooling.tool_readiness": "Startup and diagnostics",
+}
+
+_TOOL_SECTIONS = {
+    "fetch_artifact": "Artifact delivery",
+    "get_service_logs": "Service logs",
+    "preflight_mixer_simulation": "Mixer preflight and tasks",
+}
+
+
+def implementation_section(name: str, module: str) -> str:
+    if name in _TOOL_SECTIONS:
+        return _TOOL_SECTIONS[name]
+    module = module.removeprefix("servers.")
+    return _MODULE_SECTIONS.get(module) or _MODULE_SECTIONS[module.split(".")[0]]
+
+
+def _implementation_anchor(heading: str) -> str:
+    return re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-")
+
+
+def index_tools():
+    return sorted((tool.name, tool.description or "", tool.fn.__module__)
+                  for tool in registered_tools(mcp))
+
+
+def _tool_line(name: str, description: str, module: str) -> str:
+    desc = escape(description.split("\n")[0].strip(), quote=False).replace("~", "&#126;")
+    anchor = _implementation_anchor(implementation_section(name, module))
+    return f"- [`{name}`](TOOLS_API.md#{name}) · [实现原理](IMPLEMENTATION.md#{anchor}) — {desc}"
+
+
+def render_tool_index(tools: list[tuple[str, str, str]],
                       title: str = "EDI gRPC MCP 工具清单",
                       note: str = "权威数量见 /ready 的 tool_count") -> str:
-    """把 (name, description) 列表渲染成 markdown 清单。"""
+    """把工具列表渲染成带参数和实现章节链接的清单。"""
     lines = [f"# {title}", ""]
     lines.append(f"> 自动生成，勿手改。{note}。")
     lines.append("")
     lines.append(f"共 {len(tools)} 个工具：")
     lines.append("")
-    for name, desc in tools:
-        d = (desc or "").split("\n")[0].strip()
-        lines.append(f"- `{name}` — {d}")
+    lines.extend(_tool_line(*tool) for tool in tools)
     return "\n".join(lines) + "\n"
 
 
-def _mode_tools(tools, predicate) -> list[tuple[str, str]]:
-    """按谓词过滤工具，返回 (name, description) 列表。"""
-    return [(n, d) for n, d in tools if predicate(n)]
+def _mode_tools(tools, predicate) -> list[tuple[str, str, str]]:
+    """按工具名过滤，保留索引链接所需的模块信息。"""
+    return [tool for tool in tools if predicate(tool[0])]
 
 
-def render_mode_index(tools: list[tuple[str, str]]) -> str:
+def render_mode_index(tools: list[tuple[str, str, str]]) -> str:
     """渲染按 MCP_HIDE_INTERNAL_TOOLS 模式分组的清单（口径与 _hide_internal_tools 一致）。"""
     keep_mode2 = _INTERNAL_TOOLS | _CALC_TOOLS | _CROSS_ENGINE_TOOLS
     sections = [
@@ -74,16 +132,14 @@ def render_mode_index(tools: list[tuple[str, str]]) -> str:
         lines.append("")
         lines.append(f"共 {len(group)} 个工具：")
         lines.append("")
-        for name, desc in group:
-            d = (desc or "").split("\n")[0].strip()
-            lines.append(f"- `{name}` — {d}")
+        lines.extend(_tool_line(*tool) for tool in group)
         lines.append("")
     return "\n".join(lines) + "\n"
 
 
 def main() -> None:
     """从注册表生成全量工具清单与按模式分组的过滤清单。"""
-    tools = sorted((t.name, t.description or "") for t in registered_tools(mcp))
+    tools = index_tools()
     full_out = Path(__file__).parent.parent / "docs" / "TOOL_INDEX.md"
     full_out.write_text(render_tool_index(tools), encoding="utf-8")
     print(f"wrote {full_out} ({len(tools)} tools)")

@@ -223,6 +223,8 @@ return STREAM_DISCONNECTED   # 流结束但无终态
 
 ### 1.3 异步任务模型与队列
 
+#### Async task queues
+
 #### 通用 TaskRunner
 
 HFSS 和 CST 各用一个 `TaskRunner` 实例（单 worker 线程池与内部锁）。EDA 仿真有独立队列和任务注册表，用于处理 gRPC 回调、`ACCEPTED` 状态和增量日志。
@@ -514,6 +516,8 @@ hint            由 status 派生的动作指令
 
 ### 2.6 参数校验分层与参数目录
 
+#### Parameter validation
+
 #### 五层校验
 
 AI 的请求经过 5 层校验才能到 EDI 服务端，每层拦截不同类别的错误：
@@ -558,6 +562,8 @@ EDI gRPC 服务             最终业务校验和执行
 ## 三、特殊机制
 
 ### 3.1 远程访问
+
+#### Remote access
 
 MCP 服务默认只监听本机 `127.0.0.1:50026`；加 `--host 0.0.0.0` 监听所有网卡。远程模式要打通三个环节：
 
@@ -619,6 +625,8 @@ class RequestBaseURLMiddleware(BaseHTTPMiddleware):
 
 ### 3.2 进程白名单
 
+#### Local process access
+
 MCP 服务默认只监听本机，通过进程白名单实现「只放行指定 agent 进程、拒绝其它进程」。核心在 `servers/protocol/process_guard.py`，接线在 `start_servers.py`。
 
 **机制**：反查「连接由哪个进程发起」。OS 的 TCP 连接表记录每条连接的 owning PID，客户端无法伪造：
@@ -644,6 +652,8 @@ MCP 服务默认只监听本机，通过进程白名单实现「只放行指定 
 **为什么不用 token / clientInfo**：同机同用户下，配置里的 token 和客户端自报的 `clientInfo.name` 都能被其它进程读到/伪造；只有 OS 记录的「连接来源 PID」无法伪造。局限：进程名/路径理论上可被「改名 + 放同路径」绕过，100% 隔离需 OS 用户隔离。
 
 ### 3.3 产物传输
+
+#### Artifact delivery
 
 仿真结果、截图、报告都生成在引擎机，远程客户端要能拿到文件本身（而非只有引擎机路径）。
 
@@ -684,6 +694,8 @@ FastMCP 对**同步工具**是直接调用（无 `to_thread`）→ 工具跑在*
 
 ### 3.5 重启恢复与生命周期
 
+#### Task recovery
+
 - `/ready` 和 `/health` 从同一 ASGI 应用读取 `mcp_ready`。初始化中都返回 503，完成后都返回 200。EDI 离线时，`/ready` 返回 `grpc=offline`，`/health` 返回 `status=degraded`。
 - 优雅关闭：SIGINT/SIGTERM → 停止接收新请求 → 退出进程
 - 生命周期日志：`MCP_STARTING` → `MCP_READY` → `MCP_STOPPING` → `MCP_STOPPED`
@@ -694,6 +706,8 @@ FastMCP 对**同步工具**是直接调用（无 `to_thread`）→ 工具跑在*
 `TaskRunner` 在公开异步任务入队、开跑、取消和结束时写入历史，独立的 EDI 异步队列也记录 `SUBMITTING` 和 `ACCEPTED`。SQLite 索引按引擎和任务 ID 更新，最多保留最近 2,000 条，最多为每笔任务保存 30 个产物路径。状态从业务返回中提取，支持记录部分成功的后处理产物。原进程的 PID 和启动时间用于判断旧任务是否仍有进程负责。进程已退出时，最后记录为排队的任务显示 `QUEUE_INTERRUPTED`，已进入引擎提交或执行阶段的任务显示 `TRACKING_INTERRUPTED`。同时保留原始阶段和中断原因。写入失败记服务日志，求解继续运行。`MCP_TASK_HISTORY_PATH` 可用于为不同服务实例指定存储文件。
 
 ### 3.6 日志系统
+
+#### Service logs
 
 所有模块统一 `logging.getLogger(__name__)`，输出到 `%TEMP%/edi/data/log/edi_mcp_YYYYMM.log`（RotatingFileHandler，10MB × 5 备份）。
 
@@ -759,6 +773,8 @@ Chat 层拦截 → 保存 `PendingAction` → 展示操作摘要 → 用户明�
 
 ### 4.1 工程管理
 
+#### EDI project management
+
 | 工具 | EventType | 通信 | 说明 |
 |---|---|---|---|
 | `create_project` | CREATE_PROJECT(23) | gRPC | `name` + 可选 `author`/父目录，创建 .epp 工程（不打开、不显示向导） |
@@ -773,6 +789,8 @@ Chat 层拦截 → 保存 `PendingAction` → 展示操作摘要 → 用户明�
 | `analyze_variables` | — | 本地 | Var 定义 + 引用 + Sweep 配置 |
 
 ### 4.2 仿真器件（协议 v3）
+
+#### Simulation components
 
 > **数据源区分**：`get_simulation_component_schema` 读**本地磁盘**（catalog，EDI 未保存的改动不反映）；
 > 其余工具走 **gRPC 实时**（操作 EDI 内存态，改完要在 EDI 里保存才落盘）。
@@ -812,12 +830,16 @@ else:                                 # 两者都没有
 
 ### 4.3 仿真
 
+#### EDI simulations
+
 - `start_simulation_async`：异步启动（见 1.3 异步任务模型），立即返回 `task_id`
 - `get_simulation_async_status` / `get_simulation_async_result` 读取 `_sim_tasks`。`log_mode=none` 跳过日志复制；`delta` 和 `tail` 用累计字符偏移定位所需分片。EDI 终态日志替换实时日志时，增量查询会返回新的游标和 `log_reset`。
 - `list_eda_tasks`：列出当前异步任务，按状态过滤
 - `simulate_netlist`：校验 `netlist_path` 存在 → `call_grpc(SIMULATE_NETLIST)` → EDI 复制网表到临时目录 → 执行 ADS → 复制 `result.raw` 到 `history/` → 清理临时目录
 
 ### 4.4 导出与模型 / 软 IP
+
+#### Design export and models
 
 | 工具 | EventType | MCP 层校验 |
 |---|---|---|
@@ -833,6 +855,8 @@ else:                                 # 两者都没有
 
 ### 4.5 工作区 / 原理图扩展
 
+#### Workspace and schematic
+
 | 工具 | EventType | MCP 层校验 |
 |---|---|---|
 | `list_ideal_components` | LIST_IDEAL_COMPONENTS(27) | 无业务参数 |
@@ -846,6 +870,8 @@ else:                                 # 两者都没有
 
 ### 4.6 图表
 
+#### RAW charts
+
 | 工具 | 通信 | 关键实现 |
 |---|---|---|
 | `list_result_curves` | subprocess | 调引擎 `--curve-info` 透传曲线+单位（不再手写解析 RAW 头），`detect_chart_type` 补 chart_type + unit_notes |
@@ -853,6 +879,8 @@ else:                                 # 两者都没有
 | `compare_simulation_results` | subprocess | 2-8 个 RAW 对比，alignment=intersection/interpolation，Matplotlib 叠图 |
 
 ### 4.7 ANSYS HFSS / CST / LASPCEM
+
+#### HFSS and CST engines
 
 | 工具 | 通信 | 关键实现 |
 |---|---|---|
@@ -876,6 +904,10 @@ else:                                 # 两者都没有
 | `hfss_task_list` | 内存 | 读 `hfss_runner` 全部任务（task_id / status / op / design / setup / elapsed） |
 | `hfss_task_cancel` | 内存 | 只把任务标记 CANCELLED —— AEDT 的 `Analyze()` 不可打断，求解仍跑完但结果不再记录 |
 
+#### LASPCEM 脚本与任务
+
+##### LASPCEM scripts and tasks
+
 **LASPCEM**：没有 COM / gRPC / socket 控制通道，唯一入口是命令行 `laspcem /session <脚本>`
 （等价 GUI 的 Run Script），脚本由服务端生成，`FEMAnalyze` 会拉起 `mpiexec + phofem.exe`。
 **单工程独占**：GUI 正开着该 `.sem` 时后台求解/导出必 `PROJECT_IN_USE`（秒失败）—— 先求解再开 GUI。
@@ -894,6 +926,8 @@ else:                                 # 两者都没有
 
 ### 4.8 启动 / 诊断
 
+#### Startup and diagnostics
+
 | 工具 | 通信 | 关键实现 |
 |---|---|---|
 | `launch_edi` | subprocess | TCP 检查 gRPC 就绪 → 已运行跳过 → Popen EDI → 轮询就绪（30s） |
@@ -904,11 +938,15 @@ else:                                 # 两者都没有
 
 ### 4.9 图片 / 文档
 
+#### Images and documents
+
 - **`show_image`**：`_validate_image_path`（resolve 防 `..` 遍历、拒网络路径、扩展名白名单）→ ≤10MB 内嵌 `ImageContent`，>10MB 只返回本地路径。
 - **`analyze_image`**：调第三方视觉模型。三项配置全非空即开启；`BoundedSemaphore(2)` 并发控制；system prompt 防图片提示注入；日志不记 Base64/API Key/分析内容；返回 `content_is_untrusted: true`。
 - **`open_document`** 使用 `mode="link"` 生成 `/documents/{token}` 链接，有效性取决于原路径上的文件是否仍可访问。`mode="local"` 通过 `os.startfile()` 打开。支持十种文档格式，拒绝 UNC 路径，响应带 `nosniff` 头。
 
 ### 4.10 独立仿真工具（固定目录 exe）
+
+#### Standalone simulation programs
 
 工具调用 EDI 安装目录 `simulation_tool/` 下的独立 exe（`settings.simulation_tool_dir`，
 空 = 从 exe/源码目录往上找 EDI 根再拼 `simulation_tool`，找不到回退 `C:\Program Files (x86)\EDI`）。
@@ -923,6 +961,10 @@ else:                                 # 两者都没有
 | `draw_chart` | `simulation_report/drawtool.exe` | 子进程 | XY 数据绘图：写 JSON 配置（chart_type/series/marks/标题）→ 折线图/箭头图 PNG/JPG（固定 1600×1000） |
 | `find_netlist_paths` | `tr_simulation/Netlist_Pathfinder.exe` | 子进程 | 拓扑寻路（**仅 TR 链路**）：端口对 → 全部信号路径 + 每条路径的开关目标 Bits；`max_paths`/`max_states`/`timeout` 控预算，超预算该对 `status=incomplete` |
 
+#### 混频预检与任务
+
+##### Mixer preflight and tasks
+
 混频结果目录在参数预检通过后分配。指定目录已存在时，包装层在同一级原子创建独立的运行目录，并基于该目录解析结果和收集产物。成功或失败的复跑都保留原目录。
 
 `preflight_mixer_simulation` 与同步和异步入口共用参数表、网表校验。预检单独报告 EDI 端口、混频程序文件、ADS 安装探测和未完成的环境检查。频率规划由混频程序在执行时完成。
@@ -931,9 +973,9 @@ else:                                 # 两者都没有
 
 `get_mixer_simulation_status` 默认返回状态和数量摘要，`detail="full"` 可读取内存中的原始结果。实时查询未命中时，用同一个任务 ID 走混频历史查询，保留排队中断和执行跟踪中断的区别。
 
-`check_snp_spec` 直接消费共享 Touchstone 解析结果，按 S 参数、频段和门限验收。双端口输入按 `S11、S21、S12、S22` 读取，转换到统一的输出端口、输入端口顺序。验收采用文件参考阻抗和幅度 dB，带边按相邻采样点插值，频带不完整时返回数据不足。[IBIS Touchstone 规范](https://ibis.org/touchstone_ver2.1/touchstone_ver2_1.pdf#page=15)
-
 ### 4.11 微波计算（本地纯计算，不走 gRPC/COM）
+
+#### Microwave and RF calculations
 
 微波工具不走 gRPC / COM / subprocess，是进程内纯数值解算（numpy + scipy），返回数据在顶层（无任务信封，`details` 为 `null`）。算法脚本与 MCP 封装同包（`servers/microwave/`，阶数评估在 `filter_order/` 子包），频率参数对外统一 GHz、内部转 Hz。
 
@@ -951,7 +993,18 @@ else:                                 # 两者都没有
 | `calculate_rf_dynamic_range` | 本地 | 灵敏度 S（NF + 带宽 + 要求 SNR）与压缩受限动态范围 DR（S 到 P1dB 的区间） |
 | `analyze_mixer_spur` | 本地 | 枚举 m×源 ± n×LO（m+n≤max_order），与目标输出频带（接收=IF、发射=RF）重叠即碰撞；多路 Mixer 支持全通过 / 任一通过 |
 
+#### Touchstone 对比与规格验收
+
+##### Touchstone comparison and verification
+
+`compare_snp` 读取多份 Touchstone 文件，按频率对齐后比较 S 参数。需要统一参考阻抗时，
+先使用文件的参考阻抗或传入的端口阻抗数据做重归一化，再计算差值与生成图表。
+
+`check_snp_spec` 直接消费共享 Touchstone 解析结果，按 S 参数、频段和门限验收。双端口输入按 `S11、S21、S12、S22` 读取，转换到统一的输出端口、输入端口顺序。验收采用文件参考阻抗和幅度 dB，带边按相邻采样点插值，频带不完整时返回数据不足。[IBIS Touchstone 规范](https://ibis.org/touchstone_ver2.1/touchstone_ver2_1.pdf#page=15)
+
 ### 4.12 建模（MODELING=70）
+
+#### Device modeling
 
 性能模型拟合/建模：给定器件型号 + 测量数据文件（.sNp / .csv），EDI 端拟合出可用的本地性能模型（落到 `library_path/cmp/<uuid>/`）。全部走 `MODELING=70` gRPC，payload 里带 `action` 区分操作（capabilities / get / input_spec / run / status / cancel）。`run` 是长任务（默认 3600s），走后台线程 + 任务注册表；job 按 `client_uuid` 隔离（status / cancel 都要用发起 run 的那个 uuid）。
 
@@ -1008,6 +1061,8 @@ else:                                 # 两者都没有
 
 #### 导出与分析
 
+##### Netlists and signal paths
+
 | 工具 | 动机 | 依赖（输入来自） | 被依赖（输出供） |
 |---|---|---|---|
 | `export_project_netlist` | 查看/导出工程网表 | open_edi_project | simulate_netlist |
@@ -1017,6 +1072,8 @@ else:                                 # 两者都没有
 
 #### 模型库 / 原理图库
 
+##### Model and schematic libraries
+
 | 工具 | 动机 | 依赖（输入来自） | 被依赖（输出供） |
 |---|---|---|---|
 | `replace_schematic_components_from_csv` | 批量替换元件模型（CSV 驱动） | CSV 文件 | — |
@@ -1024,6 +1081,8 @@ else:                                 # 两者都没有
 | `search_public_models` / `search_personal_models` | 从公共/个人模型库选型 | sub_type | 选型、add_performance_component |
 | `add_performance_component` | 把模型库 Component 放进原理图 | 模型库 Component UUID | — |
 #### 软 IP
+
+##### Soft IP design
 
 | 工具 | 动机 | 依赖（输入来自） | 被依赖（输出供） |
 |---|---|---|---|
@@ -1106,6 +1165,14 @@ else:                                 # 两者都没有
 | `filter_order_lowpass` / `_highpass` / `_bandpass` / `_bandstop` | 评估滤波器需要几阶 | 频率 + 抑制指标 | — |
 | `wilkinson_marchand_order` | 估计功分器/巴伦节数 | 频率比 + 隔离度 | — |
 | `calculate_cascade` / `calculate_rf_dynamic_range` / `analyze_mixer_spur` | 链路级联/动态范围/杂散分析 | 链路参数 | — |
+
+#### 工具发现与参数说明
+
+##### Tool discovery and schemas
+
+`describe_tool` 从当前可见的工具注册表提取公开 schema、完整 docstring 和示例。
+传确切工具名时直接返回详情，传能力关键词时按关键词检索候选，传空名称时按领域列出工具。
+参数表和示例供调用方构造请求，运行依赖则由 `check_tool_readiness` 单独检查。
 
 ---
 

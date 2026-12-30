@@ -8,129 +8,129 @@
 
 共 123 个工具：
 
-- `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
-- `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
-- `add_wire` — 连接指定工程对应原理图中的两个器件的指定引脚，按需创建或合并网段并保存。
-- `analyze_image` — 调用视觉模型分析本地图片（⚠️ 结果可能编造——实测把电路原理图认成加法器；只作粗看，不得作工程结论）。
-- `analyze_mixer_spur` — 混频杂散分析：枚举 m×源频 ± n×LO 的杂散组合，判断是否落入目标输出频带。
-- `analyze_variables` — 分析工程中的变量定义、引用与 Sweep 扫描配置。改完变量想确认谁在引用、扫参配了啥时用。
-- `attach_out_component` — 为目标器件引脚挂载一个 Out 器件，并自动连线，这个器件的作用相当于 ADS 中的 Wire/Pin label。
-- `batch_query_component_rf_params` — 按器件型号字符串列表批量查询模型的频率、增益、回波损耗、抑制、P-1、Psat、隔离、插损、衰减等信息，返回对齐到输入顺序的结果。
-- `build_laspcem_report` — 给已求解的 .sem 工程建 S 参数网络报告（没求解就返回 SOLVE_REQUIRED）。
-- `calculate_cascade` — 多级射频链路的级联增益 / 噪声系数（Friis）/ 输出 P1dB / 输出 IP3。
-- `calculate_rf_dynamic_range` — 计算射频链路的灵敏度(S)与压缩受限动态范围(DR)。给定噪声系数与输入 P1dB，可传目标动态范围验达标。
-- `calculate_transline` — 计算传输线的特性阻抗或线宽（微带 / 带状 / 接地共面波导 / 同轴）。
-- `cancel_mixer_simulation` — 取消排队中的混频仿真任务。已经开始执行的任务继续运行。
-- `capture_schematic` — 截取工程原理图为图片，返回 PNG 路径（需 EDI gRPC 在线）。用于视觉核对布局；字段级校验改动用 get_schematic_component_info。
-- `check_snp_spec` — 按频段和上下限验收 Touchstone S 参数，返回逐条结论、最差频点和达标余量。
-- `check_tool_readiness` — 按工具查询运行条件，例如引擎连接、程序路径、队列余量和待验证的许可，供执行前排查。
-- `clear_schematic` — 清空工程原理图全部器件和网段并保存（破坏性，需 confirm_clear=True 才执行）。
-- `close_edi_project` — ⚠️ 关闭当前 .epp 工程（未保存改动会丢）。打开用 open_edi_project；只是想看状态用 get_project_summary。
-- `close_hfss_project` — 关闭 AEDT **工程**（File → Close Project）：不退出 AEDT、绝不杀进程。
-- `close_laspcem_project` — 关闭在 LASPCEM 中打开某个 .sem 的 GUI 实例（等价于关窗口）。
-- `compare_simulation_results` — 比较 2-8 个 RAW 里的同一条曲线并出对比图。曲线名用 curve 参数（先 list_result_curves 拿准确名）。
-- `compare_snp` — 把多个 sNp 文件对齐到同一频率网格，按端口数出全部 S(i,j) 对比曲线与 CSV（可选重归一化）。
-- `create_project` — 创建新的 EDI 工程（不显示创建向导、不自动打开）。建完用 open_edi_project 打开。
-- `create_workspace` — 创建一个新的工作区（不切换过去）。要切换用 switch_workspace，查当前工作区用 get_current_workspace_path。
-- `cst_export_farfield` — 异步导出 CST 模型的远场方向图为 ASCII .txt（自动判断是否已求解）：立即返回 task_id，用 cst_export_farfield_query 查进度和结果。
-- `cst_export_farfield_query` — 查询远场导出任务：返回进度，完成时附带 farfield_txts + artifacts 与可点链接。
-- `cst_export_snp` — 同步导出 CST 的 S 参数为 .sNp（阻塞等完成后返回文件路径）。
-- `cst_get_model_info` — 只读查看 CST 模型状态：是否已解、是否解包、端口数、远场监视器有无。
-- `cst_list_results` — 列出 CST 模型结果树里的全部条目（S 参数 / 远场等）与监视器。
-- `cst_open_project` — 打开并保存 CST 模型（= 解包归档文件），不求解。归档 .cst 求解/导出前必先解包。
-- `cst_plot_farfield` — 把 CST 远场 ASCII .txt 画成方向图（极坐标切面 + 直角曲线各一张 PNG）。
-- `cst_scan_folder` — 批量体检 .cst 模型（传目录扫全部，或传单个文件只扫那一个；只读、不解算、不开会话），一次返回求解/端口/监视器状态。
-- `cst_solve_async` — 异步求解 CST 模型（.cst），立即返回 task_id。
-- `cst_solve_query` — 查询 CST 求解任务进度（配合 cst_solve_async 拿到的 task_id）。
-- `cst_task_cancel` — ⚠️ 取消一个 CST 异步任务：会终止运行中的求解，未导出的结果作废，CST 引擎进程未必立即释放。
-- `cst_task_list` — 列出当前所有 CST 异步任务（求解 / 导出）及状态，无需参数直接调。查单个任务进度用 cst_solve_query / cst_export_farfield_query。
-- `delete_component_from_schematic` — 按实例名删除原理图器件及其连接线（不可撤销，断开的连接需用 add_wire 重连）。
-- `delete_wire` — 删除指定工程内两个器件指定引脚之间的直连线段，保留器件和其余连线。
-- `describe_tool` — 查工具或 prompt 的参数/示例，或按能力关键词找工具（留空 name=列全部）；先查它，别猜也别读源码。
-- `design_chip` — 用户输入指标来设计 CST 天线模型（中心频率）、HFSS 带通滤波器（中心频率，相对带宽）、低通滤波器（截止频率）、负载（中心频率）等电路指标，获取相应的模型文件。
-- `design_matching_network` — L 型匹配网络合成：已知源/负载实阻抗与频率，给出两元件匹配网络（低通/高通两解）。
-- `design_schematic_topology` — 用户输入指标来设计电路拓扑（收发组件、滤波器、天线等），自动创建并打开新工程。
-- `design_wilkinson` — 设计多级威尔金森功分器（只算尺寸、不建原理图）。给定基板 h/er、中心频率 f0、级数，返回各级线宽/线长与隔离电阻。
-- `draw_chart` — 把一组或多组 XY 数据绘制为曲线图并保存为图片（PNG/JPG，固定 1600×1000）。
-- `export_hfss_snp` — 导出 HFSS 已求解的 S 参数为 Touchstone 文件（.sNp）。前置：工程需已求解（先 start_hfss_analysis_async 求解出 Success 证据），否则返回 SOLVE_REQUIRED。
-- `export_laspcem_snp` — 导出 .sem 工程的 S 参数为 Touchstone 文件（后缀按端口数落成标准 .s<S>p）。
-- `export_project_netlist` — 查看 .epp 工程的网表；成功时网表文件路径在 details.netlist_path（统一信封顶层 result_path 为空，属正常）。
-- `export_schematic_components_to_csv` — 将工程原理图中的有效器件信息导出为 CSV，用于器件替换和 replace_schematic_components_from_csv 接口配对使用，不单独使用。
-- `export_simulation_report` — 将提取的各链路参数数据（JSON）导出成正式报告(PDF/DOCX/report.json)。
-- `fetch_artifact` — 把本机产物文件注册成可下载 URL（仿真结果 / SNP / RAW / 图 / 报告 / 任意文件）。
-- `filter_order_bandpass` — 带通阶数估算：通带 f_p1~f_p2、阻带在两侧，返回阶数与传输零点。低通/高通/带阻分别用 filter_order_lowpass/highpass/bandstop。
-- `filter_order_bandstop` — 带阻阶数估算：阻带是 f_s1~f_s2 这一段，返回阶数与陷波零点。低通用 filter_order_lowpass、高通用 filter_order_highpass。
-- `filter_order_highpass` — 高通阶数估算：通带自 f_p 向上、阻带在 f_p 之下，返回阶数与传输零点。低通用 filter_order_lowpass、带阻用 filter_order_bandstop。
-- `filter_order_lowpass` — 低通阶数估算：通带到 f_p、阻带在 f_p 之上，返回阶数与传输零点。高通用 filter_order_highpass、带阻用 filter_order_bandstop。
-- `find_netlist_paths` — 寻路（仅限 TR 收发链路，不支持混频链路）：给定网表 + 原理图 + 有向端口对，枚举每个端口对的全部信号路径，并给出每条路径上每个开关的目标 Bits。
-- `get_components_static_params` — 查询器件的重量、尺寸、封装、所属厂商、成本等，传入参数 component_uuids 从 list_schematic_components 或者 get_schematic_component_info 接口返回的 component_uuid 获得。
-- `get_current_workspace_path` — 查询 EDI 当前实际加载的工作区目录。需要知道工程落在哪个工作区、或切换前确认当前位置时用。
-- `get_current_workspace_summary` — 获取当前工作区概要：工程列表与本地性能模型（uuid / 子类型 / 型号）。
-- `get_hfss_analysis_status` — 查询 HFSS 异步仿真状态（默认只读本地，不访问 AEDT）。要实时刷新 AEDT 运行状态须传 refresh_from_aedt=True。
-- `get_hfss_project_info` — 查询当前 AEDT 打开的项目和活动设计（纯查询，不启动 AEDT）。查项目/设计名用它；查 HFSS 仿真任务进度用 get_hfss_analysis_status。
-- `get_hfss_solve_logs` — 获取 HFSS 仿真任务的 Message Manager 日志。
-- `get_laspcem_setup` — 读取 .sem 工程当前配置的求解设置参数（cem.EditSolution 那套键，约 64 个）。
-- `get_mixer_simulation_status` — 查询混频任务状态，默认返回摘要。可取完整结果，实时记录失效时自动查历史。
-- `get_model_category_params` — 获取模型库全部子类及参数列表（search_public_models/search_personal_models 的前置：拿 sub_type 与参数 id）。
-- `get_project_summary` — 获取 .epp 工程概览：元数据、原理图文件路径、最近结果文件路径。注意：该接口只判断有无仿真结果，禁止解析 raw 文件。
-- `get_schematic_component_info` — 按实例名查询器件参数与几何：支持单个名称或名称列表（批量）。
-- `get_schematic_layout_endpoints` — 获取原理图每条链路的可选布局端点（TermG / P_nToneG 器件），为 run_schematic_layout 提供起点候选。
-- `get_service_logs` — 读取日志，检查运行异常（含 ERROR/WARN/异常堆栈分析）。
-- `get_service_status` — 查询 EDI gRPC 通道和队列占用，或指定工具名检查该工具的运行条件。
-- `get_signal_chain` — 追踪工程原理图的信号链路（从源到负载）。不确定链路走向时先用，再决定测哪两个端口。
-- `get_simulation_async_result` — 获取异步仿真最终结果，完整仿真日志在 ads_output 字段。运行中返回部分日志，完成后返回完整结果。
-- `get_simulation_async_status` — 查询异步仿真状态，可按需返回实时日志。
-- `get_simulation_component_schema` — 查询SParameter/HarmonicBalance/XDB/ParameterSweep/var控件的参数说明，用于指导在使用update_components_from_schematic时的传参设置。
-- `hfss_task_cancel` — ⚠️ 取消一个 HFSS 异步任务（尽力终止运行中的仿真）。
-- `hfss_task_list` — 列出当前所有 HFSS 异步任务及状态，无需参数直接调。查单个任务进度用 get_hfss_analysis_status。
-- `import_aedt_as_sem` — 把 ANSYS HFSS `.aedt` 导入 LASPCEM 并生成 `.sem` 工程（等价于 GUI 的 Import）。
-- `laspcem_cleanup_orphans` — 清理残留的 LASPCEM 进程（GUI / mpiexec / phofem / MPI 代理）。
-- `laspcem_solve_query` — 查询 LASPCEM 求解任务（配合 run_laspcem_solve_async 的 task_id）。
-- `laspcem_task_cancel` — 取消 LASPCEM 求解任务（求解/导出/建报告 任一阶段都能取消）。
-- `laspcem_task_list` — 列出 LASPCEM 后台任务（含 operation=solve、phase、steps、状态与耗时）。
-- `launch_aedt` — 启动 AEDT（不打开项目）。已运行时跳过启动、返回状态（含 COM 就绪）。
-- `launch_edi` — 启动 EDI 客户端并等待 gRPC 就绪。已运行时跳过启动。
-- `launch_laspcem` — 启动 LASPCEM 电磁仿真软件。已运行时返回状态，不重复启动。
-- `list_eda_tasks` — 列出当前所有 EDI/ADS 异步仿真任务，可选按状态过滤，无需参数直接调。只管 EDI 侧任务——CST / HFSS / LASPCEM 各有自己的 task_list（cst_task_list / hfss_task_list / laspcem_task_list）；查单个用 get_simulation_async_status。
-- `list_epp_projects` — 扫描指定文件夹中的 .epp 工程文件，该接口用于扫描工作区外的工程文件，工作区内工程可通过 GET_CURRENT_WORKSPACE_SUMMARY 获取。
-- `list_ideal_components` — 列出EDI软件内置器件类型及其简要说明，是add_ideal_component接口调用的前置步骤。
-- `list_result_curves` — 调用引擎原生 `--curve-info` 列出 RAW 中可用的「依赖 → 曲线名 + 可用单位」。
-- `list_schematic_components` — 列出当前原理图上存在的所有器件及器件对应参数，参数包括器件属性和位置几何信息。
-- `list_simulation_history` — 查询 EDI、HFSS、CST、LASPCEM 和混频异步任务历史，含状态和产物路径，支持跨重启查询。
-- `load_schematic_from_file` — 使用指定的 schematic.ep 文件替换当前原理图内容（整图覆盖，原内容丢失）。
-- `modeling_cancel` — 取消一个建模任务。需使用发起 modeling_run 时的 client_uuid 发起请求。
-- `modeling_capabilities` — 查询建模能力范围。返回：器件总类与子类、支持的模型类型（fitting / parametric）、各器件类型的参数 schema。
-- `modeling_get` — 查器件型号的建模属性信息：默认符号 UUID、参数结构（每项带名称/单位/可选单位/当前值）。
-- `modeling_get_input_spec` — 查建模需要哪些数据文件及约束：available_data 列出每个数据项（键/格式/是否必填/模板）。
-- `modeling_list_tasks` — 列出当前进程内的建模任务。可按状态过滤；返回状态、进度、模型名。注意：任务列表仅存于内存，服务重启即清空。
-- `modeling_run` — 提交建模任务（异步），立即返回 task_id，用 modeling_status 查进度、modeling_cancel 取消。
-- `modeling_status` — 查建模进度和结果。运行中返回 progress/log_tail，完成后返回 component_path / component_uuid / model_json / fitness_error。
-- `open_document` — 打开本地文档：link 模式生成 HTTP 链接，local 模式用系统默认程序打开。
-- `open_edi_project` — 打开 .epp 工程（会切换 EDI 当前工程；同目录需有 schematics/main/schematic.ep）。关闭用 close_edi_project。
-- `open_hfss_project` — 启动 AEDT 并打开 .aedt 项目（COM 附着优先，subprocess 单次启动兜底）。
-- `open_laspcem_project` — 在 LASPCEM 中打开 .sem 工程文件（GUI 打开与后台求解互斥，先求解后打开）。
-- `preflight_mixer_simulation` — 只读预检混频参数、网表端口和控制项，以及 EDI、仿真程序和 ADS 安装环境。
-- `quit_aedt` — 退出 AEDT **程序**（关掉整个 AEDT 窗口、收掉进程）：不是关工程。
-- `replace_port_component` — 将原理图中的端口器件替换为另一种类型（TermG↔P_nToneG，会改变端口定义与连线）。
-- `replace_schematic_components_from_csv` — 按 CSV 批量替换工程原理图下的器件。先用 export_schematic_components_to_csv 导出、改好后传回。
-- `run_laspcem_solve_async` — 提交 LASPCEM 求解任务（异步，立即返回 task_id）。
-- `run_laspcem_solve_batch_async` — 批量求解 + 导出：一次提交多个 .sem（如 import_aedt_as_sem 返回的 sem_paths），串行跑完逐个出 sNp。
-- `run_mixer_simulation` — 执行混频链路仿真（上下变频、多通道、独立扫 LO，14 个指标）。纯射频链路使用 run_tr_simulation。
-- `run_schematic_layout` — 按指定端点执行原理图优化布局（器件重排布 + 网络重布线 + 保存工程）。
-- `run_tr_simulation` — 跑 TR 收发链路仿真（纯链路：增益/噪声/P−1dB，不含混频器与变频）。有混频/本振/镜像指标请用 run_mixer_simulation。
-- `search_personal_models` — 个人模型库检索（自己导入的件）：按子类列出型号与参数。官方件在公共库，用 search_public_models。
-- `search_public_models` — 公共模型库检索（官方件）：按子类列出型号与参数。自己导入的件在个人库，用 search_personal_models。
-- `set_component_active_state` — 确定性设置器件状态为 NORMAL（激活状态）、DISABLED（禁用状态）或 SHORTED（短路状态）。
-- `show_image` — 读取本地图片，返回标准 MCP ImageContent 和本地路径。
-- `simulate_netlist` — 仿真指定 netlist.log 文件，不需打开 .epp 工程。返回 RAW 结果+日志。
-- `start_hfss_analysis_async` — 异步启动 HFSS Setup 仿真，立即返回 task_id。
-- `start_mixer_simulation_async` — 异步提交混频仿真，返回 task_id。用 get_mixer_simulation_status 查询进度和结果。
-- `start_simulation_async` — 启动异步仿真，立即返回 task_id 供 get_simulation_async_status 查进度；仿真日志在结果查询的 ads_output 字段。
-- `switch_workspace` — ⚠️ 立即切换当前工作区，当前正在进行的任务要及时关闭保存，避免丢失。
-- `turbocharts_convert` — ADS RAW 转曲线图+CSV（SP/HB/XDB）；linename 为「单位_线段名」，多条用 & 分隔。返回含引擎原始输出（stderr/command_runs/engine_report）与 log_path（原文已落盘）；**回复时必须把引擎原文与 warnings 原样转述给用户，不得只回一句 message**。
-- `update_components_from_schematic` — 按实例名更新器件参数，SParameter/HarmonicBalance/XDB 器件调用 get_simulation_component_schema 指导修改，其他器件参数修改需在 get_schematic_component_info 列表中。
-- `update_schematic_components_transform` — 批量设置原理图器件的位置、旋转角度和镜像状态（对齐/挪位/批量旋转镜像；坐标为场景值，按 12.5 网格吸附）。
-- `wilkinson_marchand_order` — 估计 Wilkinson 功分器 / Marchand 巴伦的节数（阶数）。
+- [`add_ideal_component`](TOOLS_API.md#add_ideal_component) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
+- [`add_performance_component`](TOOLS_API.md#add_performance_component) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
+- [`add_wire`](TOOLS_API.md#add_wire) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 连接指定工程对应原理图中的两个器件的指定引脚，按需创建或合并网段并保存。
+- [`analyze_image`](TOOLS_API.md#analyze_image) · [实现原理](IMPLEMENTATION.md#images-and-documents) — 调用视觉模型分析本地图片（⚠️ 结果可能编造——实测把电路原理图认成加法器；只作粗看，不得作工程结论）。
+- [`analyze_mixer_spur`](TOOLS_API.md#analyze_mixer_spur) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 混频杂散分析：枚举 m×源频 ± n×LO 的杂散组合，判断是否落入目标输出频带。
+- [`analyze_variables`](TOOLS_API.md#analyze_variables) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 分析工程中的变量定义、引用与 Sweep 扫描配置。改完变量想确认谁在引用、扫参配了啥时用。
+- [`attach_out_component`](TOOLS_API.md#attach_out_component) · [实现原理](IMPLEMENTATION.md#simulation-components) — 为目标器件引脚挂载一个 Out 器件，并自动连线，这个器件的作用相当于 ADS 中的 Wire/Pin label。
+- [`batch_query_component_rf_params`](TOOLS_API.md#batch_query_component_rf_params) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 按器件型号字符串列表批量查询模型的频率、增益、回波损耗、抑制、P-1、Psat、隔离、插损、衰减等信息，返回对齐到输入顺序的结果。
+- [`build_laspcem_report`](TOOLS_API.md#build_laspcem_report) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 给已求解的 .sem 工程建 S 参数网络报告（没求解就返回 SOLVE_REQUIRED）。
+- [`calculate_cascade`](TOOLS_API.md#calculate_cascade) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 多级射频链路的级联增益 / 噪声系数（Friis）/ 输出 P1dB / 输出 IP3。
+- [`calculate_rf_dynamic_range`](TOOLS_API.md#calculate_rf_dynamic_range) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 计算射频链路的灵敏度(S)与压缩受限动态范围(DR)。给定噪声系数与输入 P1dB，可传目标动态范围验达标。
+- [`calculate_transline`](TOOLS_API.md#calculate_transline) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 计算传输线的特性阻抗或线宽（微带 / 带状 / 接地共面波导 / 同轴）。
+- [`cancel_mixer_simulation`](TOOLS_API.md#cancel_mixer_simulation) · [实现原理](IMPLEMENTATION.md#mixer-preflight-and-tasks) — 取消排队中的混频仿真任务。已经开始执行的任务继续运行。
+- [`capture_schematic`](TOOLS_API.md#capture_schematic) · [实现原理](IMPLEMENTATION.md#design-export-and-models) — 截取工程原理图为图片，返回 PNG 路径（需 EDI gRPC 在线）。用于视觉核对布局；字段级校验改动用 get_schematic_component_info。
+- [`check_snp_spec`](TOOLS_API.md#check_snp_spec) · [实现原理](IMPLEMENTATION.md#touchstone-comparison-and-verification) — 按频段和上下限验收 Touchstone S 参数，返回逐条结论、最差频点和达标余量。
+- [`check_tool_readiness`](TOOLS_API.md#check_tool_readiness) · [实现原理](IMPLEMENTATION.md#startup-and-diagnostics) — 按工具查询运行条件，例如引擎连接、程序路径、队列余量和待验证的许可，供执行前排查。
+- [`clear_schematic`](TOOLS_API.md#clear_schematic) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 清空工程原理图全部器件和网段并保存（破坏性，需 confirm_clear=True 才执行）。
+- [`close_edi_project`](TOOLS_API.md#close_edi_project) · [实现原理](IMPLEMENTATION.md#edi-project-management) — ⚠️ 关闭当前 .epp 工程（未保存改动会丢）。打开用 open_edi_project；只是想看状态用 get_project_summary。
+- [`close_hfss_project`](TOOLS_API.md#close_hfss_project) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 关闭 AEDT **工程**（File → Close Project）：不退出 AEDT、绝不杀进程。
+- [`close_laspcem_project`](TOOLS_API.md#close_laspcem_project) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 关闭在 LASPCEM 中打开某个 .sem 的 GUI 实例（等价于关窗口）。
+- [`compare_simulation_results`](TOOLS_API.md#compare_simulation_results) · [实现原理](IMPLEMENTATION.md#raw-charts) — 比较 2-8 个 RAW 里的同一条曲线并出对比图。曲线名用 curve 参数（先 list_result_curves 拿准确名）。
+- [`compare_snp`](TOOLS_API.md#compare_snp) · [实现原理](IMPLEMENTATION.md#touchstone-comparison-and-verification) — 把多个 sNp 文件对齐到同一频率网格，按端口数出全部 S(i,j) 对比曲线与 CSV（可选重归一化）。
+- [`create_project`](TOOLS_API.md#create_project) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 创建新的 EDI 工程（不显示创建向导、不自动打开）。建完用 open_edi_project 打开。
+- [`create_workspace`](TOOLS_API.md#create_workspace) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 创建一个新的工作区（不切换过去）。要切换用 switch_workspace，查当前工作区用 get_current_workspace_path。
+- [`cst_export_farfield`](TOOLS_API.md#cst_export_farfield) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 异步导出 CST 模型的远场方向图为 ASCII .txt（自动判断是否已求解）：立即返回 task_id，用 cst_export_farfield_query 查进度和结果。
+- [`cst_export_farfield_query`](TOOLS_API.md#cst_export_farfield_query) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 查询远场导出任务：返回进度，完成时附带 farfield_txts + artifacts 与可点链接。
+- [`cst_export_snp`](TOOLS_API.md#cst_export_snp) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 同步导出 CST 的 S 参数为 .sNp（阻塞等完成后返回文件路径）。
+- [`cst_get_model_info`](TOOLS_API.md#cst_get_model_info) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 只读查看 CST 模型状态：是否已解、是否解包、端口数、远场监视器有无。
+- [`cst_list_results`](TOOLS_API.md#cst_list_results) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 列出 CST 模型结果树里的全部条目（S 参数 / 远场等）与监视器。
+- [`cst_open_project`](TOOLS_API.md#cst_open_project) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 打开并保存 CST 模型（= 解包归档文件），不求解。归档 .cst 求解/导出前必先解包。
+- [`cst_plot_farfield`](TOOLS_API.md#cst_plot_farfield) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 把 CST 远场 ASCII .txt 画成方向图（极坐标切面 + 直角曲线各一张 PNG）。
+- [`cst_scan_folder`](TOOLS_API.md#cst_scan_folder) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 批量体检 .cst 模型（传目录扫全部，或传单个文件只扫那一个；只读、不解算、不开会话），一次返回求解/端口/监视器状态。
+- [`cst_solve_async`](TOOLS_API.md#cst_solve_async) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 异步求解 CST 模型（.cst），立即返回 task_id。
+- [`cst_solve_query`](TOOLS_API.md#cst_solve_query) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 查询 CST 求解任务进度（配合 cst_solve_async 拿到的 task_id）。
+- [`cst_task_cancel`](TOOLS_API.md#cst_task_cancel) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — ⚠️ 取消一个 CST 异步任务：会终止运行中的求解，未导出的结果作废，CST 引擎进程未必立即释放。
+- [`cst_task_list`](TOOLS_API.md#cst_task_list) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 列出当前所有 CST 异步任务（求解 / 导出）及状态，无需参数直接调。查单个任务进度用 cst_solve_query / cst_export_farfield_query。
+- [`delete_component_from_schematic`](TOOLS_API.md#delete_component_from_schematic) · [实现原理](IMPLEMENTATION.md#simulation-components) — 按实例名删除原理图器件及其连接线（不可撤销，断开的连接需用 add_wire 重连）。
+- [`delete_wire`](TOOLS_API.md#delete_wire) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 删除指定工程内两个器件指定引脚之间的直连线段，保留器件和其余连线。
+- [`describe_tool`](TOOLS_API.md#describe_tool) · [实现原理](IMPLEMENTATION.md#tool-discovery-and-schemas) — 查工具或 prompt 的参数/示例，或按能力关键词找工具（留空 name=列全部）；先查它，别猜也别读源码。
+- [`design_chip`](TOOLS_API.md#design_chip) · [实现原理](IMPLEMENTATION.md#soft-ip-design) — 用户输入指标来设计 CST 天线模型（中心频率）、HFSS 带通滤波器（中心频率，相对带宽）、低通滤波器（截止频率）、负载（中心频率）等电路指标，获取相应的模型文件。
+- [`design_matching_network`](TOOLS_API.md#design_matching_network) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — L 型匹配网络合成：已知源/负载实阻抗与频率，给出两元件匹配网络（低通/高通两解）。
+- [`design_schematic_topology`](TOOLS_API.md#design_schematic_topology) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 用户输入指标来设计电路拓扑（收发组件、滤波器、天线等），自动创建并打开新工程。
+- [`design_wilkinson`](TOOLS_API.md#design_wilkinson) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 设计多级威尔金森功分器（只算尺寸、不建原理图）。给定基板 h/er、中心频率 f0、级数，返回各级线宽/线长与隔离电阻。
+- [`draw_chart`](TOOLS_API.md#draw_chart) · [实现原理](IMPLEMENTATION.md#standalone-simulation-programs) — 把一组或多组 XY 数据绘制为曲线图并保存为图片（PNG/JPG，固定 1600×1000）。
+- [`export_hfss_snp`](TOOLS_API.md#export_hfss_snp) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 导出 HFSS 已求解的 S 参数为 Touchstone 文件（.sNp）。前置：工程需已求解（先 start_hfss_analysis_async 求解出 Success 证据），否则返回 SOLVE_REQUIRED。
+- [`export_laspcem_snp`](TOOLS_API.md#export_laspcem_snp) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 导出 .sem 工程的 S 参数为 Touchstone 文件（后缀按端口数落成标准 .s&lt;S&gt;p）。
+- [`export_project_netlist`](TOOLS_API.md#export_project_netlist) · [实现原理](IMPLEMENTATION.md#design-export-and-models) — 查看 .epp 工程的网表；成功时网表文件路径在 details.netlist_path（统一信封顶层 result_path 为空，属正常）。
+- [`export_schematic_components_to_csv`](TOOLS_API.md#export_schematic_components_to_csv) · [实现原理](IMPLEMENTATION.md#design-export-and-models) — 将工程原理图中的有效器件信息导出为 CSV，用于器件替换和 replace_schematic_components_from_csv 接口配对使用，不单独使用。
+- [`export_simulation_report`](TOOLS_API.md#export_simulation_report) · [实现原理](IMPLEMENTATION.md#standalone-simulation-programs) — 将提取的各链路参数数据（JSON）导出成正式报告(PDF/DOCX/report.json)。
+- [`fetch_artifact`](TOOLS_API.md#fetch_artifact) · [实现原理](IMPLEMENTATION.md#artifact-delivery) — 把本机产物文件注册成可下载 URL（仿真结果 / SNP / RAW / 图 / 报告 / 任意文件）。
+- [`filter_order_bandpass`](TOOLS_API.md#filter_order_bandpass) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 带通阶数估算：通带 f_p1&#126;f_p2、阻带在两侧，返回阶数与传输零点。低通/高通/带阻分别用 filter_order_lowpass/highpass/bandstop。
+- [`filter_order_bandstop`](TOOLS_API.md#filter_order_bandstop) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 带阻阶数估算：阻带是 f_s1&#126;f_s2 这一段，返回阶数与陷波零点。低通用 filter_order_lowpass、高通用 filter_order_highpass。
+- [`filter_order_highpass`](TOOLS_API.md#filter_order_highpass) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 高通阶数估算：通带自 f_p 向上、阻带在 f_p 之下，返回阶数与传输零点。低通用 filter_order_lowpass、带阻用 filter_order_bandstop。
+- [`filter_order_lowpass`](TOOLS_API.md#filter_order_lowpass) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 低通阶数估算：通带到 f_p、阻带在 f_p 之上，返回阶数与传输零点。高通用 filter_order_highpass、带阻用 filter_order_bandstop。
+- [`find_netlist_paths`](TOOLS_API.md#find_netlist_paths) · [实现原理](IMPLEMENTATION.md#standalone-simulation-programs) — 寻路（仅限 TR 收发链路，不支持混频链路）：给定网表 + 原理图 + 有向端口对，枚举每个端口对的全部信号路径，并给出每条路径上每个开关的目标 Bits。
+- [`get_components_static_params`](TOOLS_API.md#get_components_static_params) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 查询器件的重量、尺寸、封装、所属厂商、成本等，传入参数 component_uuids 从 list_schematic_components 或者 get_schematic_component_info 接口返回的 component_uuid 获得。
+- [`get_current_workspace_path`](TOOLS_API.md#get_current_workspace_path) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 查询 EDI 当前实际加载的工作区目录。需要知道工程落在哪个工作区、或切换前确认当前位置时用。
+- [`get_current_workspace_summary`](TOOLS_API.md#get_current_workspace_summary) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 获取当前工作区概要：工程列表与本地性能模型（uuid / 子类型 / 型号）。
+- [`get_hfss_analysis_status`](TOOLS_API.md#get_hfss_analysis_status) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 查询 HFSS 异步仿真状态（默认只读本地，不访问 AEDT）。要实时刷新 AEDT 运行状态须传 refresh_from_aedt=True。
+- [`get_hfss_project_info`](TOOLS_API.md#get_hfss_project_info) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 查询当前 AEDT 打开的项目和活动设计（纯查询，不启动 AEDT）。查项目/设计名用它；查 HFSS 仿真任务进度用 get_hfss_analysis_status。
+- [`get_hfss_solve_logs`](TOOLS_API.md#get_hfss_solve_logs) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 获取 HFSS 仿真任务的 Message Manager 日志。
+- [`get_laspcem_setup`](TOOLS_API.md#get_laspcem_setup) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 读取 .sem 工程当前配置的求解设置参数（cem.EditSolution 那套键，约 64 个）。
+- [`get_mixer_simulation_status`](TOOLS_API.md#get_mixer_simulation_status) · [实现原理](IMPLEMENTATION.md#mixer-preflight-and-tasks) — 查询混频任务状态，默认返回摘要。可取完整结果，实时记录失效时自动查历史。
+- [`get_model_category_params`](TOOLS_API.md#get_model_category_params) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 获取模型库全部子类及参数列表（search_public_models/search_personal_models 的前置：拿 sub_type 与参数 id）。
+- [`get_project_summary`](TOOLS_API.md#get_project_summary) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 获取 .epp 工程概览：元数据、原理图文件路径、最近结果文件路径。注意：该接口只判断有无仿真结果，禁止解析 raw 文件。
+- [`get_schematic_component_info`](TOOLS_API.md#get_schematic_component_info) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 按实例名查询器件参数与几何：支持单个名称或名称列表（批量）。
+- [`get_schematic_layout_endpoints`](TOOLS_API.md#get_schematic_layout_endpoints) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 获取原理图每条链路的可选布局端点（TermG / P_nToneG 器件），为 run_schematic_layout 提供起点候选。
+- [`get_service_logs`](TOOLS_API.md#get_service_logs) · [实现原理](IMPLEMENTATION.md#service-logs) — 读取日志，检查运行异常（含 ERROR/WARN/异常堆栈分析）。
+- [`get_service_status`](TOOLS_API.md#get_service_status) · [实现原理](IMPLEMENTATION.md#startup-and-diagnostics) — 查询 EDI gRPC 通道和队列占用，或指定工具名检查该工具的运行条件。
+- [`get_signal_chain`](TOOLS_API.md#get_signal_chain) · [实现原理](IMPLEMENTATION.md#netlists-and-signal-paths) — 追踪工程原理图的信号链路（从源到负载）。不确定链路走向时先用，再决定测哪两个端口。
+- [`get_simulation_async_result`](TOOLS_API.md#get_simulation_async_result) · [实现原理](IMPLEMENTATION.md#edi-simulations) — 获取异步仿真最终结果，完整仿真日志在 ads_output 字段。运行中返回部分日志，完成后返回完整结果。
+- [`get_simulation_async_status`](TOOLS_API.md#get_simulation_async_status) · [实现原理](IMPLEMENTATION.md#edi-simulations) — 查询异步仿真状态，可按需返回实时日志。
+- [`get_simulation_component_schema`](TOOLS_API.md#get_simulation_component_schema) · [实现原理](IMPLEMENTATION.md#simulation-components) — 查询SParameter/HarmonicBalance/XDB/ParameterSweep/var控件的参数说明，用于指导在使用update_components_from_schematic时的传参设置。
+- [`hfss_task_cancel`](TOOLS_API.md#hfss_task_cancel) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — ⚠️ 取消一个 HFSS 异步任务（尽力终止运行中的仿真）。
+- [`hfss_task_list`](TOOLS_API.md#hfss_task_list) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 列出当前所有 HFSS 异步任务及状态，无需参数直接调。查单个任务进度用 get_hfss_analysis_status。
+- [`import_aedt_as_sem`](TOOLS_API.md#import_aedt_as_sem) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 把 ANSYS HFSS `.aedt` 导入 LASPCEM 并生成 `.sem` 工程（等价于 GUI 的 Import）。
+- [`laspcem_cleanup_orphans`](TOOLS_API.md#laspcem_cleanup_orphans) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 清理残留的 LASPCEM 进程（GUI / mpiexec / phofem / MPI 代理）。
+- [`laspcem_solve_query`](TOOLS_API.md#laspcem_solve_query) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 查询 LASPCEM 求解任务（配合 run_laspcem_solve_async 的 task_id）。
+- [`laspcem_task_cancel`](TOOLS_API.md#laspcem_task_cancel) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 取消 LASPCEM 求解任务（求解/导出/建报告 任一阶段都能取消）。
+- [`laspcem_task_list`](TOOLS_API.md#laspcem_task_list) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 列出 LASPCEM 后台任务（含 operation=solve、phase、steps、状态与耗时）。
+- [`launch_aedt`](TOOLS_API.md#launch_aedt) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 启动 AEDT（不打开项目）。已运行时跳过启动、返回状态（含 COM 就绪）。
+- [`launch_edi`](TOOLS_API.md#launch_edi) · [实现原理](IMPLEMENTATION.md#startup-and-diagnostics) — 启动 EDI 客户端并等待 gRPC 就绪。已运行时跳过启动。
+- [`launch_laspcem`](TOOLS_API.md#launch_laspcem) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 启动 LASPCEM 电磁仿真软件。已运行时返回状态，不重复启动。
+- [`list_eda_tasks`](TOOLS_API.md#list_eda_tasks) · [实现原理](IMPLEMENTATION.md#edi-simulations) — 列出当前所有 EDI/ADS 异步仿真任务，可选按状态过滤，无需参数直接调。只管 EDI 侧任务——CST / HFSS / LASPCEM 各有自己的 task_list（cst_task_list / hfss_task_list / laspcem_task_list）；查单个用 get_simulation_async_status。
+- [`list_epp_projects`](TOOLS_API.md#list_epp_projects) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 扫描指定文件夹中的 .epp 工程文件，该接口用于扫描工作区外的工程文件，工作区内工程可通过 GET_CURRENT_WORKSPACE_SUMMARY 获取。
+- [`list_ideal_components`](TOOLS_API.md#list_ideal_components) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 列出EDI软件内置器件类型及其简要说明，是add_ideal_component接口调用的前置步骤。
+- [`list_result_curves`](TOOLS_API.md#list_result_curves) · [实现原理](IMPLEMENTATION.md#raw-charts) — 调用引擎原生 `--curve-info` 列出 RAW 中可用的「依赖 → 曲线名 + 可用单位」。
+- [`list_schematic_components`](TOOLS_API.md#list_schematic_components) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 列出当前原理图上存在的所有器件及器件对应参数，参数包括器件属性和位置几何信息。
+- [`list_simulation_history`](TOOLS_API.md#list_simulation_history) · [实现原理](IMPLEMENTATION.md#task-recovery) — 查询 EDI、HFSS、CST、LASPCEM 和混频异步任务历史，含状态和产物路径，支持跨重启查询。
+- [`load_schematic_from_file`](TOOLS_API.md#load_schematic_from_file) · [实现原理](IMPLEMENTATION.md#simulation-components) — 使用指定的 schematic.ep 文件替换当前原理图内容（整图覆盖，原内容丢失）。
+- [`modeling_cancel`](TOOLS_API.md#modeling_cancel) · [实现原理](IMPLEMENTATION.md#device-modeling) — 取消一个建模任务。需使用发起 modeling_run 时的 client_uuid 发起请求。
+- [`modeling_capabilities`](TOOLS_API.md#modeling_capabilities) · [实现原理](IMPLEMENTATION.md#device-modeling) — 查询建模能力范围。返回：器件总类与子类、支持的模型类型（fitting / parametric）、各器件类型的参数 schema。
+- [`modeling_get`](TOOLS_API.md#modeling_get) · [实现原理](IMPLEMENTATION.md#device-modeling) — 查器件型号的建模属性信息：默认符号 UUID、参数结构（每项带名称/单位/可选单位/当前值）。
+- [`modeling_get_input_spec`](TOOLS_API.md#modeling_get_input_spec) · [实现原理](IMPLEMENTATION.md#device-modeling) — 查建模需要哪些数据文件及约束：available_data 列出每个数据项（键/格式/是否必填/模板）。
+- [`modeling_list_tasks`](TOOLS_API.md#modeling_list_tasks) · [实现原理](IMPLEMENTATION.md#device-modeling) — 列出当前进程内的建模任务。可按状态过滤；返回状态、进度、模型名。注意：任务列表仅存于内存，服务重启即清空。
+- [`modeling_run`](TOOLS_API.md#modeling_run) · [实现原理](IMPLEMENTATION.md#device-modeling) — 提交建模任务（异步），立即返回 task_id，用 modeling_status 查进度、modeling_cancel 取消。
+- [`modeling_status`](TOOLS_API.md#modeling_status) · [实现原理](IMPLEMENTATION.md#device-modeling) — 查建模进度和结果。运行中返回 progress/log_tail，完成后返回 component_path / component_uuid / model_json / fitness_error。
+- [`open_document`](TOOLS_API.md#open_document) · [实现原理](IMPLEMENTATION.md#images-and-documents) — 打开本地文档：link 模式生成 HTTP 链接，local 模式用系统默认程序打开。
+- [`open_edi_project`](TOOLS_API.md#open_edi_project) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 打开 .epp 工程（会切换 EDI 当前工程；同目录需有 schematics/main/schematic.ep）。关闭用 close_edi_project。
+- [`open_hfss_project`](TOOLS_API.md#open_hfss_project) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 启动 AEDT 并打开 .aedt 项目（COM 附着优先，subprocess 单次启动兜底）。
+- [`open_laspcem_project`](TOOLS_API.md#open_laspcem_project) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 在 LASPCEM 中打开 .sem 工程文件（GUI 打开与后台求解互斥，先求解后打开）。
+- [`preflight_mixer_simulation`](TOOLS_API.md#preflight_mixer_simulation) · [实现原理](IMPLEMENTATION.md#mixer-preflight-and-tasks) — 只读预检混频参数、网表端口和控制项，以及 EDI、仿真程序和 ADS 安装环境。
+- [`quit_aedt`](TOOLS_API.md#quit_aedt) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 退出 AEDT **程序**（关掉整个 AEDT 窗口、收掉进程）：不是关工程。
+- [`replace_port_component`](TOOLS_API.md#replace_port_component) · [实现原理](IMPLEMENTATION.md#simulation-components) — 将原理图中的端口器件替换为另一种类型（TermG↔P_nToneG，会改变端口定义与连线）。
+- [`replace_schematic_components_from_csv`](TOOLS_API.md#replace_schematic_components_from_csv) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 按 CSV 批量替换工程原理图下的器件。先用 export_schematic_components_to_csv 导出、改好后传回。
+- [`run_laspcem_solve_async`](TOOLS_API.md#run_laspcem_solve_async) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 提交 LASPCEM 求解任务（异步，立即返回 task_id）。
+- [`run_laspcem_solve_batch_async`](TOOLS_API.md#run_laspcem_solve_batch_async) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 批量求解 + 导出：一次提交多个 .sem（如 import_aedt_as_sem 返回的 sem_paths），串行跑完逐个出 sNp。
+- [`run_mixer_simulation`](TOOLS_API.md#run_mixer_simulation) · [实现原理](IMPLEMENTATION.md#standalone-simulation-programs) — 执行混频链路仿真（上下变频、多通道、独立扫 LO，14 个指标）。纯射频链路使用 run_tr_simulation。
+- [`run_schematic_layout`](TOOLS_API.md#run_schematic_layout) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 按指定端点执行原理图优化布局（器件重排布 + 网络重布线 + 保存工程）。
+- [`run_tr_simulation`](TOOLS_API.md#run_tr_simulation) · [实现原理](IMPLEMENTATION.md#standalone-simulation-programs) — 跑 TR 收发链路仿真（纯链路：增益/噪声/P−1dB，不含混频器与变频）。有混频/本振/镜像指标请用 run_mixer_simulation。
+- [`search_personal_models`](TOOLS_API.md#search_personal_models) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 个人模型库检索（自己导入的件）：按子类列出型号与参数。官方件在公共库，用 search_public_models。
+- [`search_public_models`](TOOLS_API.md#search_public_models) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 公共模型库检索（官方件）：按子类列出型号与参数。自己导入的件在个人库，用 search_personal_models。
+- [`set_component_active_state`](TOOLS_API.md#set_component_active_state) · [实现原理](IMPLEMENTATION.md#simulation-components) — 确定性设置器件状态为 NORMAL（激活状态）、DISABLED（禁用状态）或 SHORTED（短路状态）。
+- [`show_image`](TOOLS_API.md#show_image) · [实现原理](IMPLEMENTATION.md#images-and-documents) — 读取本地图片，返回标准 MCP ImageContent 和本地路径。
+- [`simulate_netlist`](TOOLS_API.md#simulate_netlist) · [实现原理](IMPLEMENTATION.md#edi-simulations) — 仿真指定 netlist.log 文件，不需打开 .epp 工程。返回 RAW 结果+日志。
+- [`start_hfss_analysis_async`](TOOLS_API.md#start_hfss_analysis_async) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 异步启动 HFSS Setup 仿真，立即返回 task_id。
+- [`start_mixer_simulation_async`](TOOLS_API.md#start_mixer_simulation_async) · [实现原理](IMPLEMENTATION.md#mixer-preflight-and-tasks) — 异步提交混频仿真，返回 task_id。用 get_mixer_simulation_status 查询进度和结果。
+- [`start_simulation_async`](TOOLS_API.md#start_simulation_async) · [实现原理](IMPLEMENTATION.md#edi-simulations) — 启动异步仿真，立即返回 task_id 供 get_simulation_async_status 查进度；仿真日志在结果查询的 ads_output 字段。
+- [`switch_workspace`](TOOLS_API.md#switch_workspace) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — ⚠️ 立即切换当前工作区，当前正在进行的任务要及时关闭保存，避免丢失。
+- [`turbocharts_convert`](TOOLS_API.md#turbocharts_convert) · [实现原理](IMPLEMENTATION.md#raw-charts) — ADS RAW 转曲线图+CSV（SP/HB/XDB）；linename 为「单位_线段名」，多条用 &amp; 分隔。返回含引擎原始输出（stderr/command_runs/engine_report）与 log_path（原文已落盘）；**回复时必须把引擎原文与 warnings 原样转述给用户，不得只回一句 message**。
+- [`update_components_from_schematic`](TOOLS_API.md#update_components_from_schematic) · [实现原理](IMPLEMENTATION.md#simulation-components) — 按实例名更新器件参数，SParameter/HarmonicBalance/XDB 器件调用 get_simulation_component_schema 指导修改，其他器件参数修改需在 get_schematic_component_info 列表中。
+- [`update_schematic_components_transform`](TOOLS_API.md#update_schematic_components_transform) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 批量设置原理图器件的位置、旋转角度和镜像状态（对齐/挪位/批量旋转镜像；坐标为场景值，按 12.5 网格吸附）。
+- [`wilkinson_marchand_order`](TOOLS_API.md#wilkinson_marchand_order) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 估计 Wilkinson 功分器 / Marchand 巴伦的节数（阶数）。
 
 ## mode=1（下架内部工具 _INTERNAL_TOOLS）
 
@@ -138,72 +138,72 @@
 
 共 66 个工具：
 
-- `analyze_image` — 调用视觉模型分析本地图片（⚠️ 结果可能编造——实测把电路原理图认成加法器；只作粗看，不得作工程结论）。
-- `analyze_mixer_spur` — 混频杂散分析：枚举 m×源频 ± n×LO 的杂散组合，判断是否落入目标输出频带。
-- `analyze_variables` — 分析工程中的变量定义、引用与 Sweep 扫描配置。改完变量想确认谁在引用、扫参配了啥时用。
-- `build_laspcem_report` — 给已求解的 .sem 工程建 S 参数网络报告（没求解就返回 SOLVE_REQUIRED）。
-- `calculate_cascade` — 多级射频链路的级联增益 / 噪声系数（Friis）/ 输出 P1dB / 输出 IP3。
-- `calculate_rf_dynamic_range` — 计算射频链路的灵敏度(S)与压缩受限动态范围(DR)。给定噪声系数与输入 P1dB，可传目标动态范围验达标。
-- `calculate_transline` — 计算传输线的特性阻抗或线宽（微带 / 带状 / 接地共面波导 / 同轴）。
-- `check_snp_spec` — 按频段和上下限验收 Touchstone S 参数，返回逐条结论、最差频点和达标余量。
-- `check_tool_readiness` — 按工具查询运行条件，例如引擎连接、程序路径、队列余量和待验证的许可，供执行前排查。
-- `close_hfss_project` — 关闭 AEDT **工程**（File → Close Project）：不退出 AEDT、绝不杀进程。
-- `close_laspcem_project` — 关闭在 LASPCEM 中打开某个 .sem 的 GUI 实例（等价于关窗口）。
-- `cst_export_farfield` — 异步导出 CST 模型的远场方向图为 ASCII .txt（自动判断是否已求解）：立即返回 task_id，用 cst_export_farfield_query 查进度和结果。
-- `cst_export_farfield_query` — 查询远场导出任务：返回进度，完成时附带 farfield_txts + artifacts 与可点链接。
-- `cst_export_snp` — 同步导出 CST 的 S 参数为 .sNp（阻塞等完成后返回文件路径）。
-- `cst_get_model_info` — 只读查看 CST 模型状态：是否已解、是否解包、端口数、远场监视器有无。
-- `cst_list_results` — 列出 CST 模型结果树里的全部条目（S 参数 / 远场等）与监视器。
-- `cst_open_project` — 打开并保存 CST 模型（= 解包归档文件），不求解。归档 .cst 求解/导出前必先解包。
-- `cst_plot_farfield` — 把 CST 远场 ASCII .txt 画成方向图（极坐标切面 + 直角曲线各一张 PNG）。
-- `cst_scan_folder` — 批量体检 .cst 模型（传目录扫全部，或传单个文件只扫那一个；只读、不解算、不开会话），一次返回求解/端口/监视器状态。
-- `cst_solve_async` — 异步求解 CST 模型（.cst），立即返回 task_id。
-- `cst_solve_query` — 查询 CST 求解任务进度（配合 cst_solve_async 拿到的 task_id）。
-- `cst_task_cancel` — ⚠️ 取消一个 CST 异步任务：会终止运行中的求解，未导出的结果作废，CST 引擎进程未必立即释放。
-- `cst_task_list` — 列出当前所有 CST 异步任务（求解 / 导出）及状态，无需参数直接调。查单个任务进度用 cst_solve_query / cst_export_farfield_query。
-- `describe_tool` — 查工具或 prompt 的参数/示例，或按能力关键词找工具（留空 name=列全部）；先查它，别猜也别读源码。
-- `design_matching_network` — L 型匹配网络合成：已知源/负载实阻抗与频率，给出两元件匹配网络（低通/高通两解）。
-- `design_wilkinson` — 设计多级威尔金森功分器（只算尺寸、不建原理图）。给定基板 h/er、中心频率 f0、级数，返回各级线宽/线长与隔离电阻。
-- `export_hfss_snp` — 导出 HFSS 已求解的 S 参数为 Touchstone 文件（.sNp）。前置：工程需已求解（先 start_hfss_analysis_async 求解出 Success 证据），否则返回 SOLVE_REQUIRED。
-- `export_laspcem_snp` — 导出 .sem 工程的 S 参数为 Touchstone 文件（后缀按端口数落成标准 .s<S>p）。
-- `fetch_artifact` — 把本机产物文件注册成可下载 URL（仿真结果 / SNP / RAW / 图 / 报告 / 任意文件）。
-- `filter_order_bandpass` — 带通阶数估算：通带 f_p1~f_p2、阻带在两侧，返回阶数与传输零点。低通/高通/带阻分别用 filter_order_lowpass/highpass/bandstop。
-- `filter_order_bandstop` — 带阻阶数估算：阻带是 f_s1~f_s2 这一段，返回阶数与陷波零点。低通用 filter_order_lowpass、高通用 filter_order_highpass。
-- `filter_order_highpass` — 高通阶数估算：通带自 f_p 向上、阻带在 f_p 之下，返回阶数与传输零点。低通用 filter_order_lowpass、带阻用 filter_order_bandstop。
-- `filter_order_lowpass` — 低通阶数估算：通带到 f_p、阻带在 f_p 之上，返回阶数与传输零点。高通用 filter_order_highpass、带阻用 filter_order_bandstop。
-- `get_hfss_analysis_status` — 查询 HFSS 异步仿真状态（默认只读本地，不访问 AEDT）。要实时刷新 AEDT 运行状态须传 refresh_from_aedt=True。
-- `get_hfss_project_info` — 查询当前 AEDT 打开的项目和活动设计（纯查询，不启动 AEDT）。查项目/设计名用它；查 HFSS 仿真任务进度用 get_hfss_analysis_status。
-- `get_hfss_solve_logs` — 获取 HFSS 仿真任务的 Message Manager 日志。
-- `get_laspcem_setup` — 读取 .sem 工程当前配置的求解设置参数（cem.EditSolution 那套键，约 64 个）。
-- `get_project_summary` — 获取 .epp 工程概览：元数据、原理图文件路径、最近结果文件路径。注意：该接口只判断有无仿真结果，禁止解析 raw 文件。
-- `get_simulation_component_schema` — 查询SParameter/HarmonicBalance/XDB/ParameterSweep/var控件的参数说明，用于指导在使用update_components_from_schematic时的传参设置。
-- `hfss_task_cancel` — ⚠️ 取消一个 HFSS 异步任务（尽力终止运行中的仿真）。
-- `hfss_task_list` — 列出当前所有 HFSS 异步任务及状态，无需参数直接调。查单个任务进度用 get_hfss_analysis_status。
-- `import_aedt_as_sem` — 把 ANSYS HFSS `.aedt` 导入 LASPCEM 并生成 `.sem` 工程（等价于 GUI 的 Import）。
-- `laspcem_cleanup_orphans` — 清理残留的 LASPCEM 进程（GUI / mpiexec / phofem / MPI 代理）。
-- `laspcem_solve_query` — 查询 LASPCEM 求解任务（配合 run_laspcem_solve_async 的 task_id）。
-- `laspcem_task_cancel` — 取消 LASPCEM 求解任务（求解/导出/建报告 任一阶段都能取消）。
-- `laspcem_task_list` — 列出 LASPCEM 后台任务（含 operation=solve、phase、steps、状态与耗时）。
-- `launch_aedt` — 启动 AEDT（不打开项目）。已运行时跳过启动、返回状态（含 COM 就绪）。
-- `launch_laspcem` — 启动 LASPCEM 电磁仿真软件。已运行时返回状态，不重复启动。
-- `list_epp_projects` — 扫描指定文件夹中的 .epp 工程文件，该接口用于扫描工作区外的工程文件，工作区内工程可通过 GET_CURRENT_WORKSPACE_SUMMARY 获取。
-- `list_simulation_history` — 查询 EDI、HFSS、CST、LASPCEM 和混频异步任务历史，含状态和产物路径，支持跨重启查询。
-- `modeling_cancel` — 取消一个建模任务。需使用发起 modeling_run 时的 client_uuid 发起请求。
-- `modeling_capabilities` — 查询建模能力范围。返回：器件总类与子类、支持的模型类型（fitting / parametric）、各器件类型的参数 schema。
-- `modeling_get` — 查器件型号的建模属性信息：默认符号 UUID、参数结构（每项带名称/单位/可选单位/当前值）。
-- `modeling_get_input_spec` — 查建模需要哪些数据文件及约束：available_data 列出每个数据项（键/格式/是否必填/模板）。
-- `modeling_list_tasks` — 列出当前进程内的建模任务。可按状态过滤；返回状态、进度、模型名。注意：任务列表仅存于内存，服务重启即清空。
-- `modeling_run` — 提交建模任务（异步），立即返回 task_id，用 modeling_status 查进度、modeling_cancel 取消。
-- `modeling_status` — 查建模进度和结果。运行中返回 progress/log_tail，完成后返回 component_path / component_uuid / model_json / fitness_error。
-- `open_document` — 打开本地文档：link 模式生成 HTTP 链接，local 模式用系统默认程序打开。
-- `open_hfss_project` — 启动 AEDT 并打开 .aedt 项目（COM 附着优先，subprocess 单次启动兜底）。
-- `open_laspcem_project` — 在 LASPCEM 中打开 .sem 工程文件（GUI 打开与后台求解互斥，先求解后打开）。
-- `quit_aedt` — 退出 AEDT **程序**（关掉整个 AEDT 窗口、收掉进程）：不是关工程。
-- `run_laspcem_solve_async` — 提交 LASPCEM 求解任务（异步，立即返回 task_id）。
-- `run_laspcem_solve_batch_async` — 批量求解 + 导出：一次提交多个 .sem（如 import_aedt_as_sem 返回的 sem_paths），串行跑完逐个出 sNp。
-- `show_image` — 读取本地图片，返回标准 MCP ImageContent 和本地路径。
-- `start_hfss_analysis_async` — 异步启动 HFSS Setup 仿真，立即返回 task_id。
-- `wilkinson_marchand_order` — 估计 Wilkinson 功分器 / Marchand 巴伦的节数（阶数）。
+- [`analyze_image`](TOOLS_API.md#analyze_image) · [实现原理](IMPLEMENTATION.md#images-and-documents) — 调用视觉模型分析本地图片（⚠️ 结果可能编造——实测把电路原理图认成加法器；只作粗看，不得作工程结论）。
+- [`analyze_mixer_spur`](TOOLS_API.md#analyze_mixer_spur) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 混频杂散分析：枚举 m×源频 ± n×LO 的杂散组合，判断是否落入目标输出频带。
+- [`analyze_variables`](TOOLS_API.md#analyze_variables) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 分析工程中的变量定义、引用与 Sweep 扫描配置。改完变量想确认谁在引用、扫参配了啥时用。
+- [`build_laspcem_report`](TOOLS_API.md#build_laspcem_report) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 给已求解的 .sem 工程建 S 参数网络报告（没求解就返回 SOLVE_REQUIRED）。
+- [`calculate_cascade`](TOOLS_API.md#calculate_cascade) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 多级射频链路的级联增益 / 噪声系数（Friis）/ 输出 P1dB / 输出 IP3。
+- [`calculate_rf_dynamic_range`](TOOLS_API.md#calculate_rf_dynamic_range) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 计算射频链路的灵敏度(S)与压缩受限动态范围(DR)。给定噪声系数与输入 P1dB，可传目标动态范围验达标。
+- [`calculate_transline`](TOOLS_API.md#calculate_transline) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 计算传输线的特性阻抗或线宽（微带 / 带状 / 接地共面波导 / 同轴）。
+- [`check_snp_spec`](TOOLS_API.md#check_snp_spec) · [实现原理](IMPLEMENTATION.md#touchstone-comparison-and-verification) — 按频段和上下限验收 Touchstone S 参数，返回逐条结论、最差频点和达标余量。
+- [`check_tool_readiness`](TOOLS_API.md#check_tool_readiness) · [实现原理](IMPLEMENTATION.md#startup-and-diagnostics) — 按工具查询运行条件，例如引擎连接、程序路径、队列余量和待验证的许可，供执行前排查。
+- [`close_hfss_project`](TOOLS_API.md#close_hfss_project) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 关闭 AEDT **工程**（File → Close Project）：不退出 AEDT、绝不杀进程。
+- [`close_laspcem_project`](TOOLS_API.md#close_laspcem_project) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 关闭在 LASPCEM 中打开某个 .sem 的 GUI 实例（等价于关窗口）。
+- [`cst_export_farfield`](TOOLS_API.md#cst_export_farfield) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 异步导出 CST 模型的远场方向图为 ASCII .txt（自动判断是否已求解）：立即返回 task_id，用 cst_export_farfield_query 查进度和结果。
+- [`cst_export_farfield_query`](TOOLS_API.md#cst_export_farfield_query) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 查询远场导出任务：返回进度，完成时附带 farfield_txts + artifacts 与可点链接。
+- [`cst_export_snp`](TOOLS_API.md#cst_export_snp) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 同步导出 CST 的 S 参数为 .sNp（阻塞等完成后返回文件路径）。
+- [`cst_get_model_info`](TOOLS_API.md#cst_get_model_info) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 只读查看 CST 模型状态：是否已解、是否解包、端口数、远场监视器有无。
+- [`cst_list_results`](TOOLS_API.md#cst_list_results) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 列出 CST 模型结果树里的全部条目（S 参数 / 远场等）与监视器。
+- [`cst_open_project`](TOOLS_API.md#cst_open_project) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 打开并保存 CST 模型（= 解包归档文件），不求解。归档 .cst 求解/导出前必先解包。
+- [`cst_plot_farfield`](TOOLS_API.md#cst_plot_farfield) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 把 CST 远场 ASCII .txt 画成方向图（极坐标切面 + 直角曲线各一张 PNG）。
+- [`cst_scan_folder`](TOOLS_API.md#cst_scan_folder) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 批量体检 .cst 模型（传目录扫全部，或传单个文件只扫那一个；只读、不解算、不开会话），一次返回求解/端口/监视器状态。
+- [`cst_solve_async`](TOOLS_API.md#cst_solve_async) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 异步求解 CST 模型（.cst），立即返回 task_id。
+- [`cst_solve_query`](TOOLS_API.md#cst_solve_query) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 查询 CST 求解任务进度（配合 cst_solve_async 拿到的 task_id）。
+- [`cst_task_cancel`](TOOLS_API.md#cst_task_cancel) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — ⚠️ 取消一个 CST 异步任务：会终止运行中的求解，未导出的结果作废，CST 引擎进程未必立即释放。
+- [`cst_task_list`](TOOLS_API.md#cst_task_list) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 列出当前所有 CST 异步任务（求解 / 导出）及状态，无需参数直接调。查单个任务进度用 cst_solve_query / cst_export_farfield_query。
+- [`describe_tool`](TOOLS_API.md#describe_tool) · [实现原理](IMPLEMENTATION.md#tool-discovery-and-schemas) — 查工具或 prompt 的参数/示例，或按能力关键词找工具（留空 name=列全部）；先查它，别猜也别读源码。
+- [`design_matching_network`](TOOLS_API.md#design_matching_network) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — L 型匹配网络合成：已知源/负载实阻抗与频率，给出两元件匹配网络（低通/高通两解）。
+- [`design_wilkinson`](TOOLS_API.md#design_wilkinson) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 设计多级威尔金森功分器（只算尺寸、不建原理图）。给定基板 h/er、中心频率 f0、级数，返回各级线宽/线长与隔离电阻。
+- [`export_hfss_snp`](TOOLS_API.md#export_hfss_snp) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 导出 HFSS 已求解的 S 参数为 Touchstone 文件（.sNp）。前置：工程需已求解（先 start_hfss_analysis_async 求解出 Success 证据），否则返回 SOLVE_REQUIRED。
+- [`export_laspcem_snp`](TOOLS_API.md#export_laspcem_snp) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 导出 .sem 工程的 S 参数为 Touchstone 文件（后缀按端口数落成标准 .s&lt;S&gt;p）。
+- [`fetch_artifact`](TOOLS_API.md#fetch_artifact) · [实现原理](IMPLEMENTATION.md#artifact-delivery) — 把本机产物文件注册成可下载 URL（仿真结果 / SNP / RAW / 图 / 报告 / 任意文件）。
+- [`filter_order_bandpass`](TOOLS_API.md#filter_order_bandpass) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 带通阶数估算：通带 f_p1&#126;f_p2、阻带在两侧，返回阶数与传输零点。低通/高通/带阻分别用 filter_order_lowpass/highpass/bandstop。
+- [`filter_order_bandstop`](TOOLS_API.md#filter_order_bandstop) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 带阻阶数估算：阻带是 f_s1&#126;f_s2 这一段，返回阶数与陷波零点。低通用 filter_order_lowpass、高通用 filter_order_highpass。
+- [`filter_order_highpass`](TOOLS_API.md#filter_order_highpass) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 高通阶数估算：通带自 f_p 向上、阻带在 f_p 之下，返回阶数与传输零点。低通用 filter_order_lowpass、带阻用 filter_order_bandstop。
+- [`filter_order_lowpass`](TOOLS_API.md#filter_order_lowpass) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 低通阶数估算：通带到 f_p、阻带在 f_p 之上，返回阶数与传输零点。高通用 filter_order_highpass、带阻用 filter_order_bandstop。
+- [`get_hfss_analysis_status`](TOOLS_API.md#get_hfss_analysis_status) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 查询 HFSS 异步仿真状态（默认只读本地，不访问 AEDT）。要实时刷新 AEDT 运行状态须传 refresh_from_aedt=True。
+- [`get_hfss_project_info`](TOOLS_API.md#get_hfss_project_info) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 查询当前 AEDT 打开的项目和活动设计（纯查询，不启动 AEDT）。查项目/设计名用它；查 HFSS 仿真任务进度用 get_hfss_analysis_status。
+- [`get_hfss_solve_logs`](TOOLS_API.md#get_hfss_solve_logs) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 获取 HFSS 仿真任务的 Message Manager 日志。
+- [`get_laspcem_setup`](TOOLS_API.md#get_laspcem_setup) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 读取 .sem 工程当前配置的求解设置参数（cem.EditSolution 那套键，约 64 个）。
+- [`get_project_summary`](TOOLS_API.md#get_project_summary) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 获取 .epp 工程概览：元数据、原理图文件路径、最近结果文件路径。注意：该接口只判断有无仿真结果，禁止解析 raw 文件。
+- [`get_simulation_component_schema`](TOOLS_API.md#get_simulation_component_schema) · [实现原理](IMPLEMENTATION.md#simulation-components) — 查询SParameter/HarmonicBalance/XDB/ParameterSweep/var控件的参数说明，用于指导在使用update_components_from_schematic时的传参设置。
+- [`hfss_task_cancel`](TOOLS_API.md#hfss_task_cancel) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — ⚠️ 取消一个 HFSS 异步任务（尽力终止运行中的仿真）。
+- [`hfss_task_list`](TOOLS_API.md#hfss_task_list) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 列出当前所有 HFSS 异步任务及状态，无需参数直接调。查单个任务进度用 get_hfss_analysis_status。
+- [`import_aedt_as_sem`](TOOLS_API.md#import_aedt_as_sem) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 把 ANSYS HFSS `.aedt` 导入 LASPCEM 并生成 `.sem` 工程（等价于 GUI 的 Import）。
+- [`laspcem_cleanup_orphans`](TOOLS_API.md#laspcem_cleanup_orphans) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 清理残留的 LASPCEM 进程（GUI / mpiexec / phofem / MPI 代理）。
+- [`laspcem_solve_query`](TOOLS_API.md#laspcem_solve_query) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 查询 LASPCEM 求解任务（配合 run_laspcem_solve_async 的 task_id）。
+- [`laspcem_task_cancel`](TOOLS_API.md#laspcem_task_cancel) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 取消 LASPCEM 求解任务（求解/导出/建报告 任一阶段都能取消）。
+- [`laspcem_task_list`](TOOLS_API.md#laspcem_task_list) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 列出 LASPCEM 后台任务（含 operation=solve、phase、steps、状态与耗时）。
+- [`launch_aedt`](TOOLS_API.md#launch_aedt) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 启动 AEDT（不打开项目）。已运行时跳过启动、返回状态（含 COM 就绪）。
+- [`launch_laspcem`](TOOLS_API.md#launch_laspcem) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 启动 LASPCEM 电磁仿真软件。已运行时返回状态，不重复启动。
+- [`list_epp_projects`](TOOLS_API.md#list_epp_projects) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 扫描指定文件夹中的 .epp 工程文件，该接口用于扫描工作区外的工程文件，工作区内工程可通过 GET_CURRENT_WORKSPACE_SUMMARY 获取。
+- [`list_simulation_history`](TOOLS_API.md#list_simulation_history) · [实现原理](IMPLEMENTATION.md#task-recovery) — 查询 EDI、HFSS、CST、LASPCEM 和混频异步任务历史，含状态和产物路径，支持跨重启查询。
+- [`modeling_cancel`](TOOLS_API.md#modeling_cancel) · [实现原理](IMPLEMENTATION.md#device-modeling) — 取消一个建模任务。需使用发起 modeling_run 时的 client_uuid 发起请求。
+- [`modeling_capabilities`](TOOLS_API.md#modeling_capabilities) · [实现原理](IMPLEMENTATION.md#device-modeling) — 查询建模能力范围。返回：器件总类与子类、支持的模型类型（fitting / parametric）、各器件类型的参数 schema。
+- [`modeling_get`](TOOLS_API.md#modeling_get) · [实现原理](IMPLEMENTATION.md#device-modeling) — 查器件型号的建模属性信息：默认符号 UUID、参数结构（每项带名称/单位/可选单位/当前值）。
+- [`modeling_get_input_spec`](TOOLS_API.md#modeling_get_input_spec) · [实现原理](IMPLEMENTATION.md#device-modeling) — 查建模需要哪些数据文件及约束：available_data 列出每个数据项（键/格式/是否必填/模板）。
+- [`modeling_list_tasks`](TOOLS_API.md#modeling_list_tasks) · [实现原理](IMPLEMENTATION.md#device-modeling) — 列出当前进程内的建模任务。可按状态过滤；返回状态、进度、模型名。注意：任务列表仅存于内存，服务重启即清空。
+- [`modeling_run`](TOOLS_API.md#modeling_run) · [实现原理](IMPLEMENTATION.md#device-modeling) — 提交建模任务（异步），立即返回 task_id，用 modeling_status 查进度、modeling_cancel 取消。
+- [`modeling_status`](TOOLS_API.md#modeling_status) · [实现原理](IMPLEMENTATION.md#device-modeling) — 查建模进度和结果。运行中返回 progress/log_tail，完成后返回 component_path / component_uuid / model_json / fitness_error。
+- [`open_document`](TOOLS_API.md#open_document) · [实现原理](IMPLEMENTATION.md#images-and-documents) — 打开本地文档：link 模式生成 HTTP 链接，local 模式用系统默认程序打开。
+- [`open_hfss_project`](TOOLS_API.md#open_hfss_project) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 启动 AEDT 并打开 .aedt 项目（COM 附着优先，subprocess 单次启动兜底）。
+- [`open_laspcem_project`](TOOLS_API.md#open_laspcem_project) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 在 LASPCEM 中打开 .sem 工程文件（GUI 打开与后台求解互斥，先求解后打开）。
+- [`quit_aedt`](TOOLS_API.md#quit_aedt) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 退出 AEDT **程序**（关掉整个 AEDT 窗口、收掉进程）：不是关工程。
+- [`run_laspcem_solve_async`](TOOLS_API.md#run_laspcem_solve_async) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 提交 LASPCEM 求解任务（异步，立即返回 task_id）。
+- [`run_laspcem_solve_batch_async`](TOOLS_API.md#run_laspcem_solve_batch_async) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 批量求解 + 导出：一次提交多个 .sem（如 import_aedt_as_sem 返回的 sem_paths），串行跑完逐个出 sNp。
+- [`show_image`](TOOLS_API.md#show_image) · [实现原理](IMPLEMENTATION.md#images-and-documents) — 读取本地图片，返回标准 MCP ImageContent 和本地路径。
+- [`start_hfss_analysis_async`](TOOLS_API.md#start_hfss_analysis_async) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 异步启动 HFSS Setup 仿真，立即返回 task_id。
+- [`wilkinson_marchand_order`](TOOLS_API.md#wilkinson_marchand_order) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 估计 Wilkinson 功分器 / Marchand 巴伦的节数（阶数）。
 
 ## mode=2（内部工具、无依赖计算和通用查询）
 
@@ -211,76 +211,76 @@
 
 共 70 个工具：
 
-- `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
-- `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
-- `add_wire` — 连接指定工程对应原理图中的两个器件的指定引脚，按需创建或合并网段并保存。
-- `analyze_mixer_spur` — 混频杂散分析：枚举 m×源频 ± n×LO 的杂散组合，判断是否落入目标输出频带。
-- `attach_out_component` — 为目标器件引脚挂载一个 Out 器件，并自动连线，这个器件的作用相当于 ADS 中的 Wire/Pin label。
-- `batch_query_component_rf_params` — 按器件型号字符串列表批量查询模型的频率、增益、回波损耗、抑制、P-1、Psat、隔离、插损、衰减等信息，返回对齐到输入顺序的结果。
-- `calculate_rf_dynamic_range` — 计算射频链路的灵敏度(S)与压缩受限动态范围(DR)。给定噪声系数与输入 P1dB，可传目标动态范围验达标。
-- `calculate_transline` — 计算传输线的特性阻抗或线宽（微带 / 带状 / 接地共面波导 / 同轴）。
-- `cancel_mixer_simulation` — 取消排队中的混频仿真任务。已经开始执行的任务继续运行。
-- `capture_schematic` — 截取工程原理图为图片，返回 PNG 路径（需 EDI gRPC 在线）。用于视觉核对布局；字段级校验改动用 get_schematic_component_info。
-- `check_snp_spec` — 按频段和上下限验收 Touchstone S 参数，返回逐条结论、最差频点和达标余量。
-- `check_tool_readiness` — 按工具查询运行条件，例如引擎连接、程序路径、队列余量和待验证的许可，供执行前排查。
-- `clear_schematic` — 清空工程原理图全部器件和网段并保存（破坏性，需 confirm_clear=True 才执行）。
-- `close_edi_project` — ⚠️ 关闭当前 .epp 工程（未保存改动会丢）。打开用 open_edi_project；只是想看状态用 get_project_summary。
-- `compare_simulation_results` — 比较 2-8 个 RAW 里的同一条曲线并出对比图。曲线名用 curve 参数（先 list_result_curves 拿准确名）。
-- `compare_snp` — 把多个 sNp 文件对齐到同一频率网格，按端口数出全部 S(i,j) 对比曲线与 CSV（可选重归一化）。
-- `create_project` — 创建新的 EDI 工程（不显示创建向导、不自动打开）。建完用 open_edi_project 打开。
-- `create_workspace` — 创建一个新的工作区（不切换过去）。要切换用 switch_workspace，查当前工作区用 get_current_workspace_path。
-- `delete_component_from_schematic` — 按实例名删除原理图器件及其连接线（不可撤销，断开的连接需用 add_wire 重连）。
-- `delete_wire` — 删除指定工程内两个器件指定引脚之间的直连线段，保留器件和其余连线。
-- `describe_tool` — 查工具或 prompt 的参数/示例，或按能力关键词找工具（留空 name=列全部）；先查它，别猜也别读源码。
-- `design_chip` — 用户输入指标来设计 CST 天线模型（中心频率）、HFSS 带通滤波器（中心频率，相对带宽）、低通滤波器（截止频率）、负载（中心频率）等电路指标，获取相应的模型文件。
-- `design_schematic_topology` — 用户输入指标来设计电路拓扑（收发组件、滤波器、天线等），自动创建并打开新工程。
-- `design_wilkinson` — 设计多级威尔金森功分器（只算尺寸、不建原理图）。给定基板 h/er、中心频率 f0、级数，返回各级线宽/线长与隔离电阻。
-- `draw_chart` — 把一组或多组 XY 数据绘制为曲线图并保存为图片（PNG/JPG，固定 1600×1000）。
-- `export_project_netlist` — 查看 .epp 工程的网表；成功时网表文件路径在 details.netlist_path（统一信封顶层 result_path 为空，属正常）。
-- `export_schematic_components_to_csv` — 将工程原理图中的有效器件信息导出为 CSV，用于器件替换和 replace_schematic_components_from_csv 接口配对使用，不单独使用。
-- `export_simulation_report` — 将提取的各链路参数数据（JSON）导出成正式报告(PDF/DOCX/report.json)。
-- `filter_order_bandpass` — 带通阶数估算：通带 f_p1~f_p2、阻带在两侧，返回阶数与传输零点。低通/高通/带阻分别用 filter_order_lowpass/highpass/bandstop。
-- `filter_order_bandstop` — 带阻阶数估算：阻带是 f_s1~f_s2 这一段，返回阶数与陷波零点。低通用 filter_order_lowpass、高通用 filter_order_highpass。
-- `filter_order_highpass` — 高通阶数估算：通带自 f_p 向上、阻带在 f_p 之下，返回阶数与传输零点。低通用 filter_order_lowpass、带阻用 filter_order_bandstop。
-- `filter_order_lowpass` — 低通阶数估算：通带到 f_p、阻带在 f_p 之上，返回阶数与传输零点。高通用 filter_order_highpass、带阻用 filter_order_bandstop。
-- `find_netlist_paths` — 寻路（仅限 TR 收发链路，不支持混频链路）：给定网表 + 原理图 + 有向端口对，枚举每个端口对的全部信号路径，并给出每条路径上每个开关的目标 Bits。
-- `get_components_static_params` — 查询器件的重量、尺寸、封装、所属厂商、成本等，传入参数 component_uuids 从 list_schematic_components 或者 get_schematic_component_info 接口返回的 component_uuid 获得。
-- `get_current_workspace_path` — 查询 EDI 当前实际加载的工作区目录。需要知道工程落在哪个工作区、或切换前确认当前位置时用。
-- `get_current_workspace_summary` — 获取当前工作区概要：工程列表与本地性能模型（uuid / 子类型 / 型号）。
-- `get_mixer_simulation_status` — 查询混频任务状态，默认返回摘要。可取完整结果，实时记录失效时自动查历史。
-- `get_model_category_params` — 获取模型库全部子类及参数列表（search_public_models/search_personal_models 的前置：拿 sub_type 与参数 id）。
-- `get_schematic_component_info` — 按实例名查询器件参数与几何：支持单个名称或名称列表（批量）。
-- `get_schematic_layout_endpoints` — 获取原理图每条链路的可选布局端点（TermG / P_nToneG 器件），为 run_schematic_layout 提供起点候选。
-- `get_service_logs` — 读取日志，检查运行异常（含 ERROR/WARN/异常堆栈分析）。
-- `get_service_status` — 查询 EDI gRPC 通道和队列占用，或指定工具名检查该工具的运行条件。
-- `get_signal_chain` — 追踪工程原理图的信号链路（从源到负载）。不确定链路走向时先用，再决定测哪两个端口。
-- `get_simulation_async_result` — 获取异步仿真最终结果，完整仿真日志在 ads_output 字段。运行中返回部分日志，完成后返回完整结果。
-- `get_simulation_async_status` — 查询异步仿真状态，可按需返回实时日志。
-- `launch_edi` — 启动 EDI 客户端并等待 gRPC 就绪。已运行时跳过启动。
-- `list_eda_tasks` — 列出当前所有 EDI/ADS 异步仿真任务，可选按状态过滤，无需参数直接调。只管 EDI 侧任务——CST / HFSS / LASPCEM 各有自己的 task_list（cst_task_list / hfss_task_list / laspcem_task_list）；查单个用 get_simulation_async_status。
-- `list_ideal_components` — 列出EDI软件内置器件类型及其简要说明，是add_ideal_component接口调用的前置步骤。
-- `list_result_curves` — 调用引擎原生 `--curve-info` 列出 RAW 中可用的「依赖 → 曲线名 + 可用单位」。
-- `list_schematic_components` — 列出当前原理图上存在的所有器件及器件对应参数，参数包括器件属性和位置几何信息。
-- `list_simulation_history` — 查询 EDI、HFSS、CST、LASPCEM 和混频异步任务历史，含状态和产物路径，支持跨重启查询。
-- `load_schematic_from_file` — 使用指定的 schematic.ep 文件替换当前原理图内容（整图覆盖，原内容丢失）。
-- `open_edi_project` — 打开 .epp 工程（会切换 EDI 当前工程；同目录需有 schematics/main/schematic.ep）。关闭用 close_edi_project。
-- `preflight_mixer_simulation` — 只读预检混频参数、网表端口和控制项，以及 EDI、仿真程序和 ADS 安装环境。
-- `replace_port_component` — 将原理图中的端口器件替换为另一种类型（TermG↔P_nToneG，会改变端口定义与连线）。
-- `replace_schematic_components_from_csv` — 按 CSV 批量替换工程原理图下的器件。先用 export_schematic_components_to_csv 导出、改好后传回。
-- `run_mixer_simulation` — 执行混频链路仿真（上下变频、多通道、独立扫 LO，14 个指标）。纯射频链路使用 run_tr_simulation。
-- `run_schematic_layout` — 按指定端点执行原理图优化布局（器件重排布 + 网络重布线 + 保存工程）。
-- `run_tr_simulation` — 跑 TR 收发链路仿真（纯链路：增益/噪声/P−1dB，不含混频器与变频）。有混频/本振/镜像指标请用 run_mixer_simulation。
-- `search_personal_models` — 个人模型库检索（自己导入的件）：按子类列出型号与参数。官方件在公共库，用 search_public_models。
-- `search_public_models` — 公共模型库检索（官方件）：按子类列出型号与参数。自己导入的件在个人库，用 search_personal_models。
-- `set_component_active_state` — 确定性设置器件状态为 NORMAL（激活状态）、DISABLED（禁用状态）或 SHORTED（短路状态）。
-- `simulate_netlist` — 仿真指定 netlist.log 文件，不需打开 .epp 工程。返回 RAW 结果+日志。
-- `start_mixer_simulation_async` — 异步提交混频仿真，返回 task_id。用 get_mixer_simulation_status 查询进度和结果。
-- `start_simulation_async` — 启动异步仿真，立即返回 task_id 供 get_simulation_async_status 查进度；仿真日志在结果查询的 ads_output 字段。
-- `switch_workspace` — ⚠️ 立即切换当前工作区，当前正在进行的任务要及时关闭保存，避免丢失。
-- `turbocharts_convert` — ADS RAW 转曲线图+CSV（SP/HB/XDB）；linename 为「单位_线段名」，多条用 & 分隔。返回含引擎原始输出（stderr/command_runs/engine_report）与 log_path（原文已落盘）；**回复时必须把引擎原文与 warnings 原样转述给用户，不得只回一句 message**。
-- `update_components_from_schematic` — 按实例名更新器件参数，SParameter/HarmonicBalance/XDB 器件调用 get_simulation_component_schema 指导修改，其他器件参数修改需在 get_schematic_component_info 列表中。
-- `update_schematic_components_transform` — 批量设置原理图器件的位置、旋转角度和镜像状态（对齐/挪位/批量旋转镜像；坐标为场景值，按 12.5 网格吸附）。
-- `wilkinson_marchand_order` — 估计 Wilkinson 功分器 / Marchand 巴伦的节数（阶数）。
+- [`add_ideal_component`](TOOLS_API.md#add_ideal_component) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
+- [`add_performance_component`](TOOLS_API.md#add_performance_component) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
+- [`add_wire`](TOOLS_API.md#add_wire) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 连接指定工程对应原理图中的两个器件的指定引脚，按需创建或合并网段并保存。
+- [`analyze_mixer_spur`](TOOLS_API.md#analyze_mixer_spur) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 混频杂散分析：枚举 m×源频 ± n×LO 的杂散组合，判断是否落入目标输出频带。
+- [`attach_out_component`](TOOLS_API.md#attach_out_component) · [实现原理](IMPLEMENTATION.md#simulation-components) — 为目标器件引脚挂载一个 Out 器件，并自动连线，这个器件的作用相当于 ADS 中的 Wire/Pin label。
+- [`batch_query_component_rf_params`](TOOLS_API.md#batch_query_component_rf_params) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 按器件型号字符串列表批量查询模型的频率、增益、回波损耗、抑制、P-1、Psat、隔离、插损、衰减等信息，返回对齐到输入顺序的结果。
+- [`calculate_rf_dynamic_range`](TOOLS_API.md#calculate_rf_dynamic_range) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 计算射频链路的灵敏度(S)与压缩受限动态范围(DR)。给定噪声系数与输入 P1dB，可传目标动态范围验达标。
+- [`calculate_transline`](TOOLS_API.md#calculate_transline) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 计算传输线的特性阻抗或线宽（微带 / 带状 / 接地共面波导 / 同轴）。
+- [`cancel_mixer_simulation`](TOOLS_API.md#cancel_mixer_simulation) · [实现原理](IMPLEMENTATION.md#mixer-preflight-and-tasks) — 取消排队中的混频仿真任务。已经开始执行的任务继续运行。
+- [`capture_schematic`](TOOLS_API.md#capture_schematic) · [实现原理](IMPLEMENTATION.md#design-export-and-models) — 截取工程原理图为图片，返回 PNG 路径（需 EDI gRPC 在线）。用于视觉核对布局；字段级校验改动用 get_schematic_component_info。
+- [`check_snp_spec`](TOOLS_API.md#check_snp_spec) · [实现原理](IMPLEMENTATION.md#touchstone-comparison-and-verification) — 按频段和上下限验收 Touchstone S 参数，返回逐条结论、最差频点和达标余量。
+- [`check_tool_readiness`](TOOLS_API.md#check_tool_readiness) · [实现原理](IMPLEMENTATION.md#startup-and-diagnostics) — 按工具查询运行条件，例如引擎连接、程序路径、队列余量和待验证的许可，供执行前排查。
+- [`clear_schematic`](TOOLS_API.md#clear_schematic) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 清空工程原理图全部器件和网段并保存（破坏性，需 confirm_clear=True 才执行）。
+- [`close_edi_project`](TOOLS_API.md#close_edi_project) · [实现原理](IMPLEMENTATION.md#edi-project-management) — ⚠️ 关闭当前 .epp 工程（未保存改动会丢）。打开用 open_edi_project；只是想看状态用 get_project_summary。
+- [`compare_simulation_results`](TOOLS_API.md#compare_simulation_results) · [实现原理](IMPLEMENTATION.md#raw-charts) — 比较 2-8 个 RAW 里的同一条曲线并出对比图。曲线名用 curve 参数（先 list_result_curves 拿准确名）。
+- [`compare_snp`](TOOLS_API.md#compare_snp) · [实现原理](IMPLEMENTATION.md#touchstone-comparison-and-verification) — 把多个 sNp 文件对齐到同一频率网格，按端口数出全部 S(i,j) 对比曲线与 CSV（可选重归一化）。
+- [`create_project`](TOOLS_API.md#create_project) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 创建新的 EDI 工程（不显示创建向导、不自动打开）。建完用 open_edi_project 打开。
+- [`create_workspace`](TOOLS_API.md#create_workspace) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 创建一个新的工作区（不切换过去）。要切换用 switch_workspace，查当前工作区用 get_current_workspace_path。
+- [`delete_component_from_schematic`](TOOLS_API.md#delete_component_from_schematic) · [实现原理](IMPLEMENTATION.md#simulation-components) — 按实例名删除原理图器件及其连接线（不可撤销，断开的连接需用 add_wire 重连）。
+- [`delete_wire`](TOOLS_API.md#delete_wire) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 删除指定工程内两个器件指定引脚之间的直连线段，保留器件和其余连线。
+- [`describe_tool`](TOOLS_API.md#describe_tool) · [实现原理](IMPLEMENTATION.md#tool-discovery-and-schemas) — 查工具或 prompt 的参数/示例，或按能力关键词找工具（留空 name=列全部）；先查它，别猜也别读源码。
+- [`design_chip`](TOOLS_API.md#design_chip) · [实现原理](IMPLEMENTATION.md#soft-ip-design) — 用户输入指标来设计 CST 天线模型（中心频率）、HFSS 带通滤波器（中心频率，相对带宽）、低通滤波器（截止频率）、负载（中心频率）等电路指标，获取相应的模型文件。
+- [`design_schematic_topology`](TOOLS_API.md#design_schematic_topology) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 用户输入指标来设计电路拓扑（收发组件、滤波器、天线等），自动创建并打开新工程。
+- [`design_wilkinson`](TOOLS_API.md#design_wilkinson) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 设计多级威尔金森功分器（只算尺寸、不建原理图）。给定基板 h/er、中心频率 f0、级数，返回各级线宽/线长与隔离电阻。
+- [`draw_chart`](TOOLS_API.md#draw_chart) · [实现原理](IMPLEMENTATION.md#standalone-simulation-programs) — 把一组或多组 XY 数据绘制为曲线图并保存为图片（PNG/JPG，固定 1600×1000）。
+- [`export_project_netlist`](TOOLS_API.md#export_project_netlist) · [实现原理](IMPLEMENTATION.md#design-export-and-models) — 查看 .epp 工程的网表；成功时网表文件路径在 details.netlist_path（统一信封顶层 result_path 为空，属正常）。
+- [`export_schematic_components_to_csv`](TOOLS_API.md#export_schematic_components_to_csv) · [实现原理](IMPLEMENTATION.md#design-export-and-models) — 将工程原理图中的有效器件信息导出为 CSV，用于器件替换和 replace_schematic_components_from_csv 接口配对使用，不单独使用。
+- [`export_simulation_report`](TOOLS_API.md#export_simulation_report) · [实现原理](IMPLEMENTATION.md#standalone-simulation-programs) — 将提取的各链路参数数据（JSON）导出成正式报告(PDF/DOCX/report.json)。
+- [`filter_order_bandpass`](TOOLS_API.md#filter_order_bandpass) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 带通阶数估算：通带 f_p1&#126;f_p2、阻带在两侧，返回阶数与传输零点。低通/高通/带阻分别用 filter_order_lowpass/highpass/bandstop。
+- [`filter_order_bandstop`](TOOLS_API.md#filter_order_bandstop) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 带阻阶数估算：阻带是 f_s1&#126;f_s2 这一段，返回阶数与陷波零点。低通用 filter_order_lowpass、高通用 filter_order_highpass。
+- [`filter_order_highpass`](TOOLS_API.md#filter_order_highpass) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 高通阶数估算：通带自 f_p 向上、阻带在 f_p 之下，返回阶数与传输零点。低通用 filter_order_lowpass、带阻用 filter_order_bandstop。
+- [`filter_order_lowpass`](TOOLS_API.md#filter_order_lowpass) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 低通阶数估算：通带到 f_p、阻带在 f_p 之上，返回阶数与传输零点。高通用 filter_order_highpass、带阻用 filter_order_bandstop。
+- [`find_netlist_paths`](TOOLS_API.md#find_netlist_paths) · [实现原理](IMPLEMENTATION.md#standalone-simulation-programs) — 寻路（仅限 TR 收发链路，不支持混频链路）：给定网表 + 原理图 + 有向端口对，枚举每个端口对的全部信号路径，并给出每条路径上每个开关的目标 Bits。
+- [`get_components_static_params`](TOOLS_API.md#get_components_static_params) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 查询器件的重量、尺寸、封装、所属厂商、成本等，传入参数 component_uuids 从 list_schematic_components 或者 get_schematic_component_info 接口返回的 component_uuid 获得。
+- [`get_current_workspace_path`](TOOLS_API.md#get_current_workspace_path) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 查询 EDI 当前实际加载的工作区目录。需要知道工程落在哪个工作区、或切换前确认当前位置时用。
+- [`get_current_workspace_summary`](TOOLS_API.md#get_current_workspace_summary) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 获取当前工作区概要：工程列表与本地性能模型（uuid / 子类型 / 型号）。
+- [`get_mixer_simulation_status`](TOOLS_API.md#get_mixer_simulation_status) · [实现原理](IMPLEMENTATION.md#mixer-preflight-and-tasks) — 查询混频任务状态，默认返回摘要。可取完整结果，实时记录失效时自动查历史。
+- [`get_model_category_params`](TOOLS_API.md#get_model_category_params) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 获取模型库全部子类及参数列表（search_public_models/search_personal_models 的前置：拿 sub_type 与参数 id）。
+- [`get_schematic_component_info`](TOOLS_API.md#get_schematic_component_info) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 按实例名查询器件参数与几何：支持单个名称或名称列表（批量）。
+- [`get_schematic_layout_endpoints`](TOOLS_API.md#get_schematic_layout_endpoints) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 获取原理图每条链路的可选布局端点（TermG / P_nToneG 器件），为 run_schematic_layout 提供起点候选。
+- [`get_service_logs`](TOOLS_API.md#get_service_logs) · [实现原理](IMPLEMENTATION.md#service-logs) — 读取日志，检查运行异常（含 ERROR/WARN/异常堆栈分析）。
+- [`get_service_status`](TOOLS_API.md#get_service_status) · [实现原理](IMPLEMENTATION.md#startup-and-diagnostics) — 查询 EDI gRPC 通道和队列占用，或指定工具名检查该工具的运行条件。
+- [`get_signal_chain`](TOOLS_API.md#get_signal_chain) · [实现原理](IMPLEMENTATION.md#netlists-and-signal-paths) — 追踪工程原理图的信号链路（从源到负载）。不确定链路走向时先用，再决定测哪两个端口。
+- [`get_simulation_async_result`](TOOLS_API.md#get_simulation_async_result) · [实现原理](IMPLEMENTATION.md#edi-simulations) — 获取异步仿真最终结果，完整仿真日志在 ads_output 字段。运行中返回部分日志，完成后返回完整结果。
+- [`get_simulation_async_status`](TOOLS_API.md#get_simulation_async_status) · [实现原理](IMPLEMENTATION.md#edi-simulations) — 查询异步仿真状态，可按需返回实时日志。
+- [`launch_edi`](TOOLS_API.md#launch_edi) · [实现原理](IMPLEMENTATION.md#startup-and-diagnostics) — 启动 EDI 客户端并等待 gRPC 就绪。已运行时跳过启动。
+- [`list_eda_tasks`](TOOLS_API.md#list_eda_tasks) · [实现原理](IMPLEMENTATION.md#edi-simulations) — 列出当前所有 EDI/ADS 异步仿真任务，可选按状态过滤，无需参数直接调。只管 EDI 侧任务——CST / HFSS / LASPCEM 各有自己的 task_list（cst_task_list / hfss_task_list / laspcem_task_list）；查单个用 get_simulation_async_status。
+- [`list_ideal_components`](TOOLS_API.md#list_ideal_components) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 列出EDI软件内置器件类型及其简要说明，是add_ideal_component接口调用的前置步骤。
+- [`list_result_curves`](TOOLS_API.md#list_result_curves) · [实现原理](IMPLEMENTATION.md#raw-charts) — 调用引擎原生 `--curve-info` 列出 RAW 中可用的「依赖 → 曲线名 + 可用单位」。
+- [`list_schematic_components`](TOOLS_API.md#list_schematic_components) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 列出当前原理图上存在的所有器件及器件对应参数，参数包括器件属性和位置几何信息。
+- [`list_simulation_history`](TOOLS_API.md#list_simulation_history) · [实现原理](IMPLEMENTATION.md#task-recovery) — 查询 EDI、HFSS、CST、LASPCEM 和混频异步任务历史，含状态和产物路径，支持跨重启查询。
+- [`load_schematic_from_file`](TOOLS_API.md#load_schematic_from_file) · [实现原理](IMPLEMENTATION.md#simulation-components) — 使用指定的 schematic.ep 文件替换当前原理图内容（整图覆盖，原内容丢失）。
+- [`open_edi_project`](TOOLS_API.md#open_edi_project) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 打开 .epp 工程（会切换 EDI 当前工程；同目录需有 schematics/main/schematic.ep）。关闭用 close_edi_project。
+- [`preflight_mixer_simulation`](TOOLS_API.md#preflight_mixer_simulation) · [实现原理](IMPLEMENTATION.md#mixer-preflight-and-tasks) — 只读预检混频参数、网表端口和控制项，以及 EDI、仿真程序和 ADS 安装环境。
+- [`replace_port_component`](TOOLS_API.md#replace_port_component) · [实现原理](IMPLEMENTATION.md#simulation-components) — 将原理图中的端口器件替换为另一种类型（TermG↔P_nToneG，会改变端口定义与连线）。
+- [`replace_schematic_components_from_csv`](TOOLS_API.md#replace_schematic_components_from_csv) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 按 CSV 批量替换工程原理图下的器件。先用 export_schematic_components_to_csv 导出、改好后传回。
+- [`run_mixer_simulation`](TOOLS_API.md#run_mixer_simulation) · [实现原理](IMPLEMENTATION.md#standalone-simulation-programs) — 执行混频链路仿真（上下变频、多通道、独立扫 LO，14 个指标）。纯射频链路使用 run_tr_simulation。
+- [`run_schematic_layout`](TOOLS_API.md#run_schematic_layout) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 按指定端点执行原理图优化布局（器件重排布 + 网络重布线 + 保存工程）。
+- [`run_tr_simulation`](TOOLS_API.md#run_tr_simulation) · [实现原理](IMPLEMENTATION.md#standalone-simulation-programs) — 跑 TR 收发链路仿真（纯链路：增益/噪声/P−1dB，不含混频器与变频）。有混频/本振/镜像指标请用 run_mixer_simulation。
+- [`search_personal_models`](TOOLS_API.md#search_personal_models) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 个人模型库检索（自己导入的件）：按子类列出型号与参数。官方件在公共库，用 search_public_models。
+- [`search_public_models`](TOOLS_API.md#search_public_models) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 公共模型库检索（官方件）：按子类列出型号与参数。自己导入的件在个人库，用 search_personal_models。
+- [`set_component_active_state`](TOOLS_API.md#set_component_active_state) · [实现原理](IMPLEMENTATION.md#simulation-components) — 确定性设置器件状态为 NORMAL（激活状态）、DISABLED（禁用状态）或 SHORTED（短路状态）。
+- [`simulate_netlist`](TOOLS_API.md#simulate_netlist) · [实现原理](IMPLEMENTATION.md#edi-simulations) — 仿真指定 netlist.log 文件，不需打开 .epp 工程。返回 RAW 结果+日志。
+- [`start_mixer_simulation_async`](TOOLS_API.md#start_mixer_simulation_async) · [实现原理](IMPLEMENTATION.md#mixer-preflight-and-tasks) — 异步提交混频仿真，返回 task_id。用 get_mixer_simulation_status 查询进度和结果。
+- [`start_simulation_async`](TOOLS_API.md#start_simulation_async) · [实现原理](IMPLEMENTATION.md#edi-simulations) — 启动异步仿真，立即返回 task_id 供 get_simulation_async_status 查进度；仿真日志在结果查询的 ads_output 字段。
+- [`switch_workspace`](TOOLS_API.md#switch_workspace) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — ⚠️ 立即切换当前工作区，当前正在进行的任务要及时关闭保存，避免丢失。
+- [`turbocharts_convert`](TOOLS_API.md#turbocharts_convert) · [实现原理](IMPLEMENTATION.md#raw-charts) — ADS RAW 转曲线图+CSV（SP/HB/XDB）；linename 为「单位_线段名」，多条用 &amp; 分隔。返回含引擎原始输出（stderr/command_runs/engine_report）与 log_path（原文已落盘）；**回复时必须把引擎原文与 warnings 原样转述给用户，不得只回一句 message**。
+- [`update_components_from_schematic`](TOOLS_API.md#update_components_from_schematic) · [实现原理](IMPLEMENTATION.md#simulation-components) — 按实例名更新器件参数，SParameter/HarmonicBalance/XDB 器件调用 get_simulation_component_schema 指导修改，其他器件参数修改需在 get_schematic_component_info 列表中。
+- [`update_schematic_components_transform`](TOOLS_API.md#update_schematic_components_transform) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 批量设置原理图器件的位置、旋转角度和镜像状态（对齐/挪位/批量旋转镜像；坐标为场景值，按 12.5 网格吸附）。
+- [`wilkinson_marchand_order`](TOOLS_API.md#wilkinson_marchand_order) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 估计 Wilkinson 功分器 / Marchand 巴伦的节数（阶数）。
 
 ## mode=3（下架软 IP + LASPCEM）
 
@@ -288,115 +288,115 @@
 
 共 109 个工具：
 
-- `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
-- `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
-- `add_wire` — 连接指定工程对应原理图中的两个器件的指定引脚，按需创建或合并网段并保存。
-- `analyze_image` — 调用视觉模型分析本地图片（⚠️ 结果可能编造——实测把电路原理图认成加法器；只作粗看，不得作工程结论）。
-- `analyze_mixer_spur` — 混频杂散分析：枚举 m×源频 ± n×LO 的杂散组合，判断是否落入目标输出频带。
-- `analyze_variables` — 分析工程中的变量定义、引用与 Sweep 扫描配置。改完变量想确认谁在引用、扫参配了啥时用。
-- `attach_out_component` — 为目标器件引脚挂载一个 Out 器件，并自动连线，这个器件的作用相当于 ADS 中的 Wire/Pin label。
-- `batch_query_component_rf_params` — 按器件型号字符串列表批量查询模型的频率、增益、回波损耗、抑制、P-1、Psat、隔离、插损、衰减等信息，返回对齐到输入顺序的结果。
-- `calculate_cascade` — 多级射频链路的级联增益 / 噪声系数（Friis）/ 输出 P1dB / 输出 IP3。
-- `calculate_rf_dynamic_range` — 计算射频链路的灵敏度(S)与压缩受限动态范围(DR)。给定噪声系数与输入 P1dB，可传目标动态范围验达标。
-- `calculate_transline` — 计算传输线的特性阻抗或线宽（微带 / 带状 / 接地共面波导 / 同轴）。
-- `cancel_mixer_simulation` — 取消排队中的混频仿真任务。已经开始执行的任务继续运行。
-- `capture_schematic` — 截取工程原理图为图片，返回 PNG 路径（需 EDI gRPC 在线）。用于视觉核对布局；字段级校验改动用 get_schematic_component_info。
-- `check_snp_spec` — 按频段和上下限验收 Touchstone S 参数，返回逐条结论、最差频点和达标余量。
-- `check_tool_readiness` — 按工具查询运行条件，例如引擎连接、程序路径、队列余量和待验证的许可，供执行前排查。
-- `clear_schematic` — 清空工程原理图全部器件和网段并保存（破坏性，需 confirm_clear=True 才执行）。
-- `close_edi_project` — ⚠️ 关闭当前 .epp 工程（未保存改动会丢）。打开用 open_edi_project；只是想看状态用 get_project_summary。
-- `close_hfss_project` — 关闭 AEDT **工程**（File → Close Project）：不退出 AEDT、绝不杀进程。
-- `compare_simulation_results` — 比较 2-8 个 RAW 里的同一条曲线并出对比图。曲线名用 curve 参数（先 list_result_curves 拿准确名）。
-- `compare_snp` — 把多个 sNp 文件对齐到同一频率网格，按端口数出全部 S(i,j) 对比曲线与 CSV（可选重归一化）。
-- `create_project` — 创建新的 EDI 工程（不显示创建向导、不自动打开）。建完用 open_edi_project 打开。
-- `create_workspace` — 创建一个新的工作区（不切换过去）。要切换用 switch_workspace，查当前工作区用 get_current_workspace_path。
-- `cst_export_farfield` — 异步导出 CST 模型的远场方向图为 ASCII .txt（自动判断是否已求解）：立即返回 task_id，用 cst_export_farfield_query 查进度和结果。
-- `cst_export_farfield_query` — 查询远场导出任务：返回进度，完成时附带 farfield_txts + artifacts 与可点链接。
-- `cst_export_snp` — 同步导出 CST 的 S 参数为 .sNp（阻塞等完成后返回文件路径）。
-- `cst_get_model_info` — 只读查看 CST 模型状态：是否已解、是否解包、端口数、远场监视器有无。
-- `cst_list_results` — 列出 CST 模型结果树里的全部条目（S 参数 / 远场等）与监视器。
-- `cst_open_project` — 打开并保存 CST 模型（= 解包归档文件），不求解。归档 .cst 求解/导出前必先解包。
-- `cst_plot_farfield` — 把 CST 远场 ASCII .txt 画成方向图（极坐标切面 + 直角曲线各一张 PNG）。
-- `cst_scan_folder` — 批量体检 .cst 模型（传目录扫全部，或传单个文件只扫那一个；只读、不解算、不开会话），一次返回求解/端口/监视器状态。
-- `cst_solve_async` — 异步求解 CST 模型（.cst），立即返回 task_id。
-- `cst_solve_query` — 查询 CST 求解任务进度（配合 cst_solve_async 拿到的 task_id）。
-- `cst_task_cancel` — ⚠️ 取消一个 CST 异步任务：会终止运行中的求解，未导出的结果作废，CST 引擎进程未必立即释放。
-- `cst_task_list` — 列出当前所有 CST 异步任务（求解 / 导出）及状态，无需参数直接调。查单个任务进度用 cst_solve_query / cst_export_farfield_query。
-- `delete_component_from_schematic` — 按实例名删除原理图器件及其连接线（不可撤销，断开的连接需用 add_wire 重连）。
-- `delete_wire` — 删除指定工程内两个器件指定引脚之间的直连线段，保留器件和其余连线。
-- `describe_tool` — 查工具或 prompt 的参数/示例，或按能力关键词找工具（留空 name=列全部）；先查它，别猜也别读源码。
-- `design_matching_network` — L 型匹配网络合成：已知源/负载实阻抗与频率，给出两元件匹配网络（低通/高通两解）。
-- `design_schematic_topology` — 用户输入指标来设计电路拓扑（收发组件、滤波器、天线等），自动创建并打开新工程。
-- `design_wilkinson` — 设计多级威尔金森功分器（只算尺寸、不建原理图）。给定基板 h/er、中心频率 f0、级数，返回各级线宽/线长与隔离电阻。
-- `draw_chart` — 把一组或多组 XY 数据绘制为曲线图并保存为图片（PNG/JPG，固定 1600×1000）。
-- `export_hfss_snp` — 导出 HFSS 已求解的 S 参数为 Touchstone 文件（.sNp）。前置：工程需已求解（先 start_hfss_analysis_async 求解出 Success 证据），否则返回 SOLVE_REQUIRED。
-- `export_project_netlist` — 查看 .epp 工程的网表；成功时网表文件路径在 details.netlist_path（统一信封顶层 result_path 为空，属正常）。
-- `export_schematic_components_to_csv` — 将工程原理图中的有效器件信息导出为 CSV，用于器件替换和 replace_schematic_components_from_csv 接口配对使用，不单独使用。
-- `export_simulation_report` — 将提取的各链路参数数据（JSON）导出成正式报告(PDF/DOCX/report.json)。
-- `fetch_artifact` — 把本机产物文件注册成可下载 URL（仿真结果 / SNP / RAW / 图 / 报告 / 任意文件）。
-- `filter_order_bandpass` — 带通阶数估算：通带 f_p1~f_p2、阻带在两侧，返回阶数与传输零点。低通/高通/带阻分别用 filter_order_lowpass/highpass/bandstop。
-- `filter_order_bandstop` — 带阻阶数估算：阻带是 f_s1~f_s2 这一段，返回阶数与陷波零点。低通用 filter_order_lowpass、高通用 filter_order_highpass。
-- `filter_order_highpass` — 高通阶数估算：通带自 f_p 向上、阻带在 f_p 之下，返回阶数与传输零点。低通用 filter_order_lowpass、带阻用 filter_order_bandstop。
-- `filter_order_lowpass` — 低通阶数估算：通带到 f_p、阻带在 f_p 之上，返回阶数与传输零点。高通用 filter_order_highpass、带阻用 filter_order_bandstop。
-- `find_netlist_paths` — 寻路（仅限 TR 收发链路，不支持混频链路）：给定网表 + 原理图 + 有向端口对，枚举每个端口对的全部信号路径，并给出每条路径上每个开关的目标 Bits。
-- `get_components_static_params` — 查询器件的重量、尺寸、封装、所属厂商、成本等，传入参数 component_uuids 从 list_schematic_components 或者 get_schematic_component_info 接口返回的 component_uuid 获得。
-- `get_current_workspace_path` — 查询 EDI 当前实际加载的工作区目录。需要知道工程落在哪个工作区、或切换前确认当前位置时用。
-- `get_current_workspace_summary` — 获取当前工作区概要：工程列表与本地性能模型（uuid / 子类型 / 型号）。
-- `get_hfss_analysis_status` — 查询 HFSS 异步仿真状态（默认只读本地，不访问 AEDT）。要实时刷新 AEDT 运行状态须传 refresh_from_aedt=True。
-- `get_hfss_project_info` — 查询当前 AEDT 打开的项目和活动设计（纯查询，不启动 AEDT）。查项目/设计名用它；查 HFSS 仿真任务进度用 get_hfss_analysis_status。
-- `get_hfss_solve_logs` — 获取 HFSS 仿真任务的 Message Manager 日志。
-- `get_mixer_simulation_status` — 查询混频任务状态，默认返回摘要。可取完整结果，实时记录失效时自动查历史。
-- `get_model_category_params` — 获取模型库全部子类及参数列表（search_public_models/search_personal_models 的前置：拿 sub_type 与参数 id）。
-- `get_project_summary` — 获取 .epp 工程概览：元数据、原理图文件路径、最近结果文件路径。注意：该接口只判断有无仿真结果，禁止解析 raw 文件。
-- `get_schematic_component_info` — 按实例名查询器件参数与几何：支持单个名称或名称列表（批量）。
-- `get_schematic_layout_endpoints` — 获取原理图每条链路的可选布局端点（TermG / P_nToneG 器件），为 run_schematic_layout 提供起点候选。
-- `get_service_logs` — 读取日志，检查运行异常（含 ERROR/WARN/异常堆栈分析）。
-- `get_service_status` — 查询 EDI gRPC 通道和队列占用，或指定工具名检查该工具的运行条件。
-- `get_signal_chain` — 追踪工程原理图的信号链路（从源到负载）。不确定链路走向时先用，再决定测哪两个端口。
-- `get_simulation_async_result` — 获取异步仿真最终结果，完整仿真日志在 ads_output 字段。运行中返回部分日志，完成后返回完整结果。
-- `get_simulation_async_status` — 查询异步仿真状态，可按需返回实时日志。
-- `get_simulation_component_schema` — 查询SParameter/HarmonicBalance/XDB/ParameterSweep/var控件的参数说明，用于指导在使用update_components_from_schematic时的传参设置。
-- `hfss_task_cancel` — ⚠️ 取消一个 HFSS 异步任务（尽力终止运行中的仿真）。
-- `hfss_task_list` — 列出当前所有 HFSS 异步任务及状态，无需参数直接调。查单个任务进度用 get_hfss_analysis_status。
-- `launch_aedt` — 启动 AEDT（不打开项目）。已运行时跳过启动、返回状态（含 COM 就绪）。
-- `launch_edi` — 启动 EDI 客户端并等待 gRPC 就绪。已运行时跳过启动。
-- `list_eda_tasks` — 列出当前所有 EDI/ADS 异步仿真任务，可选按状态过滤，无需参数直接调。只管 EDI 侧任务——CST / HFSS / LASPCEM 各有自己的 task_list（cst_task_list / hfss_task_list / laspcem_task_list）；查单个用 get_simulation_async_status。
-- `list_epp_projects` — 扫描指定文件夹中的 .epp 工程文件，该接口用于扫描工作区外的工程文件，工作区内工程可通过 GET_CURRENT_WORKSPACE_SUMMARY 获取。
-- `list_ideal_components` — 列出EDI软件内置器件类型及其简要说明，是add_ideal_component接口调用的前置步骤。
-- `list_result_curves` — 调用引擎原生 `--curve-info` 列出 RAW 中可用的「依赖 → 曲线名 + 可用单位」。
-- `list_schematic_components` — 列出当前原理图上存在的所有器件及器件对应参数，参数包括器件属性和位置几何信息。
-- `list_simulation_history` — 查询 EDI、HFSS、CST、LASPCEM 和混频异步任务历史，含状态和产物路径，支持跨重启查询。
-- `load_schematic_from_file` — 使用指定的 schematic.ep 文件替换当前原理图内容（整图覆盖，原内容丢失）。
-- `modeling_cancel` — 取消一个建模任务。需使用发起 modeling_run 时的 client_uuid 发起请求。
-- `modeling_capabilities` — 查询建模能力范围。返回：器件总类与子类、支持的模型类型（fitting / parametric）、各器件类型的参数 schema。
-- `modeling_get` — 查器件型号的建模属性信息：默认符号 UUID、参数结构（每项带名称/单位/可选单位/当前值）。
-- `modeling_get_input_spec` — 查建模需要哪些数据文件及约束：available_data 列出每个数据项（键/格式/是否必填/模板）。
-- `modeling_list_tasks` — 列出当前进程内的建模任务。可按状态过滤；返回状态、进度、模型名。注意：任务列表仅存于内存，服务重启即清空。
-- `modeling_run` — 提交建模任务（异步），立即返回 task_id，用 modeling_status 查进度、modeling_cancel 取消。
-- `modeling_status` — 查建模进度和结果。运行中返回 progress/log_tail，完成后返回 component_path / component_uuid / model_json / fitness_error。
-- `open_document` — 打开本地文档：link 模式生成 HTTP 链接，local 模式用系统默认程序打开。
-- `open_edi_project` — 打开 .epp 工程（会切换 EDI 当前工程；同目录需有 schematics/main/schematic.ep）。关闭用 close_edi_project。
-- `open_hfss_project` — 启动 AEDT 并打开 .aedt 项目（COM 附着优先，subprocess 单次启动兜底）。
-- `preflight_mixer_simulation` — 只读预检混频参数、网表端口和控制项，以及 EDI、仿真程序和 ADS 安装环境。
-- `quit_aedt` — 退出 AEDT **程序**（关掉整个 AEDT 窗口、收掉进程）：不是关工程。
-- `replace_port_component` — 将原理图中的端口器件替换为另一种类型（TermG↔P_nToneG，会改变端口定义与连线）。
-- `replace_schematic_components_from_csv` — 按 CSV 批量替换工程原理图下的器件。先用 export_schematic_components_to_csv 导出、改好后传回。
-- `run_mixer_simulation` — 执行混频链路仿真（上下变频、多通道、独立扫 LO，14 个指标）。纯射频链路使用 run_tr_simulation。
-- `run_schematic_layout` — 按指定端点执行原理图优化布局（器件重排布 + 网络重布线 + 保存工程）。
-- `run_tr_simulation` — 跑 TR 收发链路仿真（纯链路：增益/噪声/P−1dB，不含混频器与变频）。有混频/本振/镜像指标请用 run_mixer_simulation。
-- `search_personal_models` — 个人模型库检索（自己导入的件）：按子类列出型号与参数。官方件在公共库，用 search_public_models。
-- `search_public_models` — 公共模型库检索（官方件）：按子类列出型号与参数。自己导入的件在个人库，用 search_personal_models。
-- `set_component_active_state` — 确定性设置器件状态为 NORMAL（激活状态）、DISABLED（禁用状态）或 SHORTED（短路状态）。
-- `show_image` — 读取本地图片，返回标准 MCP ImageContent 和本地路径。
-- `simulate_netlist` — 仿真指定 netlist.log 文件，不需打开 .epp 工程。返回 RAW 结果+日志。
-- `start_hfss_analysis_async` — 异步启动 HFSS Setup 仿真，立即返回 task_id。
-- `start_mixer_simulation_async` — 异步提交混频仿真，返回 task_id。用 get_mixer_simulation_status 查询进度和结果。
-- `start_simulation_async` — 启动异步仿真，立即返回 task_id 供 get_simulation_async_status 查进度；仿真日志在结果查询的 ads_output 字段。
-- `switch_workspace` — ⚠️ 立即切换当前工作区，当前正在进行的任务要及时关闭保存，避免丢失。
-- `turbocharts_convert` — ADS RAW 转曲线图+CSV（SP/HB/XDB）；linename 为「单位_线段名」，多条用 & 分隔。返回含引擎原始输出（stderr/command_runs/engine_report）与 log_path（原文已落盘）；**回复时必须把引擎原文与 warnings 原样转述给用户，不得只回一句 message**。
-- `update_components_from_schematic` — 按实例名更新器件参数，SParameter/HarmonicBalance/XDB 器件调用 get_simulation_component_schema 指导修改，其他器件参数修改需在 get_schematic_component_info 列表中。
-- `update_schematic_components_transform` — 批量设置原理图器件的位置、旋转角度和镜像状态（对齐/挪位/批量旋转镜像；坐标为场景值，按 12.5 网格吸附）。
-- `wilkinson_marchand_order` — 估计 Wilkinson 功分器 / Marchand 巴伦的节数（阶数）。
+- [`add_ideal_component`](TOOLS_API.md#add_ideal_component) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
+- [`add_performance_component`](TOOLS_API.md#add_performance_component) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
+- [`add_wire`](TOOLS_API.md#add_wire) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 连接指定工程对应原理图中的两个器件的指定引脚，按需创建或合并网段并保存。
+- [`analyze_image`](TOOLS_API.md#analyze_image) · [实现原理](IMPLEMENTATION.md#images-and-documents) — 调用视觉模型分析本地图片（⚠️ 结果可能编造——实测把电路原理图认成加法器；只作粗看，不得作工程结论）。
+- [`analyze_mixer_spur`](TOOLS_API.md#analyze_mixer_spur) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 混频杂散分析：枚举 m×源频 ± n×LO 的杂散组合，判断是否落入目标输出频带。
+- [`analyze_variables`](TOOLS_API.md#analyze_variables) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 分析工程中的变量定义、引用与 Sweep 扫描配置。改完变量想确认谁在引用、扫参配了啥时用。
+- [`attach_out_component`](TOOLS_API.md#attach_out_component) · [实现原理](IMPLEMENTATION.md#simulation-components) — 为目标器件引脚挂载一个 Out 器件，并自动连线，这个器件的作用相当于 ADS 中的 Wire/Pin label。
+- [`batch_query_component_rf_params`](TOOLS_API.md#batch_query_component_rf_params) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 按器件型号字符串列表批量查询模型的频率、增益、回波损耗、抑制、P-1、Psat、隔离、插损、衰减等信息，返回对齐到输入顺序的结果。
+- [`calculate_cascade`](TOOLS_API.md#calculate_cascade) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 多级射频链路的级联增益 / 噪声系数（Friis）/ 输出 P1dB / 输出 IP3。
+- [`calculate_rf_dynamic_range`](TOOLS_API.md#calculate_rf_dynamic_range) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 计算射频链路的灵敏度(S)与压缩受限动态范围(DR)。给定噪声系数与输入 P1dB，可传目标动态范围验达标。
+- [`calculate_transline`](TOOLS_API.md#calculate_transline) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 计算传输线的特性阻抗或线宽（微带 / 带状 / 接地共面波导 / 同轴）。
+- [`cancel_mixer_simulation`](TOOLS_API.md#cancel_mixer_simulation) · [实现原理](IMPLEMENTATION.md#mixer-preflight-and-tasks) — 取消排队中的混频仿真任务。已经开始执行的任务继续运行。
+- [`capture_schematic`](TOOLS_API.md#capture_schematic) · [实现原理](IMPLEMENTATION.md#design-export-and-models) — 截取工程原理图为图片，返回 PNG 路径（需 EDI gRPC 在线）。用于视觉核对布局；字段级校验改动用 get_schematic_component_info。
+- [`check_snp_spec`](TOOLS_API.md#check_snp_spec) · [实现原理](IMPLEMENTATION.md#touchstone-comparison-and-verification) — 按频段和上下限验收 Touchstone S 参数，返回逐条结论、最差频点和达标余量。
+- [`check_tool_readiness`](TOOLS_API.md#check_tool_readiness) · [实现原理](IMPLEMENTATION.md#startup-and-diagnostics) — 按工具查询运行条件，例如引擎连接、程序路径、队列余量和待验证的许可，供执行前排查。
+- [`clear_schematic`](TOOLS_API.md#clear_schematic) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 清空工程原理图全部器件和网段并保存（破坏性，需 confirm_clear=True 才执行）。
+- [`close_edi_project`](TOOLS_API.md#close_edi_project) · [实现原理](IMPLEMENTATION.md#edi-project-management) — ⚠️ 关闭当前 .epp 工程（未保存改动会丢）。打开用 open_edi_project；只是想看状态用 get_project_summary。
+- [`close_hfss_project`](TOOLS_API.md#close_hfss_project) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 关闭 AEDT **工程**（File → Close Project）：不退出 AEDT、绝不杀进程。
+- [`compare_simulation_results`](TOOLS_API.md#compare_simulation_results) · [实现原理](IMPLEMENTATION.md#raw-charts) — 比较 2-8 个 RAW 里的同一条曲线并出对比图。曲线名用 curve 参数（先 list_result_curves 拿准确名）。
+- [`compare_snp`](TOOLS_API.md#compare_snp) · [实现原理](IMPLEMENTATION.md#touchstone-comparison-and-verification) — 把多个 sNp 文件对齐到同一频率网格，按端口数出全部 S(i,j) 对比曲线与 CSV（可选重归一化）。
+- [`create_project`](TOOLS_API.md#create_project) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 创建新的 EDI 工程（不显示创建向导、不自动打开）。建完用 open_edi_project 打开。
+- [`create_workspace`](TOOLS_API.md#create_workspace) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 创建一个新的工作区（不切换过去）。要切换用 switch_workspace，查当前工作区用 get_current_workspace_path。
+- [`cst_export_farfield`](TOOLS_API.md#cst_export_farfield) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 异步导出 CST 模型的远场方向图为 ASCII .txt（自动判断是否已求解）：立即返回 task_id，用 cst_export_farfield_query 查进度和结果。
+- [`cst_export_farfield_query`](TOOLS_API.md#cst_export_farfield_query) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 查询远场导出任务：返回进度，完成时附带 farfield_txts + artifacts 与可点链接。
+- [`cst_export_snp`](TOOLS_API.md#cst_export_snp) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 同步导出 CST 的 S 参数为 .sNp（阻塞等完成后返回文件路径）。
+- [`cst_get_model_info`](TOOLS_API.md#cst_get_model_info) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 只读查看 CST 模型状态：是否已解、是否解包、端口数、远场监视器有无。
+- [`cst_list_results`](TOOLS_API.md#cst_list_results) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 列出 CST 模型结果树里的全部条目（S 参数 / 远场等）与监视器。
+- [`cst_open_project`](TOOLS_API.md#cst_open_project) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 打开并保存 CST 模型（= 解包归档文件），不求解。归档 .cst 求解/导出前必先解包。
+- [`cst_plot_farfield`](TOOLS_API.md#cst_plot_farfield) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 把 CST 远场 ASCII .txt 画成方向图（极坐标切面 + 直角曲线各一张 PNG）。
+- [`cst_scan_folder`](TOOLS_API.md#cst_scan_folder) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 批量体检 .cst 模型（传目录扫全部，或传单个文件只扫那一个；只读、不解算、不开会话），一次返回求解/端口/监视器状态。
+- [`cst_solve_async`](TOOLS_API.md#cst_solve_async) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 异步求解 CST 模型（.cst），立即返回 task_id。
+- [`cst_solve_query`](TOOLS_API.md#cst_solve_query) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 查询 CST 求解任务进度（配合 cst_solve_async 拿到的 task_id）。
+- [`cst_task_cancel`](TOOLS_API.md#cst_task_cancel) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — ⚠️ 取消一个 CST 异步任务：会终止运行中的求解，未导出的结果作废，CST 引擎进程未必立即释放。
+- [`cst_task_list`](TOOLS_API.md#cst_task_list) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 列出当前所有 CST 异步任务（求解 / 导出）及状态，无需参数直接调。查单个任务进度用 cst_solve_query / cst_export_farfield_query。
+- [`delete_component_from_schematic`](TOOLS_API.md#delete_component_from_schematic) · [实现原理](IMPLEMENTATION.md#simulation-components) — 按实例名删除原理图器件及其连接线（不可撤销，断开的连接需用 add_wire 重连）。
+- [`delete_wire`](TOOLS_API.md#delete_wire) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 删除指定工程内两个器件指定引脚之间的直连线段，保留器件和其余连线。
+- [`describe_tool`](TOOLS_API.md#describe_tool) · [实现原理](IMPLEMENTATION.md#tool-discovery-and-schemas) — 查工具或 prompt 的参数/示例，或按能力关键词找工具（留空 name=列全部）；先查它，别猜也别读源码。
+- [`design_matching_network`](TOOLS_API.md#design_matching_network) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — L 型匹配网络合成：已知源/负载实阻抗与频率，给出两元件匹配网络（低通/高通两解）。
+- [`design_schematic_topology`](TOOLS_API.md#design_schematic_topology) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 用户输入指标来设计电路拓扑（收发组件、滤波器、天线等），自动创建并打开新工程。
+- [`design_wilkinson`](TOOLS_API.md#design_wilkinson) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 设计多级威尔金森功分器（只算尺寸、不建原理图）。给定基板 h/er、中心频率 f0、级数，返回各级线宽/线长与隔离电阻。
+- [`draw_chart`](TOOLS_API.md#draw_chart) · [实现原理](IMPLEMENTATION.md#standalone-simulation-programs) — 把一组或多组 XY 数据绘制为曲线图并保存为图片（PNG/JPG，固定 1600×1000）。
+- [`export_hfss_snp`](TOOLS_API.md#export_hfss_snp) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 导出 HFSS 已求解的 S 参数为 Touchstone 文件（.sNp）。前置：工程需已求解（先 start_hfss_analysis_async 求解出 Success 证据），否则返回 SOLVE_REQUIRED。
+- [`export_project_netlist`](TOOLS_API.md#export_project_netlist) · [实现原理](IMPLEMENTATION.md#design-export-and-models) — 查看 .epp 工程的网表；成功时网表文件路径在 details.netlist_path（统一信封顶层 result_path 为空，属正常）。
+- [`export_schematic_components_to_csv`](TOOLS_API.md#export_schematic_components_to_csv) · [实现原理](IMPLEMENTATION.md#design-export-and-models) — 将工程原理图中的有效器件信息导出为 CSV，用于器件替换和 replace_schematic_components_from_csv 接口配对使用，不单独使用。
+- [`export_simulation_report`](TOOLS_API.md#export_simulation_report) · [实现原理](IMPLEMENTATION.md#standalone-simulation-programs) — 将提取的各链路参数数据（JSON）导出成正式报告(PDF/DOCX/report.json)。
+- [`fetch_artifact`](TOOLS_API.md#fetch_artifact) · [实现原理](IMPLEMENTATION.md#artifact-delivery) — 把本机产物文件注册成可下载 URL（仿真结果 / SNP / RAW / 图 / 报告 / 任意文件）。
+- [`filter_order_bandpass`](TOOLS_API.md#filter_order_bandpass) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 带通阶数估算：通带 f_p1&#126;f_p2、阻带在两侧，返回阶数与传输零点。低通/高通/带阻分别用 filter_order_lowpass/highpass/bandstop。
+- [`filter_order_bandstop`](TOOLS_API.md#filter_order_bandstop) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 带阻阶数估算：阻带是 f_s1&#126;f_s2 这一段，返回阶数与陷波零点。低通用 filter_order_lowpass、高通用 filter_order_highpass。
+- [`filter_order_highpass`](TOOLS_API.md#filter_order_highpass) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 高通阶数估算：通带自 f_p 向上、阻带在 f_p 之下，返回阶数与传输零点。低通用 filter_order_lowpass、带阻用 filter_order_bandstop。
+- [`filter_order_lowpass`](TOOLS_API.md#filter_order_lowpass) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 低通阶数估算：通带到 f_p、阻带在 f_p 之上，返回阶数与传输零点。高通用 filter_order_highpass、带阻用 filter_order_bandstop。
+- [`find_netlist_paths`](TOOLS_API.md#find_netlist_paths) · [实现原理](IMPLEMENTATION.md#standalone-simulation-programs) — 寻路（仅限 TR 收发链路，不支持混频链路）：给定网表 + 原理图 + 有向端口对，枚举每个端口对的全部信号路径，并给出每条路径上每个开关的目标 Bits。
+- [`get_components_static_params`](TOOLS_API.md#get_components_static_params) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 查询器件的重量、尺寸、封装、所属厂商、成本等，传入参数 component_uuids 从 list_schematic_components 或者 get_schematic_component_info 接口返回的 component_uuid 获得。
+- [`get_current_workspace_path`](TOOLS_API.md#get_current_workspace_path) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 查询 EDI 当前实际加载的工作区目录。需要知道工程落在哪个工作区、或切换前确认当前位置时用。
+- [`get_current_workspace_summary`](TOOLS_API.md#get_current_workspace_summary) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 获取当前工作区概要：工程列表与本地性能模型（uuid / 子类型 / 型号）。
+- [`get_hfss_analysis_status`](TOOLS_API.md#get_hfss_analysis_status) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 查询 HFSS 异步仿真状态（默认只读本地，不访问 AEDT）。要实时刷新 AEDT 运行状态须传 refresh_from_aedt=True。
+- [`get_hfss_project_info`](TOOLS_API.md#get_hfss_project_info) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 查询当前 AEDT 打开的项目和活动设计（纯查询，不启动 AEDT）。查项目/设计名用它；查 HFSS 仿真任务进度用 get_hfss_analysis_status。
+- [`get_hfss_solve_logs`](TOOLS_API.md#get_hfss_solve_logs) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 获取 HFSS 仿真任务的 Message Manager 日志。
+- [`get_mixer_simulation_status`](TOOLS_API.md#get_mixer_simulation_status) · [实现原理](IMPLEMENTATION.md#mixer-preflight-and-tasks) — 查询混频任务状态，默认返回摘要。可取完整结果，实时记录失效时自动查历史。
+- [`get_model_category_params`](TOOLS_API.md#get_model_category_params) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 获取模型库全部子类及参数列表（search_public_models/search_personal_models 的前置：拿 sub_type 与参数 id）。
+- [`get_project_summary`](TOOLS_API.md#get_project_summary) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 获取 .epp 工程概览：元数据、原理图文件路径、最近结果文件路径。注意：该接口只判断有无仿真结果，禁止解析 raw 文件。
+- [`get_schematic_component_info`](TOOLS_API.md#get_schematic_component_info) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 按实例名查询器件参数与几何：支持单个名称或名称列表（批量）。
+- [`get_schematic_layout_endpoints`](TOOLS_API.md#get_schematic_layout_endpoints) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 获取原理图每条链路的可选布局端点（TermG / P_nToneG 器件），为 run_schematic_layout 提供起点候选。
+- [`get_service_logs`](TOOLS_API.md#get_service_logs) · [实现原理](IMPLEMENTATION.md#service-logs) — 读取日志，检查运行异常（含 ERROR/WARN/异常堆栈分析）。
+- [`get_service_status`](TOOLS_API.md#get_service_status) · [实现原理](IMPLEMENTATION.md#startup-and-diagnostics) — 查询 EDI gRPC 通道和队列占用，或指定工具名检查该工具的运行条件。
+- [`get_signal_chain`](TOOLS_API.md#get_signal_chain) · [实现原理](IMPLEMENTATION.md#netlists-and-signal-paths) — 追踪工程原理图的信号链路（从源到负载）。不确定链路走向时先用，再决定测哪两个端口。
+- [`get_simulation_async_result`](TOOLS_API.md#get_simulation_async_result) · [实现原理](IMPLEMENTATION.md#edi-simulations) — 获取异步仿真最终结果，完整仿真日志在 ads_output 字段。运行中返回部分日志，完成后返回完整结果。
+- [`get_simulation_async_status`](TOOLS_API.md#get_simulation_async_status) · [实现原理](IMPLEMENTATION.md#edi-simulations) — 查询异步仿真状态，可按需返回实时日志。
+- [`get_simulation_component_schema`](TOOLS_API.md#get_simulation_component_schema) · [实现原理](IMPLEMENTATION.md#simulation-components) — 查询SParameter/HarmonicBalance/XDB/ParameterSweep/var控件的参数说明，用于指导在使用update_components_from_schematic时的传参设置。
+- [`hfss_task_cancel`](TOOLS_API.md#hfss_task_cancel) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — ⚠️ 取消一个 HFSS 异步任务（尽力终止运行中的仿真）。
+- [`hfss_task_list`](TOOLS_API.md#hfss_task_list) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 列出当前所有 HFSS 异步任务及状态，无需参数直接调。查单个任务进度用 get_hfss_analysis_status。
+- [`launch_aedt`](TOOLS_API.md#launch_aedt) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 启动 AEDT（不打开项目）。已运行时跳过启动、返回状态（含 COM 就绪）。
+- [`launch_edi`](TOOLS_API.md#launch_edi) · [实现原理](IMPLEMENTATION.md#startup-and-diagnostics) — 启动 EDI 客户端并等待 gRPC 就绪。已运行时跳过启动。
+- [`list_eda_tasks`](TOOLS_API.md#list_eda_tasks) · [实现原理](IMPLEMENTATION.md#edi-simulations) — 列出当前所有 EDI/ADS 异步仿真任务，可选按状态过滤，无需参数直接调。只管 EDI 侧任务——CST / HFSS / LASPCEM 各有自己的 task_list（cst_task_list / hfss_task_list / laspcem_task_list）；查单个用 get_simulation_async_status。
+- [`list_epp_projects`](TOOLS_API.md#list_epp_projects) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 扫描指定文件夹中的 .epp 工程文件，该接口用于扫描工作区外的工程文件，工作区内工程可通过 GET_CURRENT_WORKSPACE_SUMMARY 获取。
+- [`list_ideal_components`](TOOLS_API.md#list_ideal_components) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 列出EDI软件内置器件类型及其简要说明，是add_ideal_component接口调用的前置步骤。
+- [`list_result_curves`](TOOLS_API.md#list_result_curves) · [实现原理](IMPLEMENTATION.md#raw-charts) — 调用引擎原生 `--curve-info` 列出 RAW 中可用的「依赖 → 曲线名 + 可用单位」。
+- [`list_schematic_components`](TOOLS_API.md#list_schematic_components) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 列出当前原理图上存在的所有器件及器件对应参数，参数包括器件属性和位置几何信息。
+- [`list_simulation_history`](TOOLS_API.md#list_simulation_history) · [实现原理](IMPLEMENTATION.md#task-recovery) — 查询 EDI、HFSS、CST、LASPCEM 和混频异步任务历史，含状态和产物路径，支持跨重启查询。
+- [`load_schematic_from_file`](TOOLS_API.md#load_schematic_from_file) · [实现原理](IMPLEMENTATION.md#simulation-components) — 使用指定的 schematic.ep 文件替换当前原理图内容（整图覆盖，原内容丢失）。
+- [`modeling_cancel`](TOOLS_API.md#modeling_cancel) · [实现原理](IMPLEMENTATION.md#device-modeling) — 取消一个建模任务。需使用发起 modeling_run 时的 client_uuid 发起请求。
+- [`modeling_capabilities`](TOOLS_API.md#modeling_capabilities) · [实现原理](IMPLEMENTATION.md#device-modeling) — 查询建模能力范围。返回：器件总类与子类、支持的模型类型（fitting / parametric）、各器件类型的参数 schema。
+- [`modeling_get`](TOOLS_API.md#modeling_get) · [实现原理](IMPLEMENTATION.md#device-modeling) — 查器件型号的建模属性信息：默认符号 UUID、参数结构（每项带名称/单位/可选单位/当前值）。
+- [`modeling_get_input_spec`](TOOLS_API.md#modeling_get_input_spec) · [实现原理](IMPLEMENTATION.md#device-modeling) — 查建模需要哪些数据文件及约束：available_data 列出每个数据项（键/格式/是否必填/模板）。
+- [`modeling_list_tasks`](TOOLS_API.md#modeling_list_tasks) · [实现原理](IMPLEMENTATION.md#device-modeling) — 列出当前进程内的建模任务。可按状态过滤；返回状态、进度、模型名。注意：任务列表仅存于内存，服务重启即清空。
+- [`modeling_run`](TOOLS_API.md#modeling_run) · [实现原理](IMPLEMENTATION.md#device-modeling) — 提交建模任务（异步），立即返回 task_id，用 modeling_status 查进度、modeling_cancel 取消。
+- [`modeling_status`](TOOLS_API.md#modeling_status) · [实现原理](IMPLEMENTATION.md#device-modeling) — 查建模进度和结果。运行中返回 progress/log_tail，完成后返回 component_path / component_uuid / model_json / fitness_error。
+- [`open_document`](TOOLS_API.md#open_document) · [实现原理](IMPLEMENTATION.md#images-and-documents) — 打开本地文档：link 模式生成 HTTP 链接，local 模式用系统默认程序打开。
+- [`open_edi_project`](TOOLS_API.md#open_edi_project) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 打开 .epp 工程（会切换 EDI 当前工程；同目录需有 schematics/main/schematic.ep）。关闭用 close_edi_project。
+- [`open_hfss_project`](TOOLS_API.md#open_hfss_project) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 启动 AEDT 并打开 .aedt 项目（COM 附着优先，subprocess 单次启动兜底）。
+- [`preflight_mixer_simulation`](TOOLS_API.md#preflight_mixer_simulation) · [实现原理](IMPLEMENTATION.md#mixer-preflight-and-tasks) — 只读预检混频参数、网表端口和控制项，以及 EDI、仿真程序和 ADS 安装环境。
+- [`quit_aedt`](TOOLS_API.md#quit_aedt) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 退出 AEDT **程序**（关掉整个 AEDT 窗口、收掉进程）：不是关工程。
+- [`replace_port_component`](TOOLS_API.md#replace_port_component) · [实现原理](IMPLEMENTATION.md#simulation-components) — 将原理图中的端口器件替换为另一种类型（TermG↔P_nToneG，会改变端口定义与连线）。
+- [`replace_schematic_components_from_csv`](TOOLS_API.md#replace_schematic_components_from_csv) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 按 CSV 批量替换工程原理图下的器件。先用 export_schematic_components_to_csv 导出、改好后传回。
+- [`run_mixer_simulation`](TOOLS_API.md#run_mixer_simulation) · [实现原理](IMPLEMENTATION.md#standalone-simulation-programs) — 执行混频链路仿真（上下变频、多通道、独立扫 LO，14 个指标）。纯射频链路使用 run_tr_simulation。
+- [`run_schematic_layout`](TOOLS_API.md#run_schematic_layout) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 按指定端点执行原理图优化布局（器件重排布 + 网络重布线 + 保存工程）。
+- [`run_tr_simulation`](TOOLS_API.md#run_tr_simulation) · [实现原理](IMPLEMENTATION.md#standalone-simulation-programs) — 跑 TR 收发链路仿真（纯链路：增益/噪声/P−1dB，不含混频器与变频）。有混频/本振/镜像指标请用 run_mixer_simulation。
+- [`search_personal_models`](TOOLS_API.md#search_personal_models) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 个人模型库检索（自己导入的件）：按子类列出型号与参数。官方件在公共库，用 search_public_models。
+- [`search_public_models`](TOOLS_API.md#search_public_models) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 公共模型库检索（官方件）：按子类列出型号与参数。自己导入的件在个人库，用 search_personal_models。
+- [`set_component_active_state`](TOOLS_API.md#set_component_active_state) · [实现原理](IMPLEMENTATION.md#simulation-components) — 确定性设置器件状态为 NORMAL（激活状态）、DISABLED（禁用状态）或 SHORTED（短路状态）。
+- [`show_image`](TOOLS_API.md#show_image) · [实现原理](IMPLEMENTATION.md#images-and-documents) — 读取本地图片，返回标准 MCP ImageContent 和本地路径。
+- [`simulate_netlist`](TOOLS_API.md#simulate_netlist) · [实现原理](IMPLEMENTATION.md#edi-simulations) — 仿真指定 netlist.log 文件，不需打开 .epp 工程。返回 RAW 结果+日志。
+- [`start_hfss_analysis_async`](TOOLS_API.md#start_hfss_analysis_async) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 异步启动 HFSS Setup 仿真，立即返回 task_id。
+- [`start_mixer_simulation_async`](TOOLS_API.md#start_mixer_simulation_async) · [实现原理](IMPLEMENTATION.md#mixer-preflight-and-tasks) — 异步提交混频仿真，返回 task_id。用 get_mixer_simulation_status 查询进度和结果。
+- [`start_simulation_async`](TOOLS_API.md#start_simulation_async) · [实现原理](IMPLEMENTATION.md#edi-simulations) — 启动异步仿真，立即返回 task_id 供 get_simulation_async_status 查进度；仿真日志在结果查询的 ads_output 字段。
+- [`switch_workspace`](TOOLS_API.md#switch_workspace) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — ⚠️ 立即切换当前工作区，当前正在进行的任务要及时关闭保存，避免丢失。
+- [`turbocharts_convert`](TOOLS_API.md#turbocharts_convert) · [实现原理](IMPLEMENTATION.md#raw-charts) — ADS RAW 转曲线图+CSV（SP/HB/XDB）；linename 为「单位_线段名」，多条用 &amp; 分隔。返回含引擎原始输出（stderr/command_runs/engine_report）与 log_path（原文已落盘）；**回复时必须把引擎原文与 warnings 原样转述给用户，不得只回一句 message**。
+- [`update_components_from_schematic`](TOOLS_API.md#update_components_from_schematic) · [实现原理](IMPLEMENTATION.md#simulation-components) — 按实例名更新器件参数，SParameter/HarmonicBalance/XDB 器件调用 get_simulation_component_schema 指导修改，其他器件参数修改需在 get_schematic_component_info 列表中。
+- [`update_schematic_components_transform`](TOOLS_API.md#update_schematic_components_transform) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 批量设置原理图器件的位置、旋转角度和镜像状态（对齐/挪位/批量旋转镜像；坐标为场景值，按 12.5 网格吸附）。
+- [`wilkinson_marchand_order`](TOOLS_API.md#wilkinson_marchand_order) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 估计 Wilkinson 功分器 / Marchand 巴伦的节数（阶数）。
 
 ## exe 打包版（frozen 无条件下架）
 
@@ -404,126 +404,126 @@
 
 共 122 个工具：
 
-- `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
-- `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
-- `add_wire` — 连接指定工程对应原理图中的两个器件的指定引脚，按需创建或合并网段并保存。
-- `analyze_mixer_spur` — 混频杂散分析：枚举 m×源频 ± n×LO 的杂散组合，判断是否落入目标输出频带。
-- `analyze_variables` — 分析工程中的变量定义、引用与 Sweep 扫描配置。改完变量想确认谁在引用、扫参配了啥时用。
-- `attach_out_component` — 为目标器件引脚挂载一个 Out 器件，并自动连线，这个器件的作用相当于 ADS 中的 Wire/Pin label。
-- `batch_query_component_rf_params` — 按器件型号字符串列表批量查询模型的频率、增益、回波损耗、抑制、P-1、Psat、隔离、插损、衰减等信息，返回对齐到输入顺序的结果。
-- `build_laspcem_report` — 给已求解的 .sem 工程建 S 参数网络报告（没求解就返回 SOLVE_REQUIRED）。
-- `calculate_cascade` — 多级射频链路的级联增益 / 噪声系数（Friis）/ 输出 P1dB / 输出 IP3。
-- `calculate_rf_dynamic_range` — 计算射频链路的灵敏度(S)与压缩受限动态范围(DR)。给定噪声系数与输入 P1dB，可传目标动态范围验达标。
-- `calculate_transline` — 计算传输线的特性阻抗或线宽（微带 / 带状 / 接地共面波导 / 同轴）。
-- `cancel_mixer_simulation` — 取消排队中的混频仿真任务。已经开始执行的任务继续运行。
-- `capture_schematic` — 截取工程原理图为图片，返回 PNG 路径（需 EDI gRPC 在线）。用于视觉核对布局；字段级校验改动用 get_schematic_component_info。
-- `check_snp_spec` — 按频段和上下限验收 Touchstone S 参数，返回逐条结论、最差频点和达标余量。
-- `check_tool_readiness` — 按工具查询运行条件，例如引擎连接、程序路径、队列余量和待验证的许可，供执行前排查。
-- `clear_schematic` — 清空工程原理图全部器件和网段并保存（破坏性，需 confirm_clear=True 才执行）。
-- `close_edi_project` — ⚠️ 关闭当前 .epp 工程（未保存改动会丢）。打开用 open_edi_project；只是想看状态用 get_project_summary。
-- `close_hfss_project` — 关闭 AEDT **工程**（File → Close Project）：不退出 AEDT、绝不杀进程。
-- `close_laspcem_project` — 关闭在 LASPCEM 中打开某个 .sem 的 GUI 实例（等价于关窗口）。
-- `compare_simulation_results` — 比较 2-8 个 RAW 里的同一条曲线并出对比图。曲线名用 curve 参数（先 list_result_curves 拿准确名）。
-- `compare_snp` — 把多个 sNp 文件对齐到同一频率网格，按端口数出全部 S(i,j) 对比曲线与 CSV（可选重归一化）。
-- `create_project` — 创建新的 EDI 工程（不显示创建向导、不自动打开）。建完用 open_edi_project 打开。
-- `create_workspace` — 创建一个新的工作区（不切换过去）。要切换用 switch_workspace，查当前工作区用 get_current_workspace_path。
-- `cst_export_farfield` — 异步导出 CST 模型的远场方向图为 ASCII .txt（自动判断是否已求解）：立即返回 task_id，用 cst_export_farfield_query 查进度和结果。
-- `cst_export_farfield_query` — 查询远场导出任务：返回进度，完成时附带 farfield_txts + artifacts 与可点链接。
-- `cst_export_snp` — 同步导出 CST 的 S 参数为 .sNp（阻塞等完成后返回文件路径）。
-- `cst_get_model_info` — 只读查看 CST 模型状态：是否已解、是否解包、端口数、远场监视器有无。
-- `cst_list_results` — 列出 CST 模型结果树里的全部条目（S 参数 / 远场等）与监视器。
-- `cst_open_project` — 打开并保存 CST 模型（= 解包归档文件），不求解。归档 .cst 求解/导出前必先解包。
-- `cst_plot_farfield` — 把 CST 远场 ASCII .txt 画成方向图（极坐标切面 + 直角曲线各一张 PNG）。
-- `cst_scan_folder` — 批量体检 .cst 模型（传目录扫全部，或传单个文件只扫那一个；只读、不解算、不开会话），一次返回求解/端口/监视器状态。
-- `cst_solve_async` — 异步求解 CST 模型（.cst），立即返回 task_id。
-- `cst_solve_query` — 查询 CST 求解任务进度（配合 cst_solve_async 拿到的 task_id）。
-- `cst_task_cancel` — ⚠️ 取消一个 CST 异步任务：会终止运行中的求解，未导出的结果作废，CST 引擎进程未必立即释放。
-- `cst_task_list` — 列出当前所有 CST 异步任务（求解 / 导出）及状态，无需参数直接调。查单个任务进度用 cst_solve_query / cst_export_farfield_query。
-- `delete_component_from_schematic` — 按实例名删除原理图器件及其连接线（不可撤销，断开的连接需用 add_wire 重连）。
-- `delete_wire` — 删除指定工程内两个器件指定引脚之间的直连线段，保留器件和其余连线。
-- `describe_tool` — 查工具或 prompt 的参数/示例，或按能力关键词找工具（留空 name=列全部）；先查它，别猜也别读源码。
-- `design_chip` — 用户输入指标来设计 CST 天线模型（中心频率）、HFSS 带通滤波器（中心频率，相对带宽）、低通滤波器（截止频率）、负载（中心频率）等电路指标，获取相应的模型文件。
-- `design_matching_network` — L 型匹配网络合成：已知源/负载实阻抗与频率，给出两元件匹配网络（低通/高通两解）。
-- `design_schematic_topology` — 用户输入指标来设计电路拓扑（收发组件、滤波器、天线等），自动创建并打开新工程。
-- `design_wilkinson` — 设计多级威尔金森功分器（只算尺寸、不建原理图）。给定基板 h/er、中心频率 f0、级数，返回各级线宽/线长与隔离电阻。
-- `draw_chart` — 把一组或多组 XY 数据绘制为曲线图并保存为图片（PNG/JPG，固定 1600×1000）。
-- `export_hfss_snp` — 导出 HFSS 已求解的 S 参数为 Touchstone 文件（.sNp）。前置：工程需已求解（先 start_hfss_analysis_async 求解出 Success 证据），否则返回 SOLVE_REQUIRED。
-- `export_laspcem_snp` — 导出 .sem 工程的 S 参数为 Touchstone 文件（后缀按端口数落成标准 .s<S>p）。
-- `export_project_netlist` — 查看 .epp 工程的网表；成功时网表文件路径在 details.netlist_path（统一信封顶层 result_path 为空，属正常）。
-- `export_schematic_components_to_csv` — 将工程原理图中的有效器件信息导出为 CSV，用于器件替换和 replace_schematic_components_from_csv 接口配对使用，不单独使用。
-- `export_simulation_report` — 将提取的各链路参数数据（JSON）导出成正式报告(PDF/DOCX/report.json)。
-- `fetch_artifact` — 把本机产物文件注册成可下载 URL（仿真结果 / SNP / RAW / 图 / 报告 / 任意文件）。
-- `filter_order_bandpass` — 带通阶数估算：通带 f_p1~f_p2、阻带在两侧，返回阶数与传输零点。低通/高通/带阻分别用 filter_order_lowpass/highpass/bandstop。
-- `filter_order_bandstop` — 带阻阶数估算：阻带是 f_s1~f_s2 这一段，返回阶数与陷波零点。低通用 filter_order_lowpass、高通用 filter_order_highpass。
-- `filter_order_highpass` — 高通阶数估算：通带自 f_p 向上、阻带在 f_p 之下，返回阶数与传输零点。低通用 filter_order_lowpass、带阻用 filter_order_bandstop。
-- `filter_order_lowpass` — 低通阶数估算：通带到 f_p、阻带在 f_p 之上，返回阶数与传输零点。高通用 filter_order_highpass、带阻用 filter_order_bandstop。
-- `find_netlist_paths` — 寻路（仅限 TR 收发链路，不支持混频链路）：给定网表 + 原理图 + 有向端口对，枚举每个端口对的全部信号路径，并给出每条路径上每个开关的目标 Bits。
-- `get_components_static_params` — 查询器件的重量、尺寸、封装、所属厂商、成本等，传入参数 component_uuids 从 list_schematic_components 或者 get_schematic_component_info 接口返回的 component_uuid 获得。
-- `get_current_workspace_path` — 查询 EDI 当前实际加载的工作区目录。需要知道工程落在哪个工作区、或切换前确认当前位置时用。
-- `get_current_workspace_summary` — 获取当前工作区概要：工程列表与本地性能模型（uuid / 子类型 / 型号）。
-- `get_hfss_analysis_status` — 查询 HFSS 异步仿真状态（默认只读本地，不访问 AEDT）。要实时刷新 AEDT 运行状态须传 refresh_from_aedt=True。
-- `get_hfss_project_info` — 查询当前 AEDT 打开的项目和活动设计（纯查询，不启动 AEDT）。查项目/设计名用它；查 HFSS 仿真任务进度用 get_hfss_analysis_status。
-- `get_hfss_solve_logs` — 获取 HFSS 仿真任务的 Message Manager 日志。
-- `get_laspcem_setup` — 读取 .sem 工程当前配置的求解设置参数（cem.EditSolution 那套键，约 64 个）。
-- `get_mixer_simulation_status` — 查询混频任务状态，默认返回摘要。可取完整结果，实时记录失效时自动查历史。
-- `get_model_category_params` — 获取模型库全部子类及参数列表（search_public_models/search_personal_models 的前置：拿 sub_type 与参数 id）。
-- `get_project_summary` — 获取 .epp 工程概览：元数据、原理图文件路径、最近结果文件路径。注意：该接口只判断有无仿真结果，禁止解析 raw 文件。
-- `get_schematic_component_info` — 按实例名查询器件参数与几何：支持单个名称或名称列表（批量）。
-- `get_schematic_layout_endpoints` — 获取原理图每条链路的可选布局端点（TermG / P_nToneG 器件），为 run_schematic_layout 提供起点候选。
-- `get_service_logs` — 读取日志，检查运行异常（含 ERROR/WARN/异常堆栈分析）。
-- `get_service_status` — 查询 EDI gRPC 通道和队列占用，或指定工具名检查该工具的运行条件。
-- `get_signal_chain` — 追踪工程原理图的信号链路（从源到负载）。不确定链路走向时先用，再决定测哪两个端口。
-- `get_simulation_async_result` — 获取异步仿真最终结果，完整仿真日志在 ads_output 字段。运行中返回部分日志，完成后返回完整结果。
-- `get_simulation_async_status` — 查询异步仿真状态，可按需返回实时日志。
-- `get_simulation_component_schema` — 查询SParameter/HarmonicBalance/XDB/ParameterSweep/var控件的参数说明，用于指导在使用update_components_from_schematic时的传参设置。
-- `hfss_task_cancel` — ⚠️ 取消一个 HFSS 异步任务（尽力终止运行中的仿真）。
-- `hfss_task_list` — 列出当前所有 HFSS 异步任务及状态，无需参数直接调。查单个任务进度用 get_hfss_analysis_status。
-- `import_aedt_as_sem` — 把 ANSYS HFSS `.aedt` 导入 LASPCEM 并生成 `.sem` 工程（等价于 GUI 的 Import）。
-- `laspcem_cleanup_orphans` — 清理残留的 LASPCEM 进程（GUI / mpiexec / phofem / MPI 代理）。
-- `laspcem_solve_query` — 查询 LASPCEM 求解任务（配合 run_laspcem_solve_async 的 task_id）。
-- `laspcem_task_cancel` — 取消 LASPCEM 求解任务（求解/导出/建报告 任一阶段都能取消）。
-- `laspcem_task_list` — 列出 LASPCEM 后台任务（含 operation=solve、phase、steps、状态与耗时）。
-- `launch_aedt` — 启动 AEDT（不打开项目）。已运行时跳过启动、返回状态（含 COM 就绪）。
-- `launch_edi` — 启动 EDI 客户端并等待 gRPC 就绪。已运行时跳过启动。
-- `launch_laspcem` — 启动 LASPCEM 电磁仿真软件。已运行时返回状态，不重复启动。
-- `list_eda_tasks` — 列出当前所有 EDI/ADS 异步仿真任务，可选按状态过滤，无需参数直接调。只管 EDI 侧任务——CST / HFSS / LASPCEM 各有自己的 task_list（cst_task_list / hfss_task_list / laspcem_task_list）；查单个用 get_simulation_async_status。
-- `list_epp_projects` — 扫描指定文件夹中的 .epp 工程文件，该接口用于扫描工作区外的工程文件，工作区内工程可通过 GET_CURRENT_WORKSPACE_SUMMARY 获取。
-- `list_ideal_components` — 列出EDI软件内置器件类型及其简要说明，是add_ideal_component接口调用的前置步骤。
-- `list_result_curves` — 调用引擎原生 `--curve-info` 列出 RAW 中可用的「依赖 → 曲线名 + 可用单位」。
-- `list_schematic_components` — 列出当前原理图上存在的所有器件及器件对应参数，参数包括器件属性和位置几何信息。
-- `list_simulation_history` — 查询 EDI、HFSS、CST、LASPCEM 和混频异步任务历史，含状态和产物路径，支持跨重启查询。
-- `load_schematic_from_file` — 使用指定的 schematic.ep 文件替换当前原理图内容（整图覆盖，原内容丢失）。
-- `modeling_cancel` — 取消一个建模任务。需使用发起 modeling_run 时的 client_uuid 发起请求。
-- `modeling_capabilities` — 查询建模能力范围。返回：器件总类与子类、支持的模型类型（fitting / parametric）、各器件类型的参数 schema。
-- `modeling_get` — 查器件型号的建模属性信息：默认符号 UUID、参数结构（每项带名称/单位/可选单位/当前值）。
-- `modeling_get_input_spec` — 查建模需要哪些数据文件及约束：available_data 列出每个数据项（键/格式/是否必填/模板）。
-- `modeling_list_tasks` — 列出当前进程内的建模任务。可按状态过滤；返回状态、进度、模型名。注意：任务列表仅存于内存，服务重启即清空。
-- `modeling_run` — 提交建模任务（异步），立即返回 task_id，用 modeling_status 查进度、modeling_cancel 取消。
-- `modeling_status` — 查建模进度和结果。运行中返回 progress/log_tail，完成后返回 component_path / component_uuid / model_json / fitness_error。
-- `open_document` — 打开本地文档：link 模式生成 HTTP 链接，local 模式用系统默认程序打开。
-- `open_edi_project` — 打开 .epp 工程（会切换 EDI 当前工程；同目录需有 schematics/main/schematic.ep）。关闭用 close_edi_project。
-- `open_hfss_project` — 启动 AEDT 并打开 .aedt 项目（COM 附着优先，subprocess 单次启动兜底）。
-- `open_laspcem_project` — 在 LASPCEM 中打开 .sem 工程文件（GUI 打开与后台求解互斥，先求解后打开）。
-- `preflight_mixer_simulation` — 只读预检混频参数、网表端口和控制项，以及 EDI、仿真程序和 ADS 安装环境。
-- `quit_aedt` — 退出 AEDT **程序**（关掉整个 AEDT 窗口、收掉进程）：不是关工程。
-- `replace_port_component` — 将原理图中的端口器件替换为另一种类型（TermG↔P_nToneG，会改变端口定义与连线）。
-- `replace_schematic_components_from_csv` — 按 CSV 批量替换工程原理图下的器件。先用 export_schematic_components_to_csv 导出、改好后传回。
-- `run_laspcem_solve_async` — 提交 LASPCEM 求解任务（异步，立即返回 task_id）。
-- `run_laspcem_solve_batch_async` — 批量求解 + 导出：一次提交多个 .sem（如 import_aedt_as_sem 返回的 sem_paths），串行跑完逐个出 sNp。
-- `run_mixer_simulation` — 执行混频链路仿真（上下变频、多通道、独立扫 LO，14 个指标）。纯射频链路使用 run_tr_simulation。
-- `run_schematic_layout` — 按指定端点执行原理图优化布局（器件重排布 + 网络重布线 + 保存工程）。
-- `run_tr_simulation` — 跑 TR 收发链路仿真（纯链路：增益/噪声/P−1dB，不含混频器与变频）。有混频/本振/镜像指标请用 run_mixer_simulation。
-- `search_personal_models` — 个人模型库检索（自己导入的件）：按子类列出型号与参数。官方件在公共库，用 search_public_models。
-- `search_public_models` — 公共模型库检索（官方件）：按子类列出型号与参数。自己导入的件在个人库，用 search_personal_models。
-- `set_component_active_state` — 确定性设置器件状态为 NORMAL（激活状态）、DISABLED（禁用状态）或 SHORTED（短路状态）。
-- `show_image` — 读取本地图片，返回标准 MCP ImageContent 和本地路径。
-- `simulate_netlist` — 仿真指定 netlist.log 文件，不需打开 .epp 工程。返回 RAW 结果+日志。
-- `start_hfss_analysis_async` — 异步启动 HFSS Setup 仿真，立即返回 task_id。
-- `start_mixer_simulation_async` — 异步提交混频仿真，返回 task_id。用 get_mixer_simulation_status 查询进度和结果。
-- `start_simulation_async` — 启动异步仿真，立即返回 task_id 供 get_simulation_async_status 查进度；仿真日志在结果查询的 ads_output 字段。
-- `switch_workspace` — ⚠️ 立即切换当前工作区，当前正在进行的任务要及时关闭保存，避免丢失。
-- `turbocharts_convert` — ADS RAW 转曲线图+CSV（SP/HB/XDB）；linename 为「单位_线段名」，多条用 & 分隔。返回含引擎原始输出（stderr/command_runs/engine_report）与 log_path（原文已落盘）；**回复时必须把引擎原文与 warnings 原样转述给用户，不得只回一句 message**。
-- `update_components_from_schematic` — 按实例名更新器件参数，SParameter/HarmonicBalance/XDB 器件调用 get_simulation_component_schema 指导修改，其他器件参数修改需在 get_schematic_component_info 列表中。
-- `update_schematic_components_transform` — 批量设置原理图器件的位置、旋转角度和镜像状态（对齐/挪位/批量旋转镜像；坐标为场景值，按 12.5 网格吸附）。
-- `wilkinson_marchand_order` — 估计 Wilkinson 功分器 / Marchand 巴伦的节数（阶数）。
+- [`add_ideal_component`](TOOLS_API.md#add_ideal_component) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
+- [`add_performance_component`](TOOLS_API.md#add_performance_component) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
+- [`add_wire`](TOOLS_API.md#add_wire) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 连接指定工程对应原理图中的两个器件的指定引脚，按需创建或合并网段并保存。
+- [`analyze_mixer_spur`](TOOLS_API.md#analyze_mixer_spur) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 混频杂散分析：枚举 m×源频 ± n×LO 的杂散组合，判断是否落入目标输出频带。
+- [`analyze_variables`](TOOLS_API.md#analyze_variables) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 分析工程中的变量定义、引用与 Sweep 扫描配置。改完变量想确认谁在引用、扫参配了啥时用。
+- [`attach_out_component`](TOOLS_API.md#attach_out_component) · [实现原理](IMPLEMENTATION.md#simulation-components) — 为目标器件引脚挂载一个 Out 器件，并自动连线，这个器件的作用相当于 ADS 中的 Wire/Pin label。
+- [`batch_query_component_rf_params`](TOOLS_API.md#batch_query_component_rf_params) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 按器件型号字符串列表批量查询模型的频率、增益、回波损耗、抑制、P-1、Psat、隔离、插损、衰减等信息，返回对齐到输入顺序的结果。
+- [`build_laspcem_report`](TOOLS_API.md#build_laspcem_report) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 给已求解的 .sem 工程建 S 参数网络报告（没求解就返回 SOLVE_REQUIRED）。
+- [`calculate_cascade`](TOOLS_API.md#calculate_cascade) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 多级射频链路的级联增益 / 噪声系数（Friis）/ 输出 P1dB / 输出 IP3。
+- [`calculate_rf_dynamic_range`](TOOLS_API.md#calculate_rf_dynamic_range) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 计算射频链路的灵敏度(S)与压缩受限动态范围(DR)。给定噪声系数与输入 P1dB，可传目标动态范围验达标。
+- [`calculate_transline`](TOOLS_API.md#calculate_transline) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 计算传输线的特性阻抗或线宽（微带 / 带状 / 接地共面波导 / 同轴）。
+- [`cancel_mixer_simulation`](TOOLS_API.md#cancel_mixer_simulation) · [实现原理](IMPLEMENTATION.md#mixer-preflight-and-tasks) — 取消排队中的混频仿真任务。已经开始执行的任务继续运行。
+- [`capture_schematic`](TOOLS_API.md#capture_schematic) · [实现原理](IMPLEMENTATION.md#design-export-and-models) — 截取工程原理图为图片，返回 PNG 路径（需 EDI gRPC 在线）。用于视觉核对布局；字段级校验改动用 get_schematic_component_info。
+- [`check_snp_spec`](TOOLS_API.md#check_snp_spec) · [实现原理](IMPLEMENTATION.md#touchstone-comparison-and-verification) — 按频段和上下限验收 Touchstone S 参数，返回逐条结论、最差频点和达标余量。
+- [`check_tool_readiness`](TOOLS_API.md#check_tool_readiness) · [实现原理](IMPLEMENTATION.md#startup-and-diagnostics) — 按工具查询运行条件，例如引擎连接、程序路径、队列余量和待验证的许可，供执行前排查。
+- [`clear_schematic`](TOOLS_API.md#clear_schematic) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 清空工程原理图全部器件和网段并保存（破坏性，需 confirm_clear=True 才执行）。
+- [`close_edi_project`](TOOLS_API.md#close_edi_project) · [实现原理](IMPLEMENTATION.md#edi-project-management) — ⚠️ 关闭当前 .epp 工程（未保存改动会丢）。打开用 open_edi_project；只是想看状态用 get_project_summary。
+- [`close_hfss_project`](TOOLS_API.md#close_hfss_project) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 关闭 AEDT **工程**（File → Close Project）：不退出 AEDT、绝不杀进程。
+- [`close_laspcem_project`](TOOLS_API.md#close_laspcem_project) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 关闭在 LASPCEM 中打开某个 .sem 的 GUI 实例（等价于关窗口）。
+- [`compare_simulation_results`](TOOLS_API.md#compare_simulation_results) · [实现原理](IMPLEMENTATION.md#raw-charts) — 比较 2-8 个 RAW 里的同一条曲线并出对比图。曲线名用 curve 参数（先 list_result_curves 拿准确名）。
+- [`compare_snp`](TOOLS_API.md#compare_snp) · [实现原理](IMPLEMENTATION.md#touchstone-comparison-and-verification) — 把多个 sNp 文件对齐到同一频率网格，按端口数出全部 S(i,j) 对比曲线与 CSV（可选重归一化）。
+- [`create_project`](TOOLS_API.md#create_project) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 创建新的 EDI 工程（不显示创建向导、不自动打开）。建完用 open_edi_project 打开。
+- [`create_workspace`](TOOLS_API.md#create_workspace) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 创建一个新的工作区（不切换过去）。要切换用 switch_workspace，查当前工作区用 get_current_workspace_path。
+- [`cst_export_farfield`](TOOLS_API.md#cst_export_farfield) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 异步导出 CST 模型的远场方向图为 ASCII .txt（自动判断是否已求解）：立即返回 task_id，用 cst_export_farfield_query 查进度和结果。
+- [`cst_export_farfield_query`](TOOLS_API.md#cst_export_farfield_query) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 查询远场导出任务：返回进度，完成时附带 farfield_txts + artifacts 与可点链接。
+- [`cst_export_snp`](TOOLS_API.md#cst_export_snp) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 同步导出 CST 的 S 参数为 .sNp（阻塞等完成后返回文件路径）。
+- [`cst_get_model_info`](TOOLS_API.md#cst_get_model_info) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 只读查看 CST 模型状态：是否已解、是否解包、端口数、远场监视器有无。
+- [`cst_list_results`](TOOLS_API.md#cst_list_results) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 列出 CST 模型结果树里的全部条目（S 参数 / 远场等）与监视器。
+- [`cst_open_project`](TOOLS_API.md#cst_open_project) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 打开并保存 CST 模型（= 解包归档文件），不求解。归档 .cst 求解/导出前必先解包。
+- [`cst_plot_farfield`](TOOLS_API.md#cst_plot_farfield) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 把 CST 远场 ASCII .txt 画成方向图（极坐标切面 + 直角曲线各一张 PNG）。
+- [`cst_scan_folder`](TOOLS_API.md#cst_scan_folder) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 批量体检 .cst 模型（传目录扫全部，或传单个文件只扫那一个；只读、不解算、不开会话），一次返回求解/端口/监视器状态。
+- [`cst_solve_async`](TOOLS_API.md#cst_solve_async) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 异步求解 CST 模型（.cst），立即返回 task_id。
+- [`cst_solve_query`](TOOLS_API.md#cst_solve_query) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 查询 CST 求解任务进度（配合 cst_solve_async 拿到的 task_id）。
+- [`cst_task_cancel`](TOOLS_API.md#cst_task_cancel) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — ⚠️ 取消一个 CST 异步任务：会终止运行中的求解，未导出的结果作废，CST 引擎进程未必立即释放。
+- [`cst_task_list`](TOOLS_API.md#cst_task_list) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 列出当前所有 CST 异步任务（求解 / 导出）及状态，无需参数直接调。查单个任务进度用 cst_solve_query / cst_export_farfield_query。
+- [`delete_component_from_schematic`](TOOLS_API.md#delete_component_from_schematic) · [实现原理](IMPLEMENTATION.md#simulation-components) — 按实例名删除原理图器件及其连接线（不可撤销，断开的连接需用 add_wire 重连）。
+- [`delete_wire`](TOOLS_API.md#delete_wire) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 删除指定工程内两个器件指定引脚之间的直连线段，保留器件和其余连线。
+- [`describe_tool`](TOOLS_API.md#describe_tool) · [实现原理](IMPLEMENTATION.md#tool-discovery-and-schemas) — 查工具或 prompt 的参数/示例，或按能力关键词找工具（留空 name=列全部）；先查它，别猜也别读源码。
+- [`design_chip`](TOOLS_API.md#design_chip) · [实现原理](IMPLEMENTATION.md#soft-ip-design) — 用户输入指标来设计 CST 天线模型（中心频率）、HFSS 带通滤波器（中心频率，相对带宽）、低通滤波器（截止频率）、负载（中心频率）等电路指标，获取相应的模型文件。
+- [`design_matching_network`](TOOLS_API.md#design_matching_network) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — L 型匹配网络合成：已知源/负载实阻抗与频率，给出两元件匹配网络（低通/高通两解）。
+- [`design_schematic_topology`](TOOLS_API.md#design_schematic_topology) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 用户输入指标来设计电路拓扑（收发组件、滤波器、天线等），自动创建并打开新工程。
+- [`design_wilkinson`](TOOLS_API.md#design_wilkinson) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 设计多级威尔金森功分器（只算尺寸、不建原理图）。给定基板 h/er、中心频率 f0、级数，返回各级线宽/线长与隔离电阻。
+- [`draw_chart`](TOOLS_API.md#draw_chart) · [实现原理](IMPLEMENTATION.md#standalone-simulation-programs) — 把一组或多组 XY 数据绘制为曲线图并保存为图片（PNG/JPG，固定 1600×1000）。
+- [`export_hfss_snp`](TOOLS_API.md#export_hfss_snp) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 导出 HFSS 已求解的 S 参数为 Touchstone 文件（.sNp）。前置：工程需已求解（先 start_hfss_analysis_async 求解出 Success 证据），否则返回 SOLVE_REQUIRED。
+- [`export_laspcem_snp`](TOOLS_API.md#export_laspcem_snp) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 导出 .sem 工程的 S 参数为 Touchstone 文件（后缀按端口数落成标准 .s&lt;S&gt;p）。
+- [`export_project_netlist`](TOOLS_API.md#export_project_netlist) · [实现原理](IMPLEMENTATION.md#design-export-and-models) — 查看 .epp 工程的网表；成功时网表文件路径在 details.netlist_path（统一信封顶层 result_path 为空，属正常）。
+- [`export_schematic_components_to_csv`](TOOLS_API.md#export_schematic_components_to_csv) · [实现原理](IMPLEMENTATION.md#design-export-and-models) — 将工程原理图中的有效器件信息导出为 CSV，用于器件替换和 replace_schematic_components_from_csv 接口配对使用，不单独使用。
+- [`export_simulation_report`](TOOLS_API.md#export_simulation_report) · [实现原理](IMPLEMENTATION.md#standalone-simulation-programs) — 将提取的各链路参数数据（JSON）导出成正式报告(PDF/DOCX/report.json)。
+- [`fetch_artifact`](TOOLS_API.md#fetch_artifact) · [实现原理](IMPLEMENTATION.md#artifact-delivery) — 把本机产物文件注册成可下载 URL（仿真结果 / SNP / RAW / 图 / 报告 / 任意文件）。
+- [`filter_order_bandpass`](TOOLS_API.md#filter_order_bandpass) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 带通阶数估算：通带 f_p1&#126;f_p2、阻带在两侧，返回阶数与传输零点。低通/高通/带阻分别用 filter_order_lowpass/highpass/bandstop。
+- [`filter_order_bandstop`](TOOLS_API.md#filter_order_bandstop) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 带阻阶数估算：阻带是 f_s1&#126;f_s2 这一段，返回阶数与陷波零点。低通用 filter_order_lowpass、高通用 filter_order_highpass。
+- [`filter_order_highpass`](TOOLS_API.md#filter_order_highpass) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 高通阶数估算：通带自 f_p 向上、阻带在 f_p 之下，返回阶数与传输零点。低通用 filter_order_lowpass、带阻用 filter_order_bandstop。
+- [`filter_order_lowpass`](TOOLS_API.md#filter_order_lowpass) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 低通阶数估算：通带到 f_p、阻带在 f_p 之上，返回阶数与传输零点。高通用 filter_order_highpass、带阻用 filter_order_bandstop。
+- [`find_netlist_paths`](TOOLS_API.md#find_netlist_paths) · [实现原理](IMPLEMENTATION.md#standalone-simulation-programs) — 寻路（仅限 TR 收发链路，不支持混频链路）：给定网表 + 原理图 + 有向端口对，枚举每个端口对的全部信号路径，并给出每条路径上每个开关的目标 Bits。
+- [`get_components_static_params`](TOOLS_API.md#get_components_static_params) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 查询器件的重量、尺寸、封装、所属厂商、成本等，传入参数 component_uuids 从 list_schematic_components 或者 get_schematic_component_info 接口返回的 component_uuid 获得。
+- [`get_current_workspace_path`](TOOLS_API.md#get_current_workspace_path) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 查询 EDI 当前实际加载的工作区目录。需要知道工程落在哪个工作区、或切换前确认当前位置时用。
+- [`get_current_workspace_summary`](TOOLS_API.md#get_current_workspace_summary) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 获取当前工作区概要：工程列表与本地性能模型（uuid / 子类型 / 型号）。
+- [`get_hfss_analysis_status`](TOOLS_API.md#get_hfss_analysis_status) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 查询 HFSS 异步仿真状态（默认只读本地，不访问 AEDT）。要实时刷新 AEDT 运行状态须传 refresh_from_aedt=True。
+- [`get_hfss_project_info`](TOOLS_API.md#get_hfss_project_info) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 查询当前 AEDT 打开的项目和活动设计（纯查询，不启动 AEDT）。查项目/设计名用它；查 HFSS 仿真任务进度用 get_hfss_analysis_status。
+- [`get_hfss_solve_logs`](TOOLS_API.md#get_hfss_solve_logs) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 获取 HFSS 仿真任务的 Message Manager 日志。
+- [`get_laspcem_setup`](TOOLS_API.md#get_laspcem_setup) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 读取 .sem 工程当前配置的求解设置参数（cem.EditSolution 那套键，约 64 个）。
+- [`get_mixer_simulation_status`](TOOLS_API.md#get_mixer_simulation_status) · [实现原理](IMPLEMENTATION.md#mixer-preflight-and-tasks) — 查询混频任务状态，默认返回摘要。可取完整结果，实时记录失效时自动查历史。
+- [`get_model_category_params`](TOOLS_API.md#get_model_category_params) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 获取模型库全部子类及参数列表（search_public_models/search_personal_models 的前置：拿 sub_type 与参数 id）。
+- [`get_project_summary`](TOOLS_API.md#get_project_summary) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 获取 .epp 工程概览：元数据、原理图文件路径、最近结果文件路径。注意：该接口只判断有无仿真结果，禁止解析 raw 文件。
+- [`get_schematic_component_info`](TOOLS_API.md#get_schematic_component_info) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 按实例名查询器件参数与几何：支持单个名称或名称列表（批量）。
+- [`get_schematic_layout_endpoints`](TOOLS_API.md#get_schematic_layout_endpoints) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 获取原理图每条链路的可选布局端点（TermG / P_nToneG 器件），为 run_schematic_layout 提供起点候选。
+- [`get_service_logs`](TOOLS_API.md#get_service_logs) · [实现原理](IMPLEMENTATION.md#service-logs) — 读取日志，检查运行异常（含 ERROR/WARN/异常堆栈分析）。
+- [`get_service_status`](TOOLS_API.md#get_service_status) · [实现原理](IMPLEMENTATION.md#startup-and-diagnostics) — 查询 EDI gRPC 通道和队列占用，或指定工具名检查该工具的运行条件。
+- [`get_signal_chain`](TOOLS_API.md#get_signal_chain) · [实现原理](IMPLEMENTATION.md#netlists-and-signal-paths) — 追踪工程原理图的信号链路（从源到负载）。不确定链路走向时先用，再决定测哪两个端口。
+- [`get_simulation_async_result`](TOOLS_API.md#get_simulation_async_result) · [实现原理](IMPLEMENTATION.md#edi-simulations) — 获取异步仿真最终结果，完整仿真日志在 ads_output 字段。运行中返回部分日志，完成后返回完整结果。
+- [`get_simulation_async_status`](TOOLS_API.md#get_simulation_async_status) · [实现原理](IMPLEMENTATION.md#edi-simulations) — 查询异步仿真状态，可按需返回实时日志。
+- [`get_simulation_component_schema`](TOOLS_API.md#get_simulation_component_schema) · [实现原理](IMPLEMENTATION.md#simulation-components) — 查询SParameter/HarmonicBalance/XDB/ParameterSweep/var控件的参数说明，用于指导在使用update_components_from_schematic时的传参设置。
+- [`hfss_task_cancel`](TOOLS_API.md#hfss_task_cancel) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — ⚠️ 取消一个 HFSS 异步任务（尽力终止运行中的仿真）。
+- [`hfss_task_list`](TOOLS_API.md#hfss_task_list) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 列出当前所有 HFSS 异步任务及状态，无需参数直接调。查单个任务进度用 get_hfss_analysis_status。
+- [`import_aedt_as_sem`](TOOLS_API.md#import_aedt_as_sem) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 把 ANSYS HFSS `.aedt` 导入 LASPCEM 并生成 `.sem` 工程（等价于 GUI 的 Import）。
+- [`laspcem_cleanup_orphans`](TOOLS_API.md#laspcem_cleanup_orphans) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 清理残留的 LASPCEM 进程（GUI / mpiexec / phofem / MPI 代理）。
+- [`laspcem_solve_query`](TOOLS_API.md#laspcem_solve_query) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 查询 LASPCEM 求解任务（配合 run_laspcem_solve_async 的 task_id）。
+- [`laspcem_task_cancel`](TOOLS_API.md#laspcem_task_cancel) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 取消 LASPCEM 求解任务（求解/导出/建报告 任一阶段都能取消）。
+- [`laspcem_task_list`](TOOLS_API.md#laspcem_task_list) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 列出 LASPCEM 后台任务（含 operation=solve、phase、steps、状态与耗时）。
+- [`launch_aedt`](TOOLS_API.md#launch_aedt) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 启动 AEDT（不打开项目）。已运行时跳过启动、返回状态（含 COM 就绪）。
+- [`launch_edi`](TOOLS_API.md#launch_edi) · [实现原理](IMPLEMENTATION.md#startup-and-diagnostics) — 启动 EDI 客户端并等待 gRPC 就绪。已运行时跳过启动。
+- [`launch_laspcem`](TOOLS_API.md#launch_laspcem) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 启动 LASPCEM 电磁仿真软件。已运行时返回状态，不重复启动。
+- [`list_eda_tasks`](TOOLS_API.md#list_eda_tasks) · [实现原理](IMPLEMENTATION.md#edi-simulations) — 列出当前所有 EDI/ADS 异步仿真任务，可选按状态过滤，无需参数直接调。只管 EDI 侧任务——CST / HFSS / LASPCEM 各有自己的 task_list（cst_task_list / hfss_task_list / laspcem_task_list）；查单个用 get_simulation_async_status。
+- [`list_epp_projects`](TOOLS_API.md#list_epp_projects) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 扫描指定文件夹中的 .epp 工程文件，该接口用于扫描工作区外的工程文件，工作区内工程可通过 GET_CURRENT_WORKSPACE_SUMMARY 获取。
+- [`list_ideal_components`](TOOLS_API.md#list_ideal_components) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 列出EDI软件内置器件类型及其简要说明，是add_ideal_component接口调用的前置步骤。
+- [`list_result_curves`](TOOLS_API.md#list_result_curves) · [实现原理](IMPLEMENTATION.md#raw-charts) — 调用引擎原生 `--curve-info` 列出 RAW 中可用的「依赖 → 曲线名 + 可用单位」。
+- [`list_schematic_components`](TOOLS_API.md#list_schematic_components) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 列出当前原理图上存在的所有器件及器件对应参数，参数包括器件属性和位置几何信息。
+- [`list_simulation_history`](TOOLS_API.md#list_simulation_history) · [实现原理](IMPLEMENTATION.md#task-recovery) — 查询 EDI、HFSS、CST、LASPCEM 和混频异步任务历史，含状态和产物路径，支持跨重启查询。
+- [`load_schematic_from_file`](TOOLS_API.md#load_schematic_from_file) · [实现原理](IMPLEMENTATION.md#simulation-components) — 使用指定的 schematic.ep 文件替换当前原理图内容（整图覆盖，原内容丢失）。
+- [`modeling_cancel`](TOOLS_API.md#modeling_cancel) · [实现原理](IMPLEMENTATION.md#device-modeling) — 取消一个建模任务。需使用发起 modeling_run 时的 client_uuid 发起请求。
+- [`modeling_capabilities`](TOOLS_API.md#modeling_capabilities) · [实现原理](IMPLEMENTATION.md#device-modeling) — 查询建模能力范围。返回：器件总类与子类、支持的模型类型（fitting / parametric）、各器件类型的参数 schema。
+- [`modeling_get`](TOOLS_API.md#modeling_get) · [实现原理](IMPLEMENTATION.md#device-modeling) — 查器件型号的建模属性信息：默认符号 UUID、参数结构（每项带名称/单位/可选单位/当前值）。
+- [`modeling_get_input_spec`](TOOLS_API.md#modeling_get_input_spec) · [实现原理](IMPLEMENTATION.md#device-modeling) — 查建模需要哪些数据文件及约束：available_data 列出每个数据项（键/格式/是否必填/模板）。
+- [`modeling_list_tasks`](TOOLS_API.md#modeling_list_tasks) · [实现原理](IMPLEMENTATION.md#device-modeling) — 列出当前进程内的建模任务。可按状态过滤；返回状态、进度、模型名。注意：任务列表仅存于内存，服务重启即清空。
+- [`modeling_run`](TOOLS_API.md#modeling_run) · [实现原理](IMPLEMENTATION.md#device-modeling) — 提交建模任务（异步），立即返回 task_id，用 modeling_status 查进度、modeling_cancel 取消。
+- [`modeling_status`](TOOLS_API.md#modeling_status) · [实现原理](IMPLEMENTATION.md#device-modeling) — 查建模进度和结果。运行中返回 progress/log_tail，完成后返回 component_path / component_uuid / model_json / fitness_error。
+- [`open_document`](TOOLS_API.md#open_document) · [实现原理](IMPLEMENTATION.md#images-and-documents) — 打开本地文档：link 模式生成 HTTP 链接，local 模式用系统默认程序打开。
+- [`open_edi_project`](TOOLS_API.md#open_edi_project) · [实现原理](IMPLEMENTATION.md#edi-project-management) — 打开 .epp 工程（会切换 EDI 当前工程；同目录需有 schematics/main/schematic.ep）。关闭用 close_edi_project。
+- [`open_hfss_project`](TOOLS_API.md#open_hfss_project) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 启动 AEDT 并打开 .aedt 项目（COM 附着优先，subprocess 单次启动兜底）。
+- [`open_laspcem_project`](TOOLS_API.md#open_laspcem_project) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 在 LASPCEM 中打开 .sem 工程文件（GUI 打开与后台求解互斥，先求解后打开）。
+- [`preflight_mixer_simulation`](TOOLS_API.md#preflight_mixer_simulation) · [实现原理](IMPLEMENTATION.md#mixer-preflight-and-tasks) — 只读预检混频参数、网表端口和控制项，以及 EDI、仿真程序和 ADS 安装环境。
+- [`quit_aedt`](TOOLS_API.md#quit_aedt) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 退出 AEDT **程序**（关掉整个 AEDT 窗口、收掉进程）：不是关工程。
+- [`replace_port_component`](TOOLS_API.md#replace_port_component) · [实现原理](IMPLEMENTATION.md#simulation-components) — 将原理图中的端口器件替换为另一种类型（TermG↔P_nToneG，会改变端口定义与连线）。
+- [`replace_schematic_components_from_csv`](TOOLS_API.md#replace_schematic_components_from_csv) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 按 CSV 批量替换工程原理图下的器件。先用 export_schematic_components_to_csv 导出、改好后传回。
+- [`run_laspcem_solve_async`](TOOLS_API.md#run_laspcem_solve_async) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 提交 LASPCEM 求解任务（异步，立即返回 task_id）。
+- [`run_laspcem_solve_batch_async`](TOOLS_API.md#run_laspcem_solve_batch_async) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 批量求解 + 导出：一次提交多个 .sem（如 import_aedt_as_sem 返回的 sem_paths），串行跑完逐个出 sNp。
+- [`run_mixer_simulation`](TOOLS_API.md#run_mixer_simulation) · [实现原理](IMPLEMENTATION.md#standalone-simulation-programs) — 执行混频链路仿真（上下变频、多通道、独立扫 LO，14 个指标）。纯射频链路使用 run_tr_simulation。
+- [`run_schematic_layout`](TOOLS_API.md#run_schematic_layout) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 按指定端点执行原理图优化布局（器件重排布 + 网络重布线 + 保存工程）。
+- [`run_tr_simulation`](TOOLS_API.md#run_tr_simulation) · [实现原理](IMPLEMENTATION.md#standalone-simulation-programs) — 跑 TR 收发链路仿真（纯链路：增益/噪声/P−1dB，不含混频器与变频）。有混频/本振/镜像指标请用 run_mixer_simulation。
+- [`search_personal_models`](TOOLS_API.md#search_personal_models) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 个人模型库检索（自己导入的件）：按子类列出型号与参数。官方件在公共库，用 search_public_models。
+- [`search_public_models`](TOOLS_API.md#search_public_models) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 公共模型库检索（官方件）：按子类列出型号与参数。自己导入的件在个人库，用 search_personal_models。
+- [`set_component_active_state`](TOOLS_API.md#set_component_active_state) · [实现原理](IMPLEMENTATION.md#simulation-components) — 确定性设置器件状态为 NORMAL（激活状态）、DISABLED（禁用状态）或 SHORTED（短路状态）。
+- [`show_image`](TOOLS_API.md#show_image) · [实现原理](IMPLEMENTATION.md#images-and-documents) — 读取本地图片，返回标准 MCP ImageContent 和本地路径。
+- [`simulate_netlist`](TOOLS_API.md#simulate_netlist) · [实现原理](IMPLEMENTATION.md#edi-simulations) — 仿真指定 netlist.log 文件，不需打开 .epp 工程。返回 RAW 结果+日志。
+- [`start_hfss_analysis_async`](TOOLS_API.md#start_hfss_analysis_async) · [实现原理](IMPLEMENTATION.md#hfss-and-cst-engines) — 异步启动 HFSS Setup 仿真，立即返回 task_id。
+- [`start_mixer_simulation_async`](TOOLS_API.md#start_mixer_simulation_async) · [实现原理](IMPLEMENTATION.md#mixer-preflight-and-tasks) — 异步提交混频仿真，返回 task_id。用 get_mixer_simulation_status 查询进度和结果。
+- [`start_simulation_async`](TOOLS_API.md#start_simulation_async) · [实现原理](IMPLEMENTATION.md#edi-simulations) — 启动异步仿真，立即返回 task_id 供 get_simulation_async_status 查进度；仿真日志在结果查询的 ads_output 字段。
+- [`switch_workspace`](TOOLS_API.md#switch_workspace) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — ⚠️ 立即切换当前工作区，当前正在进行的任务要及时关闭保存，避免丢失。
+- [`turbocharts_convert`](TOOLS_API.md#turbocharts_convert) · [实现原理](IMPLEMENTATION.md#raw-charts) — ADS RAW 转曲线图+CSV（SP/HB/XDB）；linename 为「单位_线段名」，多条用 &amp; 分隔。返回含引擎原始输出（stderr/command_runs/engine_report）与 log_path（原文已落盘）；**回复时必须把引擎原文与 warnings 原样转述给用户，不得只回一句 message**。
+- [`update_components_from_schematic`](TOOLS_API.md#update_components_from_schematic) · [实现原理](IMPLEMENTATION.md#simulation-components) — 按实例名更新器件参数，SParameter/HarmonicBalance/XDB 器件调用 get_simulation_component_schema 指导修改，其他器件参数修改需在 get_schematic_component_info 列表中。
+- [`update_schematic_components_transform`](TOOLS_API.md#update_schematic_components_transform) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 批量设置原理图器件的位置、旋转角度和镜像状态（对齐/挪位/批量旋转镜像；坐标为场景值，按 12.5 网格吸附）。
+- [`wilkinson_marchand_order`](TOOLS_API.md#wilkinson_marchand_order) · [实现原理](IMPLEMENTATION.md#microwave-and-rf-calculations) — 估计 Wilkinson 功分器 / Marchand 巴伦的节数（阶数）。
 
