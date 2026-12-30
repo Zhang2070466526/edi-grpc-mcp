@@ -113,6 +113,28 @@ def _auto_build_chat_tools() -> tuple[dict[str, Any], list[dict]]:
 CHAT_TOOL_MAP, CHAT_TOOLS_SCHEMA = _auto_build_chat_tools()
 
 
+def _select_chat_tools(message: str) -> set[str] | None:
+    """明确匹配时使用小工具集，其他问题沿用完整注册表。"""
+    from servers.describe_tool import route_tool_names
+
+    selected = route_tool_names(message, set(CHAT_TOOL_MAP))
+    return selected | {"describe_tool"} if selected else None
+
+
+def _related_chat_tools(tool_name: str, result: Any) -> set[str]:
+    if not isinstance(result, dict):
+        return set()
+    names = [action.get("tool") for action in (result.get("next_actions") or []) if isinstance(action, dict)]
+    if tool_name == "describe_tool":
+        names.append(result.get("name"))
+        detail = result.get("detail") or {}
+        names.append(detail.get("name"))
+        names.extend(candidate.get("name") for candidate in (result.get("candidates") or [])
+                     if isinstance(candidate, dict))
+        names.extend(result.get("alternatives") or [])
+        names.extend(result.get("similar") or [])
+    return {name for name in names if isinstance(name, str) and name in CHAT_TOOL_MAP}
+
 # ---------------------------------------------------------------------------
 # 数据结构
 # ---------------------------------------------------------------------------
@@ -413,6 +435,7 @@ class ChatService:
         else:
             session.messages[0]["content"] = system_content
         session.messages.append({"role": "user", "content": message})
+        selected_tools = _select_chat_tools(message)
 
         llm_cfg = get_settings()
         api_key = llm_cfg.llm_api_key
@@ -429,6 +452,10 @@ class ChatService:
         try:
             async with httpx.AsyncClient(timeout=120) as client:
                 for _round in range(_MAX_ROUNDS):
+                    tools = CHAT_TOOLS_SCHEMA
+                    if selected_tools is not None:
+                        tools = [schema for schema in tools if schema["function"]["name"] in selected_tools]
+                    offered = {schema["function"]["name"] for schema in tools}
                     resp = await client.post(
                         f"{base_url}/v1/chat/completions",
                         headers={
@@ -439,7 +466,7 @@ class ChatService:
                             "model": model,
                             "max_tokens": 2048,
                             "messages": session.messages,
-                            "tools": CHAT_TOOLS_SCHEMA,
+                            "tools": tools,
                         },
                     )
 
@@ -485,13 +512,8 @@ class ChatService:
                         )
 
                     # 破坏性工具检查：必须是本轮唯一调用
-                    destructive = []
-                    for tc in tool_calls:
-                        fn = tc.get("function", {})
-                        name = fn.get("name", "")
-                        args = _safe_json(fn.get("arguments", "{}"))
-                        if name in _DESTRUCTIVE_CHAT_TOOLS:
-                            destructive.append(tc)
+                    confirmable = _DESTRUCTIVE_CHAT_TOOLS & offered
+                    destructive = [tc for tc in tool_calls if tc.get("function", {}).get("name") in confirmable]
                     if destructive:
                         if len(tool_calls) > 1:
                             return ChatResponse(
@@ -532,6 +554,15 @@ class ChatService:
                     for tc in tool_calls:
                         fn = tc.get("function", {})
                         tool_name = fn.get("name", "")
+                        if selected_tools is not None and tool_name in CHAT_TOOL_MAP and tool_name not in offered:
+                            selected_tools.add(tool_name)
+                            session.messages.append({
+                                "role": "tool", "tool_call_id": tc.get("id", ""), "name": tool_name,
+                                "content": _serialize_result(_tool_error(
+                                    "TOOL_NOT_OFFERED", "已加载该工具的参数定义。请核对参数后重新请求。")),
+                            })
+                            continue
+
                         tool_args = _safe_json(fn.get("arguments", "{}"))
                         is_valid, validation_result = self._validate(
                             tool_name, tool_args, session
@@ -596,6 +627,8 @@ class ChatService:
                                     media.append({"type": "image", "url": image_url, "name": Path(img_path).name})
 
                         activities.append(act)
+                        if selected_tools is not None:
+                            selected_tools.update(_related_chat_tools(tool_name, tool_result))
 
                         # 工具结果交回模型（截断过长内容）
                         serialized = _serialize_result(tool_result)

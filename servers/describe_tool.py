@@ -346,6 +346,8 @@ _KEYWORD_ROUTES: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     (("取消混频任务", "取消混频仿真"), ("cancel_mixer_simulation",)),
     (("异步混频", "混频异步", "提交混频仿真"), ("start_mixer_simulation_async",)),
     (("混频", "变频", "混频器", "本振", "镜像抑制"), ("run_mixer_simulation",)),
+    (("异步仿真", "提交edi仿真", "启动ads仿真"), ("start_simulation_async",)),
+    (("查询仿真状态", "edi仿真进度"), ("get_simulation_async_status",)),
     (("噪声系数", "tr仿真", "收发链路", "p-1db", "抗烧毁"), ("run_tr_simulation",)),
     (("寻路", "信号路径", "开关状态", "开关bits", "netlist", "路径分析"), ("find_netlist_paths",)),
     (("s参数验收", "s参数规格", "s参数达标", "touchstone验收"), ("check_snp_spec",)),
@@ -374,6 +376,14 @@ def _route_hits(query: str, tools: dict[str, Any]) -> list[str] | None:
         if any(_contains_keyword(query, k) for k in keys):
             return [n for n in names if n in tools]
     return None
+
+
+def route_tool_names(query: str, available: set[str]) -> set[str]:
+    """供 Chat 选取明确提到的工具和能力，支持同一条消息内的多个步骤。"""
+    exact_names = set(re.findall(r"\b[a-z_][a-z0-9_]*\b", query.lower(), flags=re.ASCII))
+    route_names = {name for keys, names in _KEYWORD_ROUTES
+                   if any(_contains_keyword(query, key) for key in keys) for name in names}
+    return available & (exact_names | route_names)
 
 
 #: 常见「不存在的需求」→ (触发短语组, 提示文本, 替代工具名)。
