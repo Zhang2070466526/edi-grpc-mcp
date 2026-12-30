@@ -6,7 +6,7 @@
 
 > 所有已注册工具；exe 打包版（frozen）会在此基础上无条件去掉 analyze_image。
 
-共 120 个工具：
+共 121 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
 - `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
@@ -22,6 +22,7 @@
 - `calculate_transline` — 计算传输线的特性阻抗或线宽（微带 / 带状 / 接地共面波导 / 同轴）。
 - `cancel_mixer_simulation` — 取消排队中的混频仿真任务。已经开始执行的任务继续运行。
 - `capture_schematic` — 截取工程原理图为图片，返回 PNG 路径（需 EDI gRPC 在线）。用于视觉核对布局；字段级校验改动用 get_schematic_component_info。
+- `check_snp_spec` — 按频段和上下限验收 Touchstone S 参数，返回逐条结论、最差频点和达标余量。
 - `clear_schematic` — 清空工程原理图全部器件和网段并保存（破坏性，需 confirm_clear=True 才执行）。
 - `close_edi_project` — ⚠️ 关闭当前 .epp 工程（未保存改动会丢）。打开用 open_edi_project；只是想看状态用 get_project_summary。
 - `close_hfss_project` — 关闭 AEDT **工程**（File → Close Project）：不退出 AEDT、绝不杀进程。
@@ -133,7 +134,7 @@
 
 > 对外可见面 = 全量 − 内部工具（依赖 EDI gRPC / 独立 exe / 诊断）。
 
-共 63 个工具：
+共 64 个工具：
 
 - `analyze_image` — 调用视觉模型分析本地图片（⚠️ 结果可能编造——实测把电路原理图认成加法器；只作粗看，不得作工程结论）。
 - `analyze_mixer_spur` — 混频杂散分析：枚举 m×源频 ± n×LO 的杂散组合，判断是否落入目标输出频带。
@@ -142,6 +143,7 @@
 - `calculate_cascade` — 多级射频链路的级联增益 / 噪声系数（Friis）/ 输出 P1dB / 输出 IP3。
 - `calculate_rf_dynamic_range` — 计算射频链路的灵敏度(S)与压缩受限动态范围(DR)。给定噪声系数与输入 P1dB，可传目标动态范围验达标。
 - `calculate_transline` — 计算传输线的特性阻抗或线宽（微带 / 带状 / 接地共面波导 / 同轴）。
+- `check_snp_spec` — 按频段和上下限验收 Touchstone S 参数，返回逐条结论、最差频点和达标余量。
 - `close_hfss_project` — 关闭 AEDT **工程**（File → Close Project）：不退出 AEDT、绝不杀进程。
 - `close_laspcem_project` — 关闭在 LASPCEM 中打开某个 .sem 的 GUI 实例（等价于关窗口）。
 - `cst_export_farfield` — 异步导出 CST 模型的远场方向图为 ASCII .txt（自动判断是否已求解）：立即返回 task_id，用 cst_export_farfield_query 查进度和结果。
@@ -203,7 +205,7 @@
 
 > 白名单 = _INTERNAL_TOOLS | _CALC_TOOLS | describe_tool，其余全下架。
 
-共 67 个工具：
+共 68 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
 - `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
@@ -215,6 +217,7 @@
 - `calculate_transline` — 计算传输线的特性阻抗或线宽（微带 / 带状 / 接地共面波导 / 同轴）。
 - `cancel_mixer_simulation` — 取消排队中的混频仿真任务。已经开始执行的任务继续运行。
 - `capture_schematic` — 截取工程原理图为图片，返回 PNG 路径（需 EDI gRPC 在线）。用于视觉核对布局；字段级校验改动用 get_schematic_component_info。
+- `check_snp_spec` — 按频段和上下限验收 Touchstone S 参数，返回逐条结论、最差频点和达标余量。
 - `clear_schematic` — 清空工程原理图全部器件和网段并保存（破坏性，需 confirm_clear=True 才执行）。
 - `close_edi_project` — ⚠️ 关闭当前 .epp 工程（未保存改动会丢）。打开用 open_edi_project；只是想看状态用 get_project_summary。
 - `compare_simulation_results` — 比较 2-8 个 RAW 里的同一条曲线并出对比图。曲线名用 curve 参数（先 list_result_curves 拿准确名）。
@@ -277,7 +280,7 @@
 
 > 全量 − design_chip − LASPCEM 电磁仿真工具。
 
-共 108 个工具：
+共 109 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
 - `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
@@ -292,6 +295,7 @@
 - `calculate_transline` — 计算传输线的特性阻抗或线宽（微带 / 带状 / 接地共面波导 / 同轴）。
 - `cancel_mixer_simulation` — 取消排队中的混频仿真任务。已经开始执行的任务继续运行。
 - `capture_schematic` — 截取工程原理图为图片，返回 PNG 路径（需 EDI gRPC 在线）。用于视觉核对布局；字段级校验改动用 get_schematic_component_info。
+- `check_snp_spec` — 按频段和上下限验收 Touchstone S 参数，返回逐条结论、最差频点和达标余量。
 - `clear_schematic` — 清空工程原理图全部器件和网段并保存（破坏性，需 confirm_clear=True 才执行）。
 - `close_edi_project` — ⚠️ 关闭当前 .epp 工程（未保存改动会丢）。打开用 open_edi_project；只是想看状态用 get_project_summary。
 - `close_hfss_project` — 关闭 AEDT **工程**（File → Close Project）：不退出 AEDT、绝不杀进程。
@@ -392,7 +396,7 @@
 
 > 全量 − analyze_image（不暴露第三方图片上传），与 mode 无关。
 
-共 119 个工具：
+共 120 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
 - `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
@@ -407,6 +411,7 @@
 - `calculate_transline` — 计算传输线的特性阻抗或线宽（微带 / 带状 / 接地共面波导 / 同轴）。
 - `cancel_mixer_simulation` — 取消排队中的混频仿真任务。已经开始执行的任务继续运行。
 - `capture_schematic` — 截取工程原理图为图片，返回 PNG 路径（需 EDI gRPC 在线）。用于视觉核对布局；字段级校验改动用 get_schematic_component_info。
+- `check_snp_spec` — 按频段和上下限验收 Touchstone S 参数，返回逐条结论、最差频点和达标余量。
 - `clear_schematic` — 清空工程原理图全部器件和网段并保存（破坏性，需 confirm_clear=True 才执行）。
 - `close_edi_project` — ⚠️ 关闭当前 .epp 工程（未保存改动会丢）。打开用 open_edi_project；只是想看状态用 get_project_summary。
 - `close_hfss_project` — 关闭 AEDT **工程**（File → Close Project）：不退出 AEDT、绝不杀进程。

@@ -1,6 +1,6 @@
 # EDI gRPC MCP 实现原理与机制
 
-> 本文档覆盖底层通信、公用设置、远程访问、产物传输、120 个工具的逐类实现，以及 13 个 Resource 和 8 个 Prompt。
+> 本文档覆盖底层通信、公用设置、远程访问、产物传输、121 个工具的逐类实现，以及 13 个 Resource 和 8 个 Prompt。
 
 > 相关文档：[TOOLS_API.md](./TOOLS_API.md)（工具参数和返回值）、[HTTP_API.md](./HTTP_API.md)（HTTP 路由请求和响应体）。
 
@@ -291,7 +291,7 @@ ProjectName/
   (component uuid-001
     (type "ResG")
     (name "R1")
-    (component_uuid "model-120")
+    (component_uuid "model-121")
     (pin 1)
     (pin 2)
     (paramsinfo "{\"R\":{\"Value\":\"50\",\"CurrentUnit\":\"Ohm\"}}")
@@ -921,6 +921,8 @@ else:                                 # 两者都没有
 `preflight_mixer_simulation` 与同步和异步入口共用参数表、网表校验。预检单独报告 EDI 端口、混频程序文件、ADS 安装探测和未完成的环境检查。频率规划由混频程序在执行时完成。
 
 `start_mixer_simulation_async` 复用 `TaskRunner` 的单 worker 队列和同步入口的互斥锁。任务元数据保存提交标识和参数指纹，提交锁内完成去重和入队。排队取消在任务锁内确认状态，避免与 worker 取任务竞争。异步任务保存在当前进程，结束后保留两小时。
+
+`check_snp_spec` 直接消费共享 Touchstone 解析结果，按 S 参数、频段和门限验收。双端口输入按 `S11、S21、S12、S22` 读取，转换到统一的输出端口、输入端口顺序。验收采用文件参考阻抗和幅度 dB，带边按相邻采样点插值，频带不完整时返回数据不足。[IBIS Touchstone 规范](https://ibis.org/touchstone_ver2.1/touchstone_ver2_1.pdf#page=15)
 
 ### 4.11 微波计算（本地纯计算，不走 gRPC/COM）
 

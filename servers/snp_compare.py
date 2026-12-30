@@ -38,11 +38,13 @@ def parse_touchstone(path: str | Path) -> dict:
 
     with open(path, "r", errors="ignore") as f:
         for line in f:
-            s = line.strip()
-            if not s or s.startswith("!"):
+            s = line.partition("!")[0].strip()
+            if not s:
                 continue
             if s.startswith("#"):
                 tok = s[1:].upper().replace(",", " ").split()
+                if any(parameter in tok for parameter in ("Y", "Z", "H", "G")):
+                    raise ValueError(f"仅支持 S 参数的 Touchstone 文件: {path}")
                 if tok:
                     scale = _FREQ_SCALE.get(tok[0], 1.0)
                 if "RI" in tok:
@@ -69,27 +71,29 @@ def parse_touchstone(path: str | Path) -> dict:
     if not data_tokens:
         raise ValueError(f"没有数据行: {path}")
 
-    # 端口数：首个数据行 = 1 + 2N² 个值（2 端口 → 9）
-    nports = 2
+    # 标准后缀声明端口数。多端口矩阵可以分行，首行只含部分数据。
+    suffix = re.search(r"\.s(\d+)p$", Path(path).name, re.IGNORECASE)
+    inferred_ports = None
     if first_row_len > 1 and (first_row_len - 1) % 2 == 0:
         n2 = (first_row_len - 1) // 2
         n = int(round(n2 ** 0.5))
         if n * n == n2 and n >= 1:
-            nports = n
+            inferred_ports = n
+    nports = int(suffix.group(1)) if suffix else (inferred_ports or 2)
+    if nports < 1:
+        raise ValueError(f"端口数必须为正数: {path}")
     block = 1 + 2 * nports * nports
+    if suffix and first_row_len > block:
+        raise ValueError(f"端口数与文件名不符：后缀声明 {nports} 端口，首行有 {first_row_len} 个值: {path}")
     if len(data_tokens) % block != 0:
+        if suffix and inferred_ports is not None and inferred_ports != nports:
+            raise ValueError(f"端口数与文件名不符或数据点不完整：后缀声明 {nports} 端口，"
+                             f"首行有 {first_row_len} 个值: {path}")
         raise ValueError(f"数据点不完整（{len(data_tokens)} 个值不能被 {block} 整除）: {path}")
 
     arr = np.array(data_tokens, dtype=float).reshape(-1, block)
     freqs = arr[:, 0] * scale
     n = nports
-    # 自洽校验：文件名后缀写了端口数（.s2p/.s3p…）就必须与列数推出来的一致；
-    # `.sNp` 这种通配写法（N 非数字）跳过校验。
-    m = re.search(r"\.s(\d+)p$", Path(path).name, re.IGNORECASE)
-    if m and int(m.group(1)) != n:
-        raise ValueError(
-            f"端口数与文件名不符：后缀 .s{m.group(1)}p，但数据列数推出 {n} 端口（首行 "
-            f"{first_row_len} 个值）: {path}")
     pairs = arr[:, 1:].reshape(len(arr), n, n, 2)
     a, b = pairs[..., 0], pairs[..., 1]
     if fmt == "MA":
@@ -98,6 +102,9 @@ def parse_touchstone(path: str | Path) -> dict:
         s = 10 ** (a / 20.0) * np.exp(1j * np.deg2rad(b))
     else:  # RI
         s = a + 1j * b
+    if n == 2:
+        # 双端口文件按 S11、S21、S12、S22 排列。内部统一使用 [频点, 输出端口, 输入端口]。
+        s = s.swapaxes(1, 2)
     return {"freqs": freqs, "s": s, "fmt": fmt, "z0": z0, "nports": nports, "path": str(path)}
 
 

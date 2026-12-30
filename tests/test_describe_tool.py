@@ -105,7 +105,7 @@ def test_empty_name_lists_all_tools():
     r = describe_tool("")
     assert r["success"] is True
     assert r["count"] == len(_tool_names())
-    assert {"describe_tool", "run_mixer_simulation"} <= {t["name"] for t in r["tools"]}
+    assert {t["name"] for t in r["tools"]} == set(_tool_names())
     assert all(t["summary"] for t in r["tools"])
 
 
@@ -114,6 +114,7 @@ def test_empty_name_lists_all_tools():
     ("异步混频", "start_mixer_simulation_async"),
     ("查混频进度", "get_mixer_simulation_status"),
     ("取消混频仿真", "cancel_mixer_simulation"),
+    ("S 参数验收", "check_snp_spec"),
 ])
 def test_resolve_new_simulation_workflows(query, name):
     assert describe_tool(query)["detail"]["name"] == name

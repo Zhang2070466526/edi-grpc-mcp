@@ -9,5 +9,6 @@ from servers.rf_analysis.mixer_spur import analyze_mixer_spur
 from servers.rf_analysis.rf_dynamic_range import calculate_rf_dynamic_range
 from servers.rf_analysis.cascade import calculate_cascade
 from servers.rf_analysis.snp_compare_tool import compare_snp
+from servers.rf_analysis.snp_spec import check_snp_spec
 
-__all__ = ["analyze_mixer_spur", "calculate_rf_dynamic_range", "calculate_cascade", "compare_snp"]
+__all__ = ["analyze_mixer_spur", "calculate_rf_dynamic_range", "calculate_cascade", "compare_snp", "check_snp_spec"]

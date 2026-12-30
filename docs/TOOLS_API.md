@@ -23,7 +23,7 @@ from servers.eda.project_manage import list_epp_projects
 - **[建模（7 个）](#建模7-个)**：能力发现、属性查询、数据规范、拟合提交（异步）、进度/结果、任务列表、取消
 - **[软 IP（1 个）](#软-ip1-个)**：按设计描述下载芯片模型
 - **[微波计算（8 个）](#微波计算8-个)**：传输线特性阻抗 / 线宽计算、多级威尔金森功分器设计、L 型匹配网络合成、滤波器阶数评估（高通/低通/带通/带阻）、功分器/巴伦节数（本地纯计算，无任务信封）
-- **[射频链路计算（4 个）](#射频链路计算4-个)**：多级级联增益/噪声/线性度、混频杂散枚举、噪声底 / 灵敏度 / 压缩受限动态范围、多 Touchstone 对比（本地纯计算，无任务信封）
+- **[射频链路计算（5 个）](#射频链路计算5-个)**：级联计算、混频杂散、动态范围、Touchstone 对比与规格验收
 - **[工作区（4 个）](#工作区4-个)**：创建 / 切换 / 查询当前工作区
 - **[原理图扩展（8 个）](#原理图扩展8-个)**：内置器件、清空原理图、增删连线、器件变换、布局
 - **[启动 / 诊断（3 个）](#启动--诊断3-个)**：启动 EDI、服务诊断、日志读取
@@ -2443,7 +2443,7 @@ L 型匹配网络合成：已知源/负载**实阻抗**与频率，给出两元�
 
 ---
 
-## 射频链路计算（4 个）
+## 射频链路计算（5 个）
 
 纯本地计算：不走 gRPC(50055) / ADS / SimulationAgent(17866)，**EDI.exe 没起也能用**，返回里没有任务信封。
 算法层是 `servers/c++demo/` 下 C++ 原版（`mixerspuranalyzer.cpp`、`rfdynamicrangecalculator.cpp`）的逐行 Python 移植，**语义以 C++ 为准**。
@@ -2568,6 +2568,25 @@ compare_snp(paths: list, labels: list | None = None, renormalize_to: float = 0.0
 | `auto_ylim` | bool | 否 | True | 每个面板按 **0.5%/99.5% 分位**自动裁掉离群点。实测 LASPCEM 的 s2p 在 1 MHz 首点 S21 会掉到 −160 dB，自动缩放会把整个 S21 面板压成一条直线；设 False 回到老行为。差值图（|ΔS| 恒非负）的自动下限会抬到 **0**；想强制负轴请用 `ylim_db` |
 
 返回：`{"success", "png_path", "csv_path", "points", "freq_range", "files[{path,label,nports,fmt,z0,renormalized_from}]", "diff"{S11,S12,…: {label:{mean_db,max_db}}}, "ylim_db", "auto_ylim", "ylim_applied"{Sij:[lo,hi]}, "ylim_applied_diff", "warnings"}`。
+
+---
+
+### `check_snp_spec`
+
+对一份 Touchstone 1.0 全矩阵 S 参数文件按频段和幅度门限验收。复用 `compare_snp` 的 Touchstone 读取，采用文件的参考阻抗。端口号从 1 开始，`output_port=2, input_port=1` 表示 `S21`。幅度和门限下限为 −300 dB。
+
+```python
+check_snp_spec(path="D:/results/filter.s2p", rules=[
+    {"output_port": 1, "input_port": 1, "start_ghz": 8, "stop_ghz": 12,
+     "operator": "<=", "limit_db": -15},
+    {"output_port": 2, "input_port": 1, "start_ghz": 8, "stop_ghz": 12,
+     "operator": ">=", "limit_db": -3},
+])
+```
+
+`rules` 可传 1–100 条。`<=` 验收入射反射幅度等上限，`>=` 验收传输幅度等下限，等于门限算通过。起止频率相同时验收单频点。使用频段内的采样点及两个带边，带边缺采样时按相邻点的幅度 dB 线性插值。采样间隙内的窄峰仍需加密扫频确认。超出文件频率范围的规格返回 `insufficient_data`。
+
+`success=true` 表示规格已评估。`status` 为 `pass`、`fail` 或 `insufficient_data`。任一规则 `fail`，整体为 `fail`，其余情况下有缺覆盖则为 `insufficient_data`。`results[]` 按输入顺序返回逐项状态、`sample_count`、`worst_freq_ghz`、`worst_value_db` 和 `margin_db`。余量正值为通过余量，负值为超限量。`insufficient_data` 项带原因，不返回余量。`reference_ohms` 和 `data_range_ghz` 可用于核对判定口径。
 
 ---
 
@@ -2902,7 +2921,7 @@ load_schematic_from_file(project_path: str, schematic_path: str, timeout_seconds
 
 ## Resources & Prompts
 
-除了 Tool（源码默认注册 120 个，实际数量以 `/ready` 为准），服务还注册了只读 Resource 和可复用 Prompt 工作流模板。
+除了 Tool（源码默认注册 121 个，实际数量以 `/ready` 为准），服务还注册了只读 Resource 和可复用 Prompt 工作流模板。
 
 ### Resources（13 个）
 

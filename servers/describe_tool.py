@@ -21,10 +21,6 @@ from typing import Any
 from servers import mcp
 from servers.utils import error_response, registered_tools
 
-#: 一次列出全部工具名时的上限（工具全名 + 首行 ≈ 6 KB，对 agent 可接受）
-_MAX_NAME_LIST = 120
-
-
 #: 手写示例：只覆盖「结构复杂 / 高频被问」的工具；其余走自动骨架。
 #: 原则：示例必须能直接被调用（路径类用占位，但字段名/层次/类型全对）。
 _EXAMPLES: dict[str, Any] = {
@@ -189,6 +185,11 @@ _EXAMPLES["preflight_mixer_simulation"] = {"project": _EXAMPLES["run_mixer_simul
 _EXAMPLES["start_mixer_simulation_async"] = {
     **_EXAMPLES["run_mixer_simulation"], "idempotency_key": "mixer-68-first-run",
 }
+_EXAMPLES["check_snp_spec"] = {
+    "path": "C:/Users/<user>/edi_tmp/filter.s2p",
+    "rules": [{"output_port": 1, "input_port": 1, "start_ghz": 8, "stop_ghz": 12,
+               "operator": "<=", "limit_db": -15}],
+}
 
 
 def _type_of(spec: dict) -> str:
@@ -343,6 +344,7 @@ _KEYWORD_ROUTES: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     (("混频", "变频", "混频器", "本振", "镜像抑制"), ("run_mixer_simulation",)),
     (("噪声系数", "tr仿真", "收发链路", "p-1db", "抗烧毁"), ("run_tr_simulation",)),
     (("寻路", "信号路径", "开关状态", "开关bits", "netlist", "路径分析"), ("find_netlist_paths",)),
+    (("s参数验收", "s参数规格", "s参数达标", "touchstone验收"), ("check_snp_spec",)),
     (("s参数", "sparameter", "曲线", "画图", "raw"), ("list_result_curves", "turbocharts_convert")),
     (("生成报告", "导出报告", "生成pdf", "导出pdf"), ("export_simulation_report",)),
     (("报告", "pdf", "docx"), ("export_simulation_report", "open_document")),
@@ -546,7 +548,7 @@ def describe_tool(name: str = "") -> dict:
         return {
             "success": True,
             "count": len(items),
-            "tools": items[:_MAX_NAME_LIST],
+            "tools": items,
             "categories": [
                 {"group": g, "domains": [
                     {"domain": d, "count": len(names), "tools": names}

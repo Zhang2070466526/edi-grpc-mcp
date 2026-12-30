@@ -137,6 +137,7 @@ _CALC_TOOLS: frozenset[str] = frozenset({
     "filter_order_bandpass", "filter_order_bandstop",
     "wilkinson_marchand_order",
     "analyze_mixer_spur", "calculate_rf_dynamic_range",
+    "check_snp_spec",
 })
 
 #: mode=3 下架：软 IP（design_chip）+ LASPCEM 电磁仿真工具。
@@ -220,7 +221,7 @@ _hide_internal_tools()
 _READONLY_TOOLS: frozenset[str] = frozenset({
     "analyze_image", "analyze_mixer_spur", "batch_query_component_rf_params",
     "calculate_rf_dynamic_range", "calculate_transline",
-    "get_mixer_simulation_status", "preflight_mixer_simulation",
+    "check_snp_spec", "get_mixer_simulation_status", "preflight_mixer_simulation",
     "cst_export_farfield_query", "cst_get_model_info",
     "cst_list_results", "cst_solve_query", "cst_task_list", "describe_tool",
     "design_wilkinson", "fetch_artifact",

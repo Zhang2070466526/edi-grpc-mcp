@@ -62,7 +62,7 @@ def test_all_tools_registered():
         "start_mixer_simulation_async", "get_mixer_simulation_status", "cancel_mixer_simulation",
         "preflight_mixer_simulation",
         "analyze_mixer_spur", "calculate_rf_dynamic_range", "calculate_cascade",
-        "compare_snp",
+        "compare_snp", "check_snp_spec",
         "draw_chart",
         "find_netlist_paths",
         "describe_tool",

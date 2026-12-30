@@ -38,7 +38,7 @@ def test_parse_ma_and_port_ordering(tmp_path):
     s = d["s"]
     # Touchstone 按列存：S11 S21 S12 S22
     assert np.isclose(s[0, 0, 0], 0.5j)
-    assert np.isclose(s[0, 0, 1], 0.9)   # S21 落在 S[i=1][j=0] 的转置位置
+    assert np.isclose(s[0, 0, 1], 0.9)   # S12 的输出端口是 1，输入端口是 2
     assert np.isclose(s[0, 1, 0], 0.9)
     assert np.isclose(s[0, 1, 1], 0.1)
     assert np.isclose(s_to_db(s, 0, 1)[0], 20 * np.log10(0.9))
@@ -64,6 +64,18 @@ def test_port_count_must_match_suffix(tmp_path):
     """后缀写了 .s3p 但数据是 2 端口 ⇒ 必须报错，不能静默读歪。"""
     with pytest.raises(ValueError, match="端口数与文件名不符"):
         parse_touchstone(_write(tmp_path, "d.s3p", MA_FILE))
+
+
+def test_parse_wrapped_four_port_rows(tmp_path):
+    body = ("# GHz S RI R 50\n"
+            "8 .11 0 .12 0 .13 0 .14 0\n"
+            "  .21 0 .22 0 .23 0 .24 0\n"
+            "  .31 0 .32 0 .33 0 .34 0\n"
+            "  .41 0 .42 0 .43 0 .44 0\n")
+    data = parse_touchstone(_write(tmp_path, "matrix.s4p", body))
+    assert data["s"].shape == (1, 4, 4)
+    assert data["s"][0, 3, 0] == 0.41  # S41
+    assert data["s"][0, 0, 3] == 0.14  # S14
 
 
 def test_renormalize_identity():
