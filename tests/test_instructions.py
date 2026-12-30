@@ -37,7 +37,7 @@ def test_instructions_do_not_hardcode_filterable_tool_names():
 
     工具清单以 describe_tool("") 的返回为准；instructions 里写死名字会在下架后仍然「漏名字」。
     """
-    from servers.registry_server import _INTERNAL_RESOURCES, _INTERNAL_TOOLS
+    from servers.tooling.registry_server import _INTERNAL_RESOURCES, _INTERNAL_TOOLS
 
     ins = _ins()
     for hidden in _INTERNAL_TOOLS:

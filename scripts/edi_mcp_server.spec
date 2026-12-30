@@ -59,7 +59,7 @@ a = Analysis(
         *_servers_submodules,
         # MCP 核心
         'servers',
-        'servers.registry_server',
+        'servers.tooling.registry_server',
         # edi_entry.py 在函数内 import（静态分析能抓到，仍显式列出防漏）
         'start_servers',
 
@@ -110,9 +110,9 @@ a = Analysis(
         'servers.multimodal_vision.validators',
 
         # 运行时配置
-        'servers.utils',
-        'servers.settings',
-        'servers.process_guard',
+        'servers.common.utils',
+        'servers.common.settings',
+        'servers.protocol.process_guard',
 
         # Proto / gRPC
         'proto',

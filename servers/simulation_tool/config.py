@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from servers.settings import get_settings
+from servers.common.settings import get_settings
 
 _logger = logging.getLogger("simulation_tool")
 

@@ -11,7 +11,7 @@ import math
 from typing import Any
 
 from servers import mcp
-from servers.utils import error_response
+from servers.common.utils import error_response
 
 
 def _series_to_lc(x_ohm: float, f_hz: float) -> dict:

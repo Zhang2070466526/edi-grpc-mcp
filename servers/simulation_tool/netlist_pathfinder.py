@@ -27,7 +27,7 @@ from servers.simulation_tool.config import (
     ExeNeedsElevation,
     run_exe,
 )
-from servers.utils import (
+from servers.common.utils import (
     default_result_path,
     error_response,
     per_tool_mutex,

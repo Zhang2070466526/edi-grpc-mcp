@@ -19,7 +19,7 @@ import re
 from typing import Any
 
 from servers import mcp
-from servers.utils import error_response, registered_tools
+from servers.common.utils import error_response, registered_tools
 
 #: 手写示例：只覆盖「结构复杂 / 高频被问」的工具；其余走自动骨架。
 #: 原则：示例必须能直接被调用（路径类用占位，但字段名/层次/类型全对）。
@@ -553,7 +553,7 @@ def describe_tool(name: str = "") -> dict:
         ]
         # 按「一级分组 → 二级领域」归类（与 chat 工具浏览器同套口径），让 agent 先定位大类再细看，
         # 别对着 113 个平铺名一条条扫。
-        from servers.tool_classify import classify_tool
+        from servers.tooling.tool_classify import classify_tool
         grouped: dict[str, dict[str, list[str]]] = {}
         for n, t in sorted(tools.items()):
             fn = getattr(t, "fn", None)

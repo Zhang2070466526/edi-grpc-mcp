@@ -21,7 +21,7 @@ from dotenv import load_dotenv
 from win32com.client import Dispatch, GetActiveObject
 
 load_dotenv()
-from servers.settings import get_settings  # noqa: E402 — 必须在 load_dotenv 之后
+from servers.common.settings import get_settings  # noqa: E402 — 必须在 load_dotenv 之后
 from servers.ansys import aedt_procs  # noqa: E402 — 纯 stdlib+psutil，与 com_child 共用
 
 logger = logging.getLogger(__name__)

@@ -32,8 +32,8 @@ from mcp.types import CallToolResult
 from pydantic import ValidationError
 
 from servers import _as_error_result, mcp
-from servers.metrics import record_tool_call
-from servers.utils import error_response
+from servers.common.metrics import record_tool_call
+from servers.common.utils import error_response
 
 #: 用实例反查具体类，避免依赖 SDK 内部的模块路径（不同版本搬过家）
 _ToolManager = type(mcp._tool_manager)

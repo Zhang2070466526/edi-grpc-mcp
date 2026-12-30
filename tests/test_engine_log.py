@@ -7,7 +7,7 @@ engine_report，但**模型可能只回一句 message**。于是两层加固：
   1) 引擎原文额外落盘 → 与 RAW 同目录 ``<raw 文件名>.turbocharts.log``（追加写），返回
      ``log_path`` / ``log_lines``；不依赖模型自觉，user/agent 随时可读全文。
   2) "回复须把引擎原文原样转述"的硬指令写进**工具描述**。⚠️ 注意
-     ``servers/schema_descriptions.py`` 的 ``trim_tool_descriptions()`` 只把 docstring
+     ``servers/tooling/schema_descriptions.py`` 的 ``trim_tool_descriptions()`` 只把 docstring
      **第一段**发进 tools/list，指令一旦挪到第二段就等于消失 —— 所以这里断言注册表里的
      **最终 description**，而不是 docstring。
 """

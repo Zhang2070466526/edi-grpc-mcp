@@ -18,7 +18,7 @@ from servers.eda.config import EDA_GRPC_SERVER
 from servers.eda.grpc_client import get_cached_channel, is_queue_busy
 from servers.eda.project_manage import list_epp_projects
 from servers.eda.workspace_ops import get_current_workspace_path
-from servers.utils import registered_tools
+from servers.common.utils import registered_tools
 
 
 @mcp.resource(

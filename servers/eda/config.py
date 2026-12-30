@@ -18,8 +18,8 @@ if getattr(_sys, "frozen", False):
 else:
     load_dotenv()
 
-from servers.settings import get_settings as _get_settings
-from servers.utils import validate_file, error_response
+from servers.common.settings import get_settings as _get_settings
+from servers.common.utils import validate_file, error_response
 _settings = _get_settings()
 EDA_GRPC_SERVER = _settings.eda_grpc_server
 

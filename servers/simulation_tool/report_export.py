@@ -19,7 +19,7 @@ from typing import Any
 from servers import mcp
 from servers.simulation_tool.config import (ExeNeedsElevation, REPORT_EXPORTER_PATH, fmt_errors,
                                             run_exe)
-from servers.utils import (build_artifact, build_file_link, error_response, per_tool_mutex,
+from servers.common.utils import (build_artifact, build_file_link, error_response, per_tool_mutex,
                            prune_empty_default_dirs, result_dir, result_subdir)
 
 _logger = logging.getLogger("simulation_tool.report_export")

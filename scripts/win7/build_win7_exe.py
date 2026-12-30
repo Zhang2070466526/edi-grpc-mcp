@@ -46,7 +46,7 @@ MCP_PORT={port}
 MCP_BIND_HOST=127.0.0.1
 # Extra allowed Host headers (comma-separated) for addresses auto-detection misses (e.g. reverse-proxy domain)
 MCP_EXTRA_ALLOWED_HOSTS=
-# Process whitelist default hardcoded in servers/settings.py (hermes_cli.main,edi-agent-service.exe);
+# Process whitelist default hardcoded in servers/common/settings.py (hermes_cli.main,edi-agent-service.exe);
 # remote mode auto-ignores it. Override/clear here only if needed.
 # Source-process probe when whitelist is off (local empty / remote auto-ignored). Keep 1 = only audit trail when no auth.
 MCP_PROBE_ENABLED=1

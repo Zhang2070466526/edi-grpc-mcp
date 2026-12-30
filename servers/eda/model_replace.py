@@ -9,7 +9,7 @@ from typing import Any
 
 from proto import ecserver_pb2
 from servers.eda.grpc_client import call_project_grpc
-from servers.utils import require_file
+from servers.common.utils import require_file
 from servers import mcp
 
 

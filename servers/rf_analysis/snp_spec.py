@@ -10,8 +10,8 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from servers import mcp
-from servers.snp_compare import parse_touchstone, s_to_db
-from servers.utils import error_response, require_file
+from servers.rf_analysis.snp_compare import parse_touchstone, s_to_db
+from servers.common.utils import error_response, require_file
 
 
 class SnpSpecRule(BaseModel):

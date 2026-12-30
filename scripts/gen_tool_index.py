@@ -17,9 +17,9 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 os.environ["MCP_HIDE_INTERNAL_TOOLS"] = "0"
 
 from servers import mcp  # noqa: E402
-from servers.utils import registered_tools  # noqa: E402
-import servers.registry_server  # noqa: E402, F401 — 触发工具注册
-from servers.registry_server import (  # noqa: E402
+from servers.common.utils import registered_tools  # noqa: E402
+import servers.tooling.registry_server  # noqa: E402, F401 — 触发工具注册
+from servers.tooling.registry_server import (  # noqa: E402
     _CALC_TOOLS, _CROSS_ENGINE_TOOLS, _EXE_HIDDEN_TOOLS, _INTERNAL_TOOLS, _MODE3_TOOLS,
 )
 

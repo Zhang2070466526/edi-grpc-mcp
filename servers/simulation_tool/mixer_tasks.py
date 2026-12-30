@@ -17,9 +17,9 @@ from servers.simulation_tool.mixer_simulation import (
     _inspect_mixer_project,
     run_mixer_simulation,
 )
-from servers.task_history import list_simulation_history
-from servers.task_runner import TaskRunner
-from servers.utils import error_response, submitted_response
+from servers.tasks.task_history import list_simulation_history
+from servers.tasks.task_runner import TaskRunner
+from servers.common.utils import error_response, submitted_response
 
 _logger = logging.getLogger(__name__)
 _runner = TaskRunner(max_tasks=16, name_prefix="mixer", history_engine="mixer")

@@ -30,7 +30,7 @@ import grpc
 
 from proto import ecserver_pb2, ecserver_pb2_grpc
 from servers.eda.config import EDA_GRPC_SERVER, require_project_path
-from servers.utils import error_response
+from servers.common.utils import error_response
 
 _logger = logging.getLogger("eda.grpc_client")
 

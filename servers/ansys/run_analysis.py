@@ -15,8 +15,8 @@ from servers.ansys.config import (
     _attach_aedt,
     logger,
 )
-from servers.task_runner import TaskRunner
-from servers.utils import (
+from servers.tasks.task_runner import TaskRunner
+from servers.common.utils import (
     bounded_wait,
     build_artifact,
     build_file_link,
@@ -1186,7 +1186,7 @@ def export_hfss_snp(
         if existing is not None and not overwrite:
             target = Path(output_path)
             return error_response(
-                "OUTPUT_ALREADY_EXISTS",                 # 复用 servers/utils._DEFAULT_HINTS 已登记的码
+                "OUTPUT_ALREADY_EXISTS",                 # 复用 servers.common.utils._DEFAULT_HINTS 已登记的码
                 f"输出文件已存在：{existing}",
                 hint="要覆盖请传 overwrite=True；或换一个 output_path"
                      "（不传 output_path 时默认落 MCP_RESULT_DIR，文件名自带时间戳、不会撞名）",

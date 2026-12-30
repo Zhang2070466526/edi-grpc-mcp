@@ -5,8 +5,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
 
 from servers import mcp  # noqa: E402
-from servers.utils import registered_tools  # noqa: E402
-import servers.registry_server  # noqa: E402, F401 — 触发注册
+from servers.common.utils import registered_tools  # noqa: E402
+import servers.tooling.registry_server  # noqa: E402, F401 — 触发注册
 import gen_tool_index  # noqa: E402 — 复用渲染器，避免两处漂移
 
 

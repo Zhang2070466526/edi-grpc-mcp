@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from servers.snp_compare import (
+from servers.rf_analysis.snp_compare import (
     align_freqs,
     parse_touchstone,
     read_laspcem_z0,

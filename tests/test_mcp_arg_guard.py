@@ -12,7 +12,7 @@ import asyncio
 
 import pytest
 
-import servers.registry_server  # noqa: F401  注册全部工具 + 安装守门
+import servers.tooling.registry_server  # noqa: F401  注册全部工具 + 安装守门
 from servers import mcp
 
 
@@ -95,7 +95,7 @@ def test_valid_args_not_intercepted():
 # ── ⑤ 默认 hint 表 ───────────────────────────────────────────
 
 def test_default_hints_are_actionable():
-    from servers.utils import error_response
+    from servers.common.utils import error_response
 
     for code in ("INVALID_PARAMETERS", "PATH_NOT_FOUND", "PROJECT_NOT_FOUND", "NO_SOLUTION"):
         hint = error_response(code, "x")["hint"]
@@ -117,7 +117,7 @@ def test_hints_registered_in_chat_dictionary(code):
 
 
 def test_legacy_suggested_is_available_as_next_action():
-    from servers.utils import error_response
+    from servers.common.utils import error_response
 
     suggested = {"tool": "get_service_status", "arguments": {}}
     error = error_response("X", "fixture", suggested=suggested)
@@ -159,8 +159,8 @@ def test_unknown_argument_key_is_rejected():
 
 
 def test_metrics_count_direct_mcp_success_and_errors(monkeypatch):
-    from servers import metrics
-    from servers.registry_server import metrics_endpoint
+    from servers.common import metrics
+    from servers.tooling.registry_server import metrics_endpoint
 
     monkeypatch.setattr(metrics, "_tool_metrics", {})
 

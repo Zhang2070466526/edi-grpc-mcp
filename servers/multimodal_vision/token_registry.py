@@ -10,7 +10,7 @@ from __future__ import annotations
 import urllib.parse
 from typing import Any
 
-from servers.utils import get_server_base_url
+from servers.common.utils import get_server_base_url
 
 
 class TokenStore:

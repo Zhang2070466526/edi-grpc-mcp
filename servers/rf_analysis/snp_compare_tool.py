@@ -18,8 +18,8 @@ from typing import Any
 import numpy as np
 
 from servers import mcp
-from servers.snp_compare import align_freqs, parse_touchstone, read_laspcem_z0, renormalize, s_to_db
-from servers.utils import build_file_link, error_response, result_dir
+from servers.rf_analysis.snp_compare import align_freqs, parse_touchstone, read_laspcem_z0, renormalize, s_to_db
+from servers.common.utils import build_file_link, error_response, result_dir
 
 
 def _robust_ylim(series: list[np.ndarray], pad_ratio: float = 0.08) -> tuple[float, float] | None:

@@ -18,10 +18,10 @@ import httpx
 from dotenv import load_dotenv
 
 from servers import mcp
-from servers.utils import error_response
+from servers.common.utils import error_response
 from servers.multimodal_vision.validators import validate_image_path, validate_image_content, IMAGE_MIME_MAP
 
-from servers.settings import get_settings
+from servers.common.settings import get_settings
 
 load_dotenv()
 _logger = logging.getLogger("multimodal.analyze")

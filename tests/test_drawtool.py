@@ -37,7 +37,7 @@ def test_draw_chart_empty_image_path_uses_default_dir(monkeypatch, tmp_path):
                 "json_error": ""}
 
     monkeypatch.setattr("servers.simulation_tool.xy_chart.run_exe", _run)
-    monkeypatch.setattr("servers.utils.result_dir", lambda: str(defaults))
+    monkeypatch.setattr("servers.common.utils.result_dir", lambda: str(defaults))
     r = draw_chart([{"points": [[0.0, 1.0]]}], "")
     assert r["success"] is True, r.get("error_code") or r.get("message")
     used = Path(captured["config"]["image_path"])

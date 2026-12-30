@@ -36,7 +36,7 @@ def isolated_runner(monkeypatch):
     后续用例看到 "有在跑的任务" 就改走 skipped 分支 ⇒ 顺序相关的 9 个失败。
     这里整体替换，跑完全仓不再互相影响。
     """
-    from servers.task_runner import TaskRunner
+    from servers.tasks.task_runner import TaskRunner
 
     monkeypatch.setattr(async_solve, "_runner",
                         TaskRunner(name_prefix="t_iso", max_workers=1, max_tasks=5))

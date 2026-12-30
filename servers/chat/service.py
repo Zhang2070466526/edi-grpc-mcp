@@ -41,9 +41,9 @@ import servers.eda.edi_launcher  # noqa: E402
 import servers.turbocharts.compare_results  # noqa: E402
 import servers.turbocharts.convert_raw  # noqa: E402, F401
 from servers.multimodal_vision import register_image_url  # noqa: E402
-from servers.settings import get_settings  # noqa: E402
-from servers.metrics import record_tool_call  # noqa: E402
-from servers.tool_catalog import TOOLS, tool_metadata  # noqa: E402
+from servers.common.settings import get_settings  # noqa: E402
+from servers.common.metrics import record_tool_call  # noqa: E402
+from servers.tooling.tool_catalog import TOOLS, tool_metadata  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # 常量
@@ -81,7 +81,7 @@ def _auto_build_chat_tools() -> tuple[dict[str, Any], list[dict]]:
     FastMCP 的 t.parameters 已经是标准 JSON Schema，直接用作 function parameters。
     """
     from servers import mcp as _mcp
-    from servers.utils import registered_tools
+    from servers.common.utils import registered_tools
 
     tool_map: dict[str, Any] = {}
     schema: list[dict] = []
@@ -115,7 +115,7 @@ CHAT_TOOL_MAP, CHAT_TOOLS_SCHEMA = _auto_build_chat_tools()
 
 def _select_chat_tools(message: str) -> set[str] | None:
     """明确匹配时使用小工具集，其他问题沿用完整注册表。"""
-    from servers.describe_tool import route_tool_names
+    from servers.tooling.describe_tool import route_tool_names
 
     selected = route_tool_names(message, set(CHAT_TOOL_MAP))
     return selected | {"describe_tool"} if selected else None

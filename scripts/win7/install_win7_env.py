@@ -234,7 +234,7 @@ def check_extensions(venv: Path) -> bool:
 def check_tools(venv: Path) -> bool:
     # 用 sentinel 而不是「取最后一行」：servers 包会往 stderr 打诊断信息（tool descriptions trimmed=...），
     # 合并输出里它排在数字之后，取末行会取到垃圾。
-    rc, out = py_eval(venv, "from servers import mcp; import servers.registry_server;"
+    rc, out = py_eval(venv, "from servers import mcp; import servers.tooling.registry_server;"
                             "print('TOOLS=%d' % len(mcp._tool_manager.list_tools()))")
     m = re.search(r"TOOLS=(\d+)", out)
     n = m.group(1) if m else "?"

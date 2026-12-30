@@ -27,7 +27,7 @@ from servers.ansys.config import (
     read_project_lock_pid,
     _attach_aedt, com_session, query_desktop_state, logger,
 )
-from servers.utils import validate_file, error_response, result_dir
+from servers.common.utils import validate_file, error_response, result_dir
 from servers import mcp
 
 _LAST_PID: int | None = None  # MCP 最后一次启动的 AEDT 进程 PID

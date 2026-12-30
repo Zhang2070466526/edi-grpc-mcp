@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from servers.utils import decode_local_text
+from servers.common.utils import decode_local_text
 
 
 class ProjectReader:

@@ -17,8 +17,8 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse
 
 from servers import mcp
-from servers.token_registry import TokenStore
-from servers.utils import is_network_path, error_response
+from servers.multimodal_vision.token_registry import TokenStore
+from servers.common.utils import is_network_path, error_response
 from servers.multimodal_vision.validators import validate_local_file
 
 load_dotenv()

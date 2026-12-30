@@ -18,8 +18,8 @@ TOOL_CLASSIFY: list[tuple[str, str, str]] = [
     ("servers.eda.model_library", "EDI · gRPC", "模型库"),
     ("servers.eda.soft_ip", "EDI · gRPC", "软 IP"),
     ("servers.eda.edi_launcher", "EDI · gRPC", "启动/诊断"),
-    ("servers.task_history", "自描述", "任务与运行条件"),
-    ("servers.tool_readiness", "自描述", "任务与运行条件"),
+    ("servers.tasks.task_history", "自描述", "任务与运行条件"),
+    ("servers.tooling.tool_readiness", "自描述", "任务与运行条件"),
     ("servers.eda.workspace_ops", "EDI · gRPC", "工作区"),
     ("servers.eda.schematic_ops", "EDI · gRPC", "原理图扩展"),
     # ── 独立仿真 exe（subprocess，非直接 gRPC）──
@@ -35,7 +35,7 @@ TOOL_CLASSIFY: list[tuple[str, str, str]] = [
     ("servers.turbocharts", "图表/图片/文档", "图表"),
     ("servers.multimodal_vision", "图表/图片/文档", "图片/文档"),
     # ── 自描述 ──
-    ("servers.describe_tool", "自描述", "工具查询"),
+    ("servers.tooling.describe_tool", "自描述", "工具查询"),
 ]
 
 #: 一级分组的展示顺序

@@ -17,7 +17,7 @@ from starlette.testclient import TestClient
 
 class TestHostHelpers:
     def test_loopback_detection(self):
-        from servers.utils import is_loopback_host
+        from servers.common.utils import is_loopback_host
         assert is_loopback_host("127.0.0.1")
         assert is_loopback_host("localhost")
         assert is_loopback_host("::1")
@@ -35,11 +35,11 @@ class TestHostHelpers:
         ("", ""),
     ])
     def test_host_without_port(self, raw, expected):
-        from servers.utils import host_without_port
+        from servers.common.utils import host_without_port
         assert host_without_port(raw) == expected
 
     def test_local_host_names_covers_loopback_hostname_and_ips(self):
-        from servers.utils import local_host_names
+        from servers.common.utils import local_host_names
         names = local_host_names()
         assert "127.0.0.1" in names and "localhost" in names
         hn = socket.gethostname()
@@ -51,7 +51,7 @@ class TestHostHelpers:
 
     def test_non_loopback_ipv6_is_bracketed_without_scope(self):
         """非环回 IPv6 要按 Host 头规范加方括号、去掉 %scope 后缀。"""
-        from servers.utils import local_host_names
+        from servers.common.utils import local_host_names
         names = local_host_names()
         for n in [x for x in names if x.startswith("[")]:
             assert n.endswith("]") and "%" not in n
@@ -62,7 +62,7 @@ class TestHostHelpers:
 class TestTransportSecurity:
     def test_rebinding_protection_stays_on(self):
         """★ 保护必须保持开启：关掉后伪造 Host 也能通过，会污染产物链接。"""
-        from servers.utils import build_transport_security
+        from servers.common.utils import build_transport_security
         s = build_transport_security()
         assert s.enable_dns_rebinding_protection is True
         assert "127.0.0.1:*" in s.allowed_hosts
@@ -70,7 +70,7 @@ class TestTransportSecurity:
         assert s.allowed_origins == []  # 不额外放行浏览器跨源
 
     def test_extra_hosts_get_bare_and_wildcard_port_patterns(self):
-        from servers.utils import build_transport_security
+        from servers.common.utils import build_transport_security
         s = build_transport_security(["mcp.example.com", "  ", "10.0.0.9"])
         assert "mcp.example.com" in s.allowed_hosts
         assert "mcp.example.com:*" in s.allowed_hosts
@@ -83,7 +83,7 @@ class TestRequestBaseURL:
     @staticmethod
     def _app():
         from start_servers import RequestBaseURLMiddleware
-        from servers.utils import get_server_base_url
+        from servers.common.utils import get_server_base_url
 
         async def whoami(request):
             return JSONResponse({"base": get_server_base_url()})
@@ -96,19 +96,19 @@ class TestRequestBaseURL:
         return TestClient(app)
 
     def test_request_host_used_for_artifact_links(self):
-        from servers.utils import set_server_address
+        from servers.common.utils import set_server_address
         set_server_address("127.0.0.1", 50026)
         r = self._app().get("/whoami", headers={"host": "192.168.0.58:50026"})
         # 远程客户端访问 LAN IP → 拿到的链接必须是同一个地址（不是 127.0.0.1）
         assert r.json()["base"] == "http://192.168.0.58:50026"
 
     def test_forged_host_falls_back_to_configured_address(self):
-        from servers.utils import set_server_address
+        from servers.common.utils import set_server_address
         set_server_address("127.0.0.1", 50026)
         r = self._app().get("/whoami", headers={"host": "evil.example.com"})
         assert r.json()["base"] == "http://127.0.0.1:50026"
 
     def test_no_request_context_falls_back(self):
-        from servers.utils import get_server_base_url, set_server_address
+        from servers.common.utils import get_server_base_url, set_server_address
         set_server_address("127.0.0.1", 50026)
         assert get_server_base_url() == "http://127.0.0.1:50026"

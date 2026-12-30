@@ -16,9 +16,9 @@ import grpc
 
 from servers.eda.config import EDA_GRPC_SERVER, EDI_PATH
 from servers.simulation_tool.config import EDI_INSTALL_DIR
-from servers.settings import get_settings
+from servers.common.settings import get_settings
 from servers.eda.grpc_client import get_cached_channel, is_queue_busy, MAX_RECEIVE_MB
-from servers.utils import error_response, mcp_log_dir, tcp_port_open
+from servers.common.utils import error_response, mcp_log_dir, tcp_port_open
 from servers import mcp
 
 
@@ -264,7 +264,7 @@ def get_service_status(tool_name: str = "") -> dict[str, Any]:
         channel_state="unhealthy"，判健康请看 channel_state。
     """
     if tool_name.strip():
-        from servers.tool_readiness import check_tool_readiness
+        from servers.tooling.tool_readiness import check_tool_readiness
 
         return check_tool_readiness(tool_name)
     target = EDA_GRPC_SERVER

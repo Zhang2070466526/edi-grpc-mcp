@@ -561,7 +561,7 @@ def result_dir() -> str:
     绝对化后再建：`MCP_RESULT_DIR` 若配成相对路径，不能让产物跟着服务进程的 cwd 跑
     （从不同目录启动服务就会落到不同地方）。
     """
-    from servers.settings import get_settings
+    from servers.common.settings import get_settings
     base = ((get_settings().mcp_result_dir or "").strip()
             or str(Path(tempfile.gettempdir()) / "mcp_result"))
     resolved = Path(base).expanduser().resolve()

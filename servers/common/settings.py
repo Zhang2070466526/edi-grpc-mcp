@@ -5,7 +5,7 @@
 字段范围用 Field 声明并校验；业务级格式校验见 validate()。
 
 使用方式：
-    from servers.settings import get_settings
+    from servers.common.settings import get_settings
     s = get_settings()
     print(s.eda_grpc_server)
 
@@ -24,7 +24,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # .env 固定为项目根目录（servers/ 的上一级），避免依赖当前工作目录。
 # frozen（打包）模式下 .env 在 exe 同级，由 start_servers.py 的 load_dotenv 提前加载到环境变量；
 # 此处 env_file 指向不存在的路径会被 BaseSettings 静默忽略，仍能读到已加载的环境变量。
-_ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
+_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 
 _logger = logging.getLogger("settings")
 

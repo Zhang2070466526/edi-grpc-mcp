@@ -7,7 +7,7 @@ from typing import Any
 
 from servers import mcp
 from servers.ansys.run_analysis import hfss_runner
-from servers.utils import error_response
+from servers.common.utils import error_response
 
 
 def _fmt_task(t: dict[str, Any]) -> dict[str, Any]:

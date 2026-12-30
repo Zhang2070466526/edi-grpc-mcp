@@ -19,10 +19,10 @@ from starlette.responses import HTMLResponse, JSONResponse
 from servers import mcp, __version__ as _ver
 from servers.chat.service import ChatService
 from servers.eda.config import EDA_GRPC_SERVER, TURBOCHARTS_PATH
-from servers.http_status import check_tcp, starting_response
+from servers.common.http_status import check_tcp, starting_response
 from servers.simulation_tool.config import MIXER_SIMULATION_PATH, REPORT_EXPORTER_PATH, TR_SIMULATOR_PATH
-from servers.tool_catalog import tool_metadata
-from servers.utils import prune_old_files, registered_tools, result_dir
+from servers.tooling.tool_catalog import tool_metadata
+from servers.common.utils import prune_old_files, registered_tools, result_dir
 
 import sys as _sys
 if getattr(_sys, "frozen", False):
@@ -55,7 +55,7 @@ async def tool_list(request: Request):
 
 #: 工具两级归类（模块前缀 → 一级「引擎/通信方式」、二级「领域/模块」）。
 #: 一级把所有走 EDI gRPC 通信的工具收在一起；新增工具落在这些模块下自动归类，无需手维护。
-from servers.tool_classify import (
+from servers.tooling.tool_classify import (
     GROUP_ORDER as _GROUP_ORDER,
     classify_tool as _classify,
 )

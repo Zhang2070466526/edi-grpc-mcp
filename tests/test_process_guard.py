@@ -6,14 +6,14 @@ import pytest
 
 
 def test_norm():
-    from servers.process_guard import _norm
+    from servers.protocol.process_guard import _norm
     assert _norm(r"C:\Foo\Bar.exe") == "c:/foo/bar.exe"
     assert _norm("C:/Foo/Bar.EXE") == "c:/foo/bar.exe"
 
 
 def test_find_client_process(monkeypatch):
     import psutil
-    from servers import process_guard as pg
+    from servers.protocol import process_guard as pg
 
     class FakeProc:
         def __init__(self, pid):
@@ -45,7 +45,7 @@ def test_find_client_process(monkeypatch):
 
 def test_find_client_process_no_match(monkeypatch):
     import psutil
-    from servers import process_guard as pg
+    from servers.protocol import process_guard as pg
 
     monkeypatch.setattr(psutil, "CONN_ESTABLISHED", "ESTABLISHED")
     monkeypatch.setattr(psutil, "net_connections", lambda kind: [])
@@ -55,7 +55,7 @@ def test_find_client_process_no_match(monkeypatch):
 
 def test_unavailable_connection_table_cannot_identify_process(monkeypatch):
     import psutil
-    from servers import process_guard as pg
+    from servers.protocol import process_guard as pg
 
     def unavailable(kind):
         raise psutil.AccessDenied()
@@ -66,7 +66,7 @@ def test_unavailable_connection_table_cannot_identify_process(monkeypatch):
 
 def test_whitelist_matching_logic():
     """白名单核心：路径型 + 关键词型精确匹配。"""
-    from servers.process_guard import _matches_whitelist
+    from servers.protocol.process_guard import _matches_whitelist
 
     exe = r"C:\Users\JGL\AppData\Roaming\uv\python\cpython-3.11.15\python.exe"
     cmd = "python.exe -m hermes_cli.main gateway run"
@@ -77,7 +77,7 @@ def test_whitelist_matching_logic():
 
 def test_whitelist_precise_no_substring_false_positive():
     """短串 / 裸解释器名 / 前缀不误命中。"""
-    from servers.process_guard import _matches_whitelist
+    from servers.protocol.process_guard import _matches_whitelist
 
     exe = r"C:\Python\python.exe"
     cmd = "python.exe -m myagent.main run"
@@ -92,7 +92,7 @@ def test_whitelist_precise_no_substring_false_positive():
 
 def test_whitelist_path_entry():
     """路径型条目：精确相等或目录前缀。"""
-    from servers.process_guard import _matches_whitelist
+    from servers.protocol.process_guard import _matches_whitelist
 
     exe = r"C:\Tools\Hermes\Hermes.exe"
     assert _matches_whitelist(r"C:\Tools\Hermes\Hermes.exe", exe, "any") is True   # 完整路径
@@ -102,7 +102,7 @@ def test_whitelist_path_entry():
 
 def test_whitelist_bare_filename_matches_basename():
     """裸文件名（含 .exe）命中 exe 的 basename，即使 argv[0] 是完整路径。"""
-    from servers.process_guard import _matches_whitelist
+    from servers.protocol.process_guard import _matches_whitelist
 
     exe = r"C:\Program Files (x86)\EDI\edi-agent\service\edi-agent-service.exe"
     cmd = r"C:\Program Files (x86)\EDI\edi-agent\service\edi-agent-service.exe serve --host 127.0.0.1 --port 0"
@@ -122,7 +122,7 @@ def test_whitelist_path_exemption(monkeypatch, caplog, process, error_code):
     from starlette.responses import PlainTextResponse
     from starlette.routing import Route
     from starlette.testclient import TestClient
-    from servers import process_guard as pg
+    from servers.protocol import process_guard as pg
 
     monkeypatch.setattr(
         pg, "resolve_client_process",
@@ -162,7 +162,7 @@ def test_whitelist_allows_matching_process(monkeypatch):
     from starlette.responses import PlainTextResponse
     from starlette.routing import Route
     from starlette.testclient import TestClient
-    from servers import process_guard as pg
+    from servers.protocol import process_guard as pg
 
     monkeypatch.setattr(
         pg, "resolve_client_process",

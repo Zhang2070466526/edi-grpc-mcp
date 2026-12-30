@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-import servers.registry_server  # noqa: F401
+import servers.tooling.registry_server  # noqa: F401
 from servers import mcp
 
 from servers.simulation_tool.mixer_simulation import (

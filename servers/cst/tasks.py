@@ -7,7 +7,7 @@ from typing import Any
 
 from servers import mcp
 from servers.cst.cst_api import cst_cancel_active, cst_runner
-from servers.utils import error_response
+from servers.common.utils import error_response
 
 
 def _fmt_task(t: dict[str, Any]) -> dict[str, Any]:

@@ -10,7 +10,7 @@ import math
 from typing import Any
 
 from servers import mcp
-from servers.utils import error_response
+from servers.common.utils import error_response
 
 
 def _db_to_linear(db: float) -> float:

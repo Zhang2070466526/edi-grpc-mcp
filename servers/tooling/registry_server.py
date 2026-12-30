@@ -11,10 +11,10 @@ import sys
 from starlette.responses import PlainTextResponse
 
 from servers import mcp  # noqa: E402 — 全局 MCP 实例
-from servers.metrics import get_tool_metrics
-from servers.settings import get_settings
-from servers.tool_catalog import TOOLS, tool_metadata, tool_visible
-from servers.utils import registered_tools, server_uptime_seconds
+from servers.common.metrics import get_tool_metrics
+from servers.common.settings import get_settings
+from servers.tooling.tool_catalog import TOOLS, tool_metadata, tool_visible
+from servers.common.utils import registered_tools, server_uptime_seconds
 
 # 导入工具模块即可触发 @mcp.tool() 装饰器注册
 import servers.eda.project_manage       # noqa: F401
@@ -36,22 +36,22 @@ import servers.ansys.run_analysis         # noqa: F401
 import servers.ansys.tasks                # noqa: F401 — hfss_task_list + hfss_task_cancel
 import servers.laspcem                    # noqa: F401 — launch/open/solve/export_snp/report/get_setup
 import servers.multimodal_vision          # noqa: F401 — show_image + analyze + open_document
-import servers.mcp_arg_guard            # noqa: F401 — 缺参/参数名拼错回统一信封（包装 ToolManager.call_tool）
+import servers.protocol.mcp_arg_guard            # noqa: F401 — 缺参/参数名拼错回统一信封（包装 ToolManager.call_tool）
 import servers.cst                        # noqa: F401 — cst_solve + cst_export_snp
 import servers.microwave                # noqa: F401 — calculate_transline + design_wilkinson + filter_order_* + wilkinson_marchand_order
 import servers.rf_analysis                        # noqa: F401 — analyze_mixer_spur + calculate_rf_dynamic_range
 import servers.simulation_tool           # noqa: F401 — export_simulation_report + run_tr_simulation + run_mixer_simulation + draw_chart
 import servers.simulation_tool.resource  # noqa: F401 — edi://reference/{mixer,tr,netlist,report,xy}-guide（exe 说明文档原文）
-import servers.describe_tool             # noqa: F401 — describe_tool（工具自描述：完整参数 + 可抄示例）
-import servers.task_history              # noqa: F401 — 跨引擎任务历史
-import servers.tool_readiness            # noqa: F401 — 按工具查询运行条件
+import servers.tooling.describe_tool             # noqa: F401 — describe_tool（工具自描述：完整参数 + 可抄示例）
+import servers.tasks.task_history              # noqa: F401 — 跨引擎任务历史
+import servers.tooling.tool_readiness            # noqa: F401 — 按工具查询运行条件
 
 # Resources & Prompts
 import servers.resources_prompts      # noqa: F401 — @mcp.resource() / @mcp.prompt()
 
 # 工具全部注册完成后，把各工具 docstring 的 Args: 段注入 inputSchema 参数 description
-# （FastMCP 默认不解析 docstring，此处统一补上，见 servers/schema_descriptions.py）
-from servers.schema_descriptions import (
+# （FastMCP 默认不解析 docstring，此处统一补上，见 servers/tooling/schema_descriptions.py）
+from servers.tooling.schema_descriptions import (
     inject_tool_descriptions,
     trim_tool_descriptions,
     inline_tool_schemas,

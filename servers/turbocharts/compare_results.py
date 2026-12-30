@@ -21,7 +21,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from servers.eda.config import TURBOCHARTS_PATH
-from servers.utils import (build_artifact, build_file_link, default_result_path,
+from servers.common.utils import (build_artifact, build_file_link, default_result_path,
                            error_response, per_tool_mutex, result_dir)
 from servers.turbocharts.config import engine_report, record_run, run_turbocharts
 from servers.turbocharts.convert_raw import (detect_chart_type, resolve_curves,

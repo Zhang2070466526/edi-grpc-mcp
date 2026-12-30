@@ -18,7 +18,7 @@ from typing import Any
 from proto import ecserver_pb2
 from servers.eda.config import require_project_path
 from servers.eda.grpc_client import call_grpc
-from servers.utils import (require_nonempty, error_response, require_position, require_uuid,
+from servers.common.utils import (require_nonempty, error_response, require_position, require_uuid,
                            lift_details)
 from servers import mcp
 

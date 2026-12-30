@@ -5,7 +5,7 @@
 字段名、类型和必填关系，只能靠报错反推（`run_mixer_simulation` 那次花了 3 轮 / 38.5 万 tokens）。
 
 这里锁住三层：
-1. `servers/param_models.py` 声明的每个参数，schema 里都能看到字段；
+1. `servers/tooling/param_models.py` 声明的每个参数，schema 里都能看到字段；
 2. 注入后不留悬空 `$ref`（客户端不跟 `$defs` 的坑）；
 3. 必填关系不变（`position`/`series` 仍必填，`marks`/`report` 仍可选）。
 
@@ -47,9 +47,9 @@ STILL_REQUIRED = {
 
 @pytest.fixture(scope="module")
 def tools():
-    import servers.registry_server  # noqa: F401 —— 导入即注册全部工具
+    import servers.tooling.registry_server  # noqa: F401 —— 导入即注册全部工具
     from servers import mcp as m
-    from servers.utils import registered_tools
+    from servers.common.utils import registered_tools
 
     return {t.name: t for t in registered_tools(m)}
 
@@ -113,12 +113,12 @@ def test_laspcem_sweeping_parameters_is_manual_schema(tools):
 
 def test_unknown_param_name_is_ignored(capsys):
     """表里写错参数名时不造幽灵参数（签名才是参数来源）。"""
-    from servers.schema_descriptions import inject_model_param_schemas
+    from servers.tooling.schema_descriptions import inject_model_param_schemas
     from servers import mcp as m
 
     inject_model_param_schemas(m)          # 幂等：重复注入不应新增参数
     names = set()
-    from servers.utils import registered_tools
+    from servers.common.utils import registered_tools
     for t in registered_tools(m):
         names |= set((t.parameters or {}).get("properties") or {})
     assert "position" in names             # 正常参数在

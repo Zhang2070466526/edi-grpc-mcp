@@ -5,7 +5,7 @@ import asyncio
 import pytest
 
 from servers import mcp
-import servers.registry_server  # noqa: F401
+import servers.tooling.registry_server  # noqa: F401
 from servers.rf_analysis.snp_spec import check_snp_spec
 
 

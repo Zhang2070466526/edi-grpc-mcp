@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 import re
 
-from servers.utils import registered_tools
+from servers.common.utils import registered_tools
 
 # 参数行：缩进 + 参数名 + ":" + 描述（参数名是合法 Python 标识符，描述可含任意内容含冒号）
 _ARG_LINE_RE = re.compile(r"^\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.*)$")
@@ -59,7 +59,7 @@ def inject_tool_descriptions(mcp) -> tuple[int, int]:
     """遍历已注册工具，把 Args: 描述注入 inputSchema。返回 (注入数, 仍缺失的参数数)。
 
     只补「还没有 description」的字段（若已用 Annotated[Field] 显式提供则跳过），
-    不覆盖已有值。工具注册表经 servers.utils.registered_tools 访问（隔离私有属性依赖）。
+    不覆盖已有值。工具注册表经 servers.common.utils.registered_tools 访问（隔离私有属性依赖）。
     """
     injected = 0
     missing = 0
@@ -214,7 +214,7 @@ def _model_param_map() -> dict[str, dict[str, type]]:
     `$defs`**（悬空引用），参数退化成自由 object。这里直接拿模型自己的 JSON Schema 覆盖。
 
     本表只留混频仿真入口（模型在 `simulation_tool/mixer_models.py`，附带完整
-    字段表常量）；其余工具参数模型集中在 `servers/param_models.py`，由
+    字段表常量）；其余工具参数模型集中在 `servers/tooling/param_models.py`，由
     `_extra_param_schemas()` 提供（含 `list[Model]` / `dict[str, Model]` 两种包装）。
     """
     mapping: dict[str, dict[str, type]] = {}
@@ -228,9 +228,9 @@ def _model_param_map() -> dict[str, dict[str, type]]:
 
 
 def _extra_param_schemas(tool_name: str) -> dict[str, dict]:
-    """`servers/param_models.py` 声明的参数 schema（对象 / 数组元素 / 字典值 / 手工片段）。"""
+    """`servers/tooling/param_models.py` 声明的参数 schema（对象 / 数组元素 / 字典值 / 手工片段）。"""
     try:
-        from servers.param_models import (
+        from servers.tooling.param_models import (
             ARRAY_PARAMS,
             DICT_PARAMS,
             OBJECT_PARAMS,

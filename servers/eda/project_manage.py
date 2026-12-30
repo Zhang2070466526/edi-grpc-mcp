@@ -37,7 +37,7 @@ from proto import ecserver_pb2
 from servers.eda.grpc_client import call_grpc, call_project_grpc
 from servers.eda.config import require_project_path
 from servers.eda.project_reader import ProjectReader, parse_components
-from servers.utils import require_nonempty, error_response, lift_details
+from servers.common.utils import require_nonempty, error_response, lift_details
 from servers import mcp
 
 # 器件级 active_state → state 名称（EDI 约定：0=NORMAL / 1=DISABLED / 2=SHORTED）

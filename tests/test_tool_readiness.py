@@ -4,9 +4,9 @@ from types import SimpleNamespace
 
 import pytest
 
-import servers.registry_server  # noqa: F401
-from servers import tool_readiness as readiness
-from servers.describe_tool import describe_tool
+import servers.tooling.registry_server  # noqa: F401
+from servers.tooling import tool_readiness as readiness
+from servers.tooling.describe_tool import describe_tool
 from servers.eda.edi_launcher import get_service_status
 
 

@@ -43,9 +43,9 @@ def _source_expected_tool_count() -> int:
     （否则源 .env 若开了隐藏开关，会算出错误的期望值、误报割裂）。
     """
     os.environ["MCP_HIDE_INTERNAL_TOOLS"] = "0"
-    import servers.registry_server  # noqa: F401 — 触发工具注册
+    import servers.tooling.registry_server  # noqa: F401 — 触发工具注册
     from servers import mcp
-    from servers.registry_server import _EXE_HIDDEN_TOOLS
+    from servers.tooling.registry_server import _EXE_HIDDEN_TOOLS
     return len(mcp._tool_manager._tools) - len(_EXE_HIDDEN_TOOLS)
 
 

@@ -18,7 +18,7 @@
 # get_settings：项目自己的配置单例函数（集中读取 .env，模块内禁止直接 os.getenv）。
 from mcp.server.fastmcp import FastMCP
 
-from servers.settings import get_settings
+from servers.common.settings import get_settings
 
 # 版本号：需与 pyproject.toml 里的 version 保持一致。
 # /ready、/health 等端点和 Resource 会返回这个版本号。
@@ -126,7 +126,7 @@ async def _offloading_run(self, arguments, context=None, convert_result=False):
             )
     except Exception as exc:  # noqa: BLE001 —— 工具抛异常也要给客户端结构化错误
         _log.warning("tool=%s raised: %s", getattr(self, "name", "?"), exc, exc_info=True)
-        from servers.utils import error_response  # noqa: PLC0415 —— 懒 import 避开包初始化循环
+        from servers.common.utils import error_response  # noqa: PLC0415 —— 懒 import 避开包初始化循环
         actions = None
         if mcp._tool_manager.get_tool("get_service_logs") is not None:
             actions = [{"tool": "get_service_logs", "arguments": {"source": "mcp", "keyword": self.name}}]

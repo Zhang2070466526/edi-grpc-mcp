@@ -13,7 +13,7 @@ import math
 from typing import Any
 
 from servers import mcp
-from servers.utils import error_response
+from servers.common.utils import error_response
 
 from .wilkinson_marchand_order import order_final as _wilkinson_order
 

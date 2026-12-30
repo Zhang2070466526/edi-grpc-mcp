@@ -16,9 +16,9 @@ import asyncio
 import json
 from typing import Any
 
-import servers.registry_server  # noqa: F401  注册全部工具
+import servers.tooling.registry_server  # noqa: F401  注册全部工具
 from servers import mcp
-from servers.protocol_compat import ProtocolCompatMiddleware
+from servers.protocol.protocol_compat import ProtocolCompatMiddleware
 
 _CAPTURED: dict[str, Any] = {}
 

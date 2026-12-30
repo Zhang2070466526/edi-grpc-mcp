@@ -14,9 +14,9 @@ from typing import Any, Literal
 import psutil
 
 from servers import mcp
-from servers.settings import get_settings
-from servers.tool_catalog import tool_metadata
-from servers.utils import error_response, registered_tools
+from servers.common.settings import get_settings
+from servers.tooling.tool_catalog import tool_metadata
+from servers.common.utils import error_response, registered_tools
 
 _logger = logging.getLogger(__name__)
 _RETAINED_TASKS = 2000

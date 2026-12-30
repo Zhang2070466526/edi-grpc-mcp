@@ -13,7 +13,7 @@ from typing import Any
 from proto import ecserver_pb2
 from servers.eda.grpc_client import call_grpc
 from servers.eda.config import require_project_path
-from servers.utils import error_response, decode_local_text
+from servers.common.utils import error_response, decode_local_text
 from servers import mcp
 
 # 仿真控制块行类型（跳过）；其余带冒号的行都视为器件/端口行（不穷举器件类型，

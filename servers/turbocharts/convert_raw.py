@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import Any
 
 from servers.eda.config import TURBOCHARTS_PATH
-from servers.utils import (build_artifact, build_file_link, default_result_path,
+from servers.common.utils import (build_artifact, build_file_link, default_result_path,
                            error_response, per_tool_mutex, validate_file)
 from servers.turbocharts.config import (append_engine_log, engine_failures, engine_log_path,
                                         engine_report, engine_success_line, record_run,

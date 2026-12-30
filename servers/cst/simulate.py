@@ -10,7 +10,7 @@ from typing import Any
 
 from servers import mcp
 from servers.cst.cst_api import cst_runner, non_ascii_model_path_response, query_task, run_cst_job
-from servers.utils import bounded_wait, queue_full_response, require_file, submitted_response
+from servers.common.utils import bounded_wait, queue_full_response, require_file, submitted_response
 
 
 class CstSimulator:

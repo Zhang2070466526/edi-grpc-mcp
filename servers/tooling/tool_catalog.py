@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from servers.tool_classify import classify_tool
+from servers.tooling.tool_classify import classify_tool
 
 
 @dataclass(frozen=True)

@@ -33,7 +33,7 @@ from servers.eda.config import (
 )
 from servers.eda.project_reader import ProjectReader, parse_components
 from servers.eda.grpc_client import call_grpc, call_project_grpc
-from servers.utils import is_network_path, require_nonempty, error_response, lift_details
+from servers.common.utils import is_network_path, require_nonempty, error_response, lift_details
 from servers import mcp
 
 _logger = logging.getLogger("sim_components")

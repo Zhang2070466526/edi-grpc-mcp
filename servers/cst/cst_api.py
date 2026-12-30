@@ -25,8 +25,8 @@ import tempfile
 import time
 import winreg
 
-from servers.task_runner import TaskRunner
-from servers.utils import decode_local_text, error_response, result_dir
+from servers.tasks.task_runner import TaskRunner
+from servers.common.utils import decode_local_text, error_response, result_dir
 
 _log = logging.getLogger("cst_api")
 

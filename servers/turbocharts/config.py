@@ -15,7 +15,7 @@ import time
 from collections.abc import Sequence
 from pathlib import Path
 
-from servers.utils import decode_local_text
+from servers.common.utils import decode_local_text
 
 _logger = logging.getLogger("turbocharts")
 _TURBOCHARTS_SEMAPHORE = threading.BoundedSemaphore(1)

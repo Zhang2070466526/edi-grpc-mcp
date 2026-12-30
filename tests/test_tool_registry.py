@@ -73,6 +73,23 @@ def test_all_tools_registered():
         assert name in tools, f"missing tool: {name}"
 
 
+def test_relocated_tools_keep_their_groups():
+    from start_servers import mcp
+    from servers.tooling.tool_classify import classify_tool
+
+    expected = {
+        "describe_tool": ("自描述", "工具查询"),
+        "list_simulation_history": ("自描述", "任务与运行条件"),
+        "check_tool_readiness": ("自描述", "任务与运行条件"),
+        "compare_snp": ("本地纯计算", "射频链路"),
+        "check_snp_spec": ("本地纯计算", "射频链路"),
+    }
+    for name, group in expected.items():
+        tool = mcp._tool_manager.get_tool(name)
+        assert tool is not None, name
+        assert classify_tool(tool.fn.__module__) == group, name
+
+
 def test_grpc_timeout_limits():
     from servers.eda.grpc_client import call_grpc
     r = call_grpc(1, {}, 99999, max_timeout_seconds=300)

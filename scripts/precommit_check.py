@@ -57,8 +57,8 @@ def check_tool_count() -> None:
     code = (
         f"import os,sys;sys.path.insert(0,{str(ROOT)!r});"
         "os.environ['MCP_HIDE_INTERNAL_TOOLS']='0';"
-        "from servers import mcp;from servers.utils import registered_tools;"
-        "import servers.registry_server;"
+        "from servers import mcp;from servers.common.utils import registered_tools;"
+        "import servers.tooling.registry_server;"
         "print('TOOL_COUNT=%d' % len(registered_tools(mcp)))"
     )
     rc, out = _run([sys.executable, "-c", code])

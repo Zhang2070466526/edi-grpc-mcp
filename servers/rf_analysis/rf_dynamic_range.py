@@ -9,7 +9,7 @@ import math
 from typing import Any
 
 from servers import mcp
-from servers.utils import error_response
+from servers.common.utils import error_response
 
 _THERMAL_NOISE_DBM_PER_HZ = -174.0
 

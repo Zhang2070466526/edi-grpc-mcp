@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from servers.utils import SIM_REPORT_SUFFIXES, collect_simulation_artifacts
+from servers.common.utils import SIM_REPORT_SUFFIXES, collect_simulation_artifacts
 
 _KEY_EXT = {".csv": "csv", ".png": "image", ".raw": "raw", ".log": "log",
             ".pdf": "pdf", ".docx": "docx"}

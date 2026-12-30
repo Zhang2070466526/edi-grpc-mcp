@@ -15,7 +15,7 @@ from typing import Any
 
 import psutil
 
-from servers.settings import get_settings
+from servers.common.settings import get_settings
 
 logger = logging.getLogger("laspcem")
 

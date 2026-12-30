@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from servers.task_runner import QueueBusyError, TaskRunner
+from servers.tasks.task_runner import QueueBusyError, TaskRunner
 
 
 def _wait_until_finished(runner: TaskRunner, task_id: str, timeout: float = 5.0) -> dict:

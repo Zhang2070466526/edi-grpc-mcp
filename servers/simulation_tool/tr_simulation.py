@@ -29,7 +29,7 @@ from servers.simulation_tool.config import (
     run_exe,
 )
 from servers.eda.config import EDA_GRPC_SERVER
-from servers.utils import (
+from servers.common.utils import (
     collect_simulation_artifacts,
     error_response,
     per_tool_mutex,

@@ -14,10 +14,10 @@ import json
 
 import pytest
 
-import servers.registry_server  # noqa: F401  触发全部工具注册
+import servers.tooling.registry_server  # noqa: F401  触发全部工具注册
 from servers import mcp
-from servers.describe_tool import _EXAMPLES, _param_rows, describe_tool
-from servers.utils import registered_tools
+from servers.tooling.describe_tool import _EXAMPLES, _param_rows, describe_tool
+from servers.common.utils import registered_tools
 
 
 def _tool_names() -> set[str]:
@@ -213,7 +213,7 @@ def test_route_returns_relevant_tools_only():
 
 
 def test_unavailable_route_does_not_fall_back_to_a_different_operation(monkeypatch):
-    from servers import describe_tool as module
+    from servers.tooling import describe_tool as module
 
     visible = [tool for tool in registered_tools(mcp) if tool.name != "open_document"]
     monkeypatch.setattr(module, "registered_tools", lambda _: visible)
@@ -249,7 +249,7 @@ def test_negative_route_does_not_swallow_real_launch():
 
 def test_negative_route_alternatives_are_real_tools():
     """alternatives 里绝不能写不存在的工具名（否则把智能体从一处误导引向另一处）。"""
-    from servers.describe_tool import _NEGATIVE_ROUTES
+    from servers.tooling.describe_tool import _NEGATIVE_ROUTES
     tools = _tool_names()
     for _, _, alts in _NEGATIVE_ROUTES:
         for a in alts:

@@ -6,7 +6,7 @@ from starlette.applications import Starlette
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
-from servers.http_status import check_tcp
+from servers.common.http_status import check_tcp
 
 
 def test_tcp_check_unavailable():

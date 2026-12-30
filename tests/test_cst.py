@@ -610,7 +610,7 @@ class TestParseFarfield:
 
 
 def _raise_queue_busy(*args, **kwargs):
-    from servers.task_runner import QueueBusyError
+    from servers.tasks.task_runner import QueueBusyError
     raise QueueBusyError("queue busy")
 
 

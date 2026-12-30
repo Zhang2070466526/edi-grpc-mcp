@@ -14,10 +14,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-import servers.registry_server  # noqa: F401
+import servers.tooling.registry_server  # noqa: F401
 from servers import mcp
-from servers.registry_server import _INTERNAL_PROMPTS, _INTERNAL_RESOURCES, _INTERNAL_TOOLS, _MODE3_TOOLS, _EXE_HIDDEN_TOOLS
-from servers.utils import registered_tools
+from servers.tooling.registry_server import _INTERNAL_PROMPTS, _INTERNAL_RESOURCES, _INTERNAL_TOOLS, _MODE3_TOOLS, _EXE_HIDDEN_TOOLS
+from servers.common.utils import registered_tools
 
 _REPO = Path(__file__).resolve().parent.parent
 
@@ -47,9 +47,9 @@ def test_switch_on_hides_tools_prompts_resources():
     env = os.environ.copy()
     env["MCP_HIDE_INTERNAL_TOOLS"] = "1"
     code = (
-        "import servers.registry_server\n"
+        "import servers.tooling.registry_server\n"
         "from servers import mcp\n"
-        "from servers.registry_server import _INTERNAL_TOOLS, _INTERNAL_PROMPTS, _INTERNAL_RESOURCES\n"
+        "from servers.tooling.registry_server import _INTERNAL_TOOLS, _INTERNAL_PROMPTS, _INTERNAL_RESOURCES\n"
         "tools = set(mcp._tool_manager._tools)\n"
         "prompts = set(mcp._prompt_manager._prompts)\n"
         "resources = set(mcp._resource_manager._resources)\n"
@@ -68,9 +68,9 @@ def test_switch_2_keeps_only_internal_and_calc():
     env = os.environ.copy()
     env["MCP_HIDE_INTERNAL_TOOLS"] = "2"
     code = (
-        "import servers.registry_server\n"
+        "import servers.tooling.registry_server\n"
         "from servers import mcp\n"
-        "from servers.registry_server import _INTERNAL_TOOLS, _CALC_TOOLS, _CROSS_ENGINE_TOOLS\n"
+        "from servers.tooling.registry_server import _INTERNAL_TOOLS, _CALC_TOOLS, _CROSS_ENGINE_TOOLS\n"
         "tools = set(mcp._tool_manager._tools)\n"
         "keep = _INTERNAL_TOOLS | _CALC_TOOLS | _CROSS_ENGINE_TOOLS\n"
         "assert tools <= keep, sorted(tools - keep)\n"          # 剩下的必须都在白名单内
@@ -89,9 +89,9 @@ def test_switch_3_hides_design_chip_and_laspcem():
     env = os.environ.copy()
     env["MCP_HIDE_INTERNAL_TOOLS"] = "3"
     code = (
-        "import servers.registry_server\n"
+        "import servers.tooling.registry_server\n"
         "from servers import mcp\n"
-        "from servers.registry_server import _MODE3_TOOLS\n"
+        "from servers.tooling.registry_server import _MODE3_TOOLS\n"
         "tools = set(mcp._tool_manager._tools)\n"
         "assert not (tools & _MODE3_TOOLS), sorted(tools & _MODE3_TOOLS)\n"
         "assert 'design_chip' not in tools\n"
@@ -113,9 +113,9 @@ def test_frozen_hides_analyze_image():
     （实测偶发把 test_tool_registry 的红带出来），跟上面几个开关测试同套路。
     """
     code = (
-        "import servers.registry_server\n"   # 先正常 import（frozen=False，避免 frozen 导入模式破坏 pywintypes 等）
+        "import servers.tooling.registry_server\n"   # 先正常 import（frozen=False，避免 frozen 导入模式破坏 pywintypes 等）
         "from servers import mcp\n"
-        "from servers.registry_server import _hide_exe_hidden_tools\n"
+        "from servers.tooling.registry_server import _hide_exe_hidden_tools\n"
         "import sys\n"
         "sys.frozen = True\n"                # 再模拟 frozen，直接调 _hide_exe_hidden_tools（只看该属性）
         "_hide_exe_hidden_tools()\n"
@@ -137,7 +137,7 @@ def test_error_hints_do_not_leak_hidden_tools():
     import inspect
 
     from servers.chat.service import ERROR_CODES
-    from servers.utils import _DEFAULT_HINTS
+    from servers.common.utils import _DEFAULT_HINTS
 
     leaks = []
     for source_name, hints in (("_DEFAULT_HINTS", _DEFAULT_HINTS), ("ERROR_CODES", ERROR_CODES)):

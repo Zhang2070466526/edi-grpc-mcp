@@ -22,7 +22,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from servers.laspcem.setup_reader import split_setup_name
-from servers.utils import default_result_path
+from servers.common.utils import default_result_path
 
 _SCRIPT_VERSION = "{'BuildDate':'2026-09-23','BuildNo':'28167'}"
 

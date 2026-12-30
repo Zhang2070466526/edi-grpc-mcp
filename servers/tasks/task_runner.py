@@ -16,7 +16,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
 
-from servers.task_history import record_task
+from servers.tasks.task_history import record_task
 
 _log = logging.getLogger("task_runner")
 

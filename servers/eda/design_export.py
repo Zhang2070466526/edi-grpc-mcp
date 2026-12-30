@@ -24,7 +24,7 @@ from typing import Any
 
 from proto import ecserver_pb2
 from servers.eda.grpc_client import call_project_grpc
-from servers.utils import (build_artifact, build_file_link, default_result_path,
+from servers.common.utils import (build_artifact, build_file_link, default_result_path,
                            error_response, require_nonempty)
 from servers import mcp
 

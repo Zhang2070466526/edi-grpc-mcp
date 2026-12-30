@@ -2,7 +2,7 @@ from starlette.applications import Starlette
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
-import servers.registry_server  # noqa: F401 — 注册过滤后的工具
+import servers.tooling.registry_server  # noqa: F401 — 注册过滤后的工具
 from servers.chat import routes
 
 

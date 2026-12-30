@@ -58,7 +58,7 @@ def test_update_rejects_empty_instance_name(monkeypatch):
 
 def test_update_rejects_ambiguous_instance_name(monkeypatch):
     from servers.eda import simulation_components as sc
-    from servers.utils import error_response
+    from servers.common.utils import error_response
     monkeypatch.setattr(sc, "require_project_path", lambda p: (p, None))
     monkeypatch.setattr(sc, "_find_component_by_instance",
                         lambda p, n: (None, error_response("AMBIGUOUS_INSTANCE_NAME", "发现多个同名器件")))

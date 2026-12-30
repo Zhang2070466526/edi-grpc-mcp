@@ -2,7 +2,7 @@ import asyncio
 import json
 from types import SimpleNamespace
 
-import servers.registry_server  # noqa: F401
+import servers.tooling.registry_server  # noqa: F401
 from servers.chat import service
 
 

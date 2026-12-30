@@ -54,7 +54,7 @@ import grpc
 from proto import ecserver_pb2, ecserver_pb2_grpc
 from servers.eda.config import EDA_GRPC_SERVER
 from servers.eda.grpc_client import call_grpc
-from servers.utils import (bounded_wait, build_file_link, error_response,
+from servers.common.utils import (bounded_wait, build_file_link, error_response,
                            require_nonempty, submitted_response)
 from servers import mcp
 

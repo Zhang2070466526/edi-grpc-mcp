@@ -21,7 +21,7 @@ from typing import Any
 
 from servers import mcp
 from servers.simulation_tool.config import DRAWTOOL_PATH, ExeNeedsElevation, run_exe
-from servers.utils import (build_artifact, build_file_link, error_response, per_tool_mutex,
+from servers.common.utils import (build_artifact, build_file_link, error_response, per_tool_mutex,
                            prune_empty_default_dirs, result_dir, result_subdir)
 
 _FORMATS = ("png", "jpg", "jpeg")

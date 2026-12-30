@@ -19,7 +19,7 @@ pydantic 的 422 好用得多。这里只负责「把结构写进 schema」，�
 「省略即保持原值」语义照旧成立。
 
 对应关系（工具 → 参数 → 模型）见文件末尾 `MODEL_PARAMS`，由
-`servers/schema_descriptions.py::_model_param_map()` 消费。
+`servers/tooling/schema_descriptions.py::_model_param_map()` 消费。
 """
 
 from __future__ import annotations

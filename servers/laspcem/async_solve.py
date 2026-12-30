@@ -39,8 +39,8 @@ from servers.laspcem.launcher import (
     solve_progress,
 )
 from servers.laspcem.setup_reader import is_solved
-from servers.task_runner import TaskRunner
-from servers.utils import (
+from servers.tasks.task_runner import TaskRunner
+from servers.common.utils import (
     bounded_wait,
     error_response,
     queue_full_response,

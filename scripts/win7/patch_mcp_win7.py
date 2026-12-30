@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Win7 部署补丁：修 mcp<=1.12.4 在「PEP 563 + Py3.10」项目上的两个问题。
 
-补丁 1（工具注册崩溃）：servers.registry_server 导入即崩
+补丁 1（工具注册崩溃）：servers.tooling.registry_server 导入即崩
         TypeError: issubclass() arg 1 must be a class
     根因在 mcp/server/fastmcp/tools/base.py 的 Tool.from_function：
         for param_name, param in sig.parameters.items():

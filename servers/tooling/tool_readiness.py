@@ -14,10 +14,10 @@ from servers.eda.edi_launcher import get_service_status
 from servers.eda.simulation import sim_queue_usage
 from servers.laspcem import async_solve as laspcem_tasks
 from servers.laspcem.config import find_laspcem_exe
-from servers.settings import get_settings
-from servers.tool_catalog import tool_metadata
+from servers.common.settings import get_settings
+from servers.tooling.tool_catalog import tool_metadata
 from servers.simulation_tool import config as sim_config, mixer_tasks
-from servers.utils import error_response, registered_tools
+from servers.common.utils import error_response, registered_tools
 
 
 def _check(name: str, status: str, message: str, **extra: Any) -> dict:

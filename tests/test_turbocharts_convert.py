@@ -483,7 +483,7 @@ def test_guide_resource_registered():
     """资源随 turbocharts 包注册，URI 出现在 resources/list。"""
     import asyncio
 
-    import servers.registry_server  # noqa: F401 — 触发全部注册
+    import servers.tooling.registry_server  # noqa: F401 — 触发全部注册
     from servers import mcp
 
     uris = [str(r.uri) for r in asyncio.run(mcp.list_resources())]

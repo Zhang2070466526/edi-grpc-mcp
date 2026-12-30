@@ -10,7 +10,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from servers.utils import is_network_path
+from servers.common.utils import is_network_path
 
 # 允许的图片扩展名
 _ALLOWED_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}

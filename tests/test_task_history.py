@@ -7,10 +7,10 @@ from contextlib import closing
 
 import pytest
 
-import servers.registry_server  # noqa: F401
+import servers.tooling.registry_server  # noqa: F401
 from servers.eda import simulation
-from servers import task_history
-from servers.task_runner import TaskRunner
+from servers.tasks import task_history
+from servers.tasks.task_runner import TaskRunner
 
 
 @pytest.fixture

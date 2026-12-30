@@ -18,12 +18,12 @@ import json
 import pytest
 from pydantic import ValidationError
 
-import servers.registry_server  # noqa: F401
+import servers.tooling.registry_server  # noqa: F401
 from servers import mcp
-from servers.mcp_arg_guard import _build_envelope, _loc_path
+from servers.protocol.mcp_arg_guard import _build_envelope, _loc_path
 from servers.resources_prompts.resources_reference import resource_tr_simulation_guide
 from servers.simulation_tool import tr_simulation as tr
-from servers.utils import registered_tools
+from servers.common.utils import registered_tools
 
 
 def _tool():
@@ -66,7 +66,7 @@ def test_link_schema_descriptions_match_authoritative_table():
 
 
 def test_describe_tool_reports_link_fields():
-    from servers.describe_tool import describe_tool
+    from servers.tooling.describe_tool import describe_tool
 
     r = describe_tool("run_tr_simulation")
     row = {p["name"]: p for p in r["parameters"]}["links"]

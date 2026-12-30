@@ -45,7 +45,7 @@ from servers.laspcem.setup_reader import (
     read_sweep_info,
     split_setup_name,
 )
-from servers.utils import (
+from servers.common.utils import (
     build_artifact,
     build_file_link,
     default_result_path,

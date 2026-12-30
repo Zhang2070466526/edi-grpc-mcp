@@ -14,7 +14,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from servers import mcp
-from servers.utils import (build_artifact, build_file_link, error_response, per_tool_mutex,
+from servers.common.utils import (build_artifact, build_file_link, error_response, per_tool_mutex,
                            prune_empty_default_dirs, result_subdir, validate_file)
 
 _logger = logging.getLogger("cst.plot")

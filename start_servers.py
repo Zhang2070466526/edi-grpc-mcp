@@ -1,7 +1,7 @@
 r"""EDI gRPC MCP 一键启动 — 统一入口。
 
 ═══════════════════════════════════════════════════════════
-  工具注册见：servers/registry_server.py
+  工具注册见：servers/tooling/registry_server.py
   工具定义见：servers/eda/*.py
 
   启动方式：
@@ -50,7 +50,7 @@ if getattr(sys, "frozen", False):
 else:
     load_dotenv()
 
-from servers.settings import get_settings
+from servers.common.settings import get_settings
 
 # -- 配置（从统一配置读取）--
 _cfg = get_settings()
@@ -72,8 +72,8 @@ if _cfg_issues:
 
 from servers import mcp, __version__ as _server_ver
 from servers.eda.config import EDA_GRPC_SERVER as _grpc_cfg_addr
-from servers.http_status import check_tcp, starting_response
-from servers.utils import (
+from servers.common.http_status import check_tcp, starting_response
+from servers.common.utils import (
     build_transport_security,
     host_without_port,
     is_loopback_host,
@@ -84,9 +84,9 @@ from servers.utils import (
     set_server_address,
     tcp_port_open,
 )
-from servers.process_guard import ProcessProbeMiddleware, ProcessWhitelistMiddleware
-from servers.protocol_compat import ProtocolCompatMiddleware
-import servers.registry_server  # noqa: F401 — 副作用 import：触发全部工具注册
+from servers.protocol.process_guard import ProcessProbeMiddleware, ProcessWhitelistMiddleware
+from servers.protocol.protocol_compat import ProtocolCompatMiddleware
+import servers.tooling.registry_server  # noqa: F401 — 副作用 import：触发全部工具注册
 
 # ── 运行时状态 ──
 _server_stopping = threading.Event()
@@ -244,7 +244,7 @@ def _setup_logging() -> None:
 # ── /ready 路由处理函数 ──
 async def ready_check(request):
     from starlette.responses import JSONResponse
-    from servers.utils import SERVER_STARTED_AT
+    from servers.common.utils import SERVER_STARTED_AT
 
     pending = starting_response(request)
     if pending is not None:
