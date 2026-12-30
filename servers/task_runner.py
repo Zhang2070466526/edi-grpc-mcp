@@ -137,12 +137,15 @@ class TaskRunner:
                 out.append(snap)
             return out
 
-    def cancel(self, task_id: str, kill: Callable[[], None] | None = None) -> tuple[bool, str]:
+    def cancel(
+        self, task_id: str, kill: Callable[[], None] | None = None, *, queued_only: bool = False,
+    ) -> tuple[bool, str]:
         """取消任务，返回 (是否成功取消, 原因)。
 
         QUEUED 直接标记取消；RUNNING 标记取消并在持锁外调用 kill()（可选）终止底层
         子进程。运行中任务被 kill 后，worker 线程的 _run 因 status 已非 RUNNING 而
         不再覆盖结果，取消原因得以保留。终态为 CANCELLED，与真失败的 FAILED 区分。
+        queued_only 为 True 时，只允许在任务仍排队时取消，检查与取消使用同一把锁。
         """
         with self._lock:
             task = self._tasks.get(task_id)
@@ -150,6 +153,8 @@ class TaskRunner:
                 return False, "任务不存在或已过期"
             if task.get("finished_at") is not None:
                 return False, "任务已结束，无法取消"
+            if queued_only and task["status"] != "QUEUED":
+                return False, "任务已开始，只能取消尚未执行的任务"
             was_running = task["status"] == "RUNNING"
             msg = "任务已取消（执行中，已尝试终止）" if was_running else "任务已取消（尚未开始）"
             # 取消是独立终态：写成 FAILED 会让调用方分不清「被取消」和「真失败」

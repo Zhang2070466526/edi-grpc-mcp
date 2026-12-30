@@ -1,6 +1,6 @@
 # EDI gRPC MCP 实现原理与机制
 
-> 本文档覆盖底层通信、公用设置、远程访问、产物传输、117 个工具的逐类实现，以及 13 个 Resource 和 8 个 Prompt。
+> 本文档覆盖底层通信、公用设置、远程访问、产物传输、120 个工具的逐类实现，以及 13 个 Resource 和 8 个 Prompt。
 
 > 相关文档：[TOOLS_API.md](./TOOLS_API.md)（工具参数和返回值）、[HTTP_API.md](./HTTP_API.md)（HTTP 路由请求和响应体）。
 
@@ -291,7 +291,7 @@ ProjectName/
   (component uuid-001
     (type "ResG")
     (name "R1")
-    (component_uuid "model-117")
+    (component_uuid "model-120")
     (pin 1)
     (pin 2)
     (paramsinfo "{\"R\":{\"Value\":\"50\",\"CurrentUnit\":\"Ohm\"}}")
@@ -918,7 +918,9 @@ else:                                 # 两者都没有
 
 混频结果目录在参数预检通过后分配。指定目录已存在时，包装层在同一级原子创建独立的运行目录，并基于该目录解析结果和收集产物。成功或失败的复跑都保留原目录。
 
-`preflight_mixer_simulation` 与同步入口共用参数表、网表校验。预检单独报告 EDI 端口、混频程序文件、ADS 安装探测和未完成的环境检查。频率规划由混频程序在执行时完成。
+`preflight_mixer_simulation` 与同步和异步入口共用参数表、网表校验。预检单独报告 EDI 端口、混频程序文件、ADS 安装探测和未完成的环境检查。频率规划由混频程序在执行时完成。
+
+`start_mixer_simulation_async` 复用 `TaskRunner` 的单 worker 队列和同步入口的互斥锁。任务元数据保存提交标识和参数指纹，提交锁内完成去重和入队。排队取消在任务锁内确认状态，避免与 worker 取任务竞争。异步任务保存在当前进程，结束后保留两小时。
 
 ### 4.11 微波计算（本地纯计算，不走 gRPC/COM）
 

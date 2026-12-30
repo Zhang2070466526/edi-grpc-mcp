@@ -6,7 +6,7 @@
 
 > 所有已注册工具；exe 打包版（frozen）会在此基础上无条件去掉 analyze_image。
 
-共 117 个工具：
+共 120 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
 - `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
@@ -20,6 +20,7 @@
 - `calculate_cascade` — 多级射频链路的级联增益 / 噪声系数（Friis）/ 输出 P1dB / 输出 IP3。
 - `calculate_rf_dynamic_range` — 计算射频链路的灵敏度(S)与压缩受限动态范围(DR)。给定噪声系数与输入 P1dB，可传目标动态范围验达标。
 - `calculate_transline` — 计算传输线的特性阻抗或线宽（微带 / 带状 / 接地共面波导 / 同轴）。
+- `cancel_mixer_simulation` — 取消排队中的混频仿真任务。已经开始执行的任务继续运行。
 - `capture_schematic` — 截取工程原理图为图片，返回 PNG 路径（需 EDI gRPC 在线）。用于视觉核对布局；字段级校验改动用 get_schematic_component_info。
 - `clear_schematic` — 清空工程原理图全部器件和网段并保存（破坏性，需 confirm_clear=True 才执行）。
 - `close_edi_project` — ⚠️ 关闭当前 .epp 工程（未保存改动会丢）。打开用 open_edi_project；只是想看状态用 get_project_summary。
@@ -67,6 +68,7 @@
 - `get_hfss_project_info` — 查询当前 AEDT 打开的项目和活动设计（纯查询，不启动 AEDT）。查项目/设计名用它；查 HFSS 仿真任务进度用 get_hfss_analysis_status。
 - `get_hfss_solve_logs` — 获取 HFSS 仿真任务的 Message Manager 日志。
 - `get_laspcem_setup` — 读取 .sem 工程当前配置的求解设置参数（cem.EditSolution 那套键，约 64 个）。
+- `get_mixer_simulation_status` — 查询混频异步任务状态。任务结束时返回完整结果和产物。
 - `get_model_category_params` — 获取模型库全部子类及参数列表（search_public_models/search_personal_models 的前置：拿 sub_type 与参数 id）。
 - `get_project_summary` — 获取 .epp 工程概览：元数据、原理图文件路径、最近结果文件路径。注意：该接口只判断有无仿真结果，禁止解析 raw 文件。
 - `get_schematic_component_info` — 按实例名查询器件参数与几何：支持单个名称或名称列表（批量）。
@@ -119,6 +121,7 @@
 - `show_image` — 读取本地图片，返回标准 MCP ImageContent 和本地路径。
 - `simulate_netlist` — 仿真指定 netlist.log 文件，不需打开 .epp 工程。返回 RAW 结果+日志。
 - `start_hfss_analysis_async` — 异步启动 HFSS Setup 仿真，立即返回 task_id。
+- `start_mixer_simulation_async` — 异步提交混频仿真，返回 task_id。用 get_mixer_simulation_status 查询进度和结果。
 - `start_simulation_async` — 启动异步仿真，立即返回 task_id 供 get_simulation_async_status 查进度；仿真日志在结果查询的 ads_output 字段。
 - `switch_workspace` — ⚠️ 立即切换当前工作区，当前正在进行的任务要及时关闭保存，避免丢失。
 - `turbocharts_convert` — ADS RAW 转曲线图+CSV（SP/HB/XDB）；linename 为「单位_线段名」，多条用 & 分隔。返回含引擎原始输出（stderr/command_runs/engine_report）与 log_path（原文已落盘）；**回复时必须把引擎原文与 warnings 原样转述给用户，不得只回一句 message**。
@@ -200,7 +203,7 @@
 
 > 白名单 = _INTERNAL_TOOLS | _CALC_TOOLS | describe_tool，其余全下架。
 
-共 64 个工具：
+共 67 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
 - `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
@@ -210,6 +213,7 @@
 - `batch_query_component_rf_params` — 按器件型号字符串列表批量查询模型的频率、增益、回波损耗、抑制、P-1、Psat、隔离、插损、衰减等信息，返回对齐到输入顺序的结果。
 - `calculate_rf_dynamic_range` — 计算射频链路的灵敏度(S)与压缩受限动态范围(DR)。给定噪声系数与输入 P1dB，可传目标动态范围验达标。
 - `calculate_transline` — 计算传输线的特性阻抗或线宽（微带 / 带状 / 接地共面波导 / 同轴）。
+- `cancel_mixer_simulation` — 取消排队中的混频仿真任务。已经开始执行的任务继续运行。
 - `capture_schematic` — 截取工程原理图为图片，返回 PNG 路径（需 EDI gRPC 在线）。用于视觉核对布局；字段级校验改动用 get_schematic_component_info。
 - `clear_schematic` — 清空工程原理图全部器件和网段并保存（破坏性，需 confirm_clear=True 才执行）。
 - `close_edi_project` — ⚠️ 关闭当前 .epp 工程（未保存改动会丢）。打开用 open_edi_project；只是想看状态用 get_project_summary。
@@ -235,6 +239,7 @@
 - `get_components_static_params` — 查询器件的重量、尺寸、封装、所属厂商、成本等，传入参数 component_uuids 从 list_schematic_components 或者 get_schematic_component_info 接口返回的 component_uuid 获得。
 - `get_current_workspace_path` — 查询 EDI 当前实际加载的工作区目录。需要知道工程落在哪个工作区、或切换前确认当前位置时用。
 - `get_current_workspace_summary` — 获取当前工作区概要：工程列表与本地性能模型（uuid / 子类型 / 型号）。
+- `get_mixer_simulation_status` — 查询混频异步任务状态。任务结束时返回完整结果和产物。
 - `get_model_category_params` — 获取模型库全部子类及参数列表（search_public_models/search_personal_models 的前置：拿 sub_type 与参数 id）。
 - `get_schematic_component_info` — 按实例名查询器件参数与几何：支持单个名称或名称列表（批量）。
 - `get_schematic_layout_endpoints` — 获取原理图每条链路的可选布局端点（TermG / P_nToneG 器件），为 run_schematic_layout 提供起点候选。
@@ -260,6 +265,7 @@
 - `search_public_models` — 公共模型库检索（官方件）：按子类列出型号与参数。自己导入的件在个人库，用 search_personal_models。
 - `set_component_active_state` — 确定性设置器件状态为 NORMAL（激活状态）、DISABLED（禁用状态）或 SHORTED（短路状态）。
 - `simulate_netlist` — 仿真指定 netlist.log 文件，不需打开 .epp 工程。返回 RAW 结果+日志。
+- `start_mixer_simulation_async` — 异步提交混频仿真，返回 task_id。用 get_mixer_simulation_status 查询进度和结果。
 - `start_simulation_async` — 启动异步仿真，立即返回 task_id 供 get_simulation_async_status 查进度；仿真日志在结果查询的 ads_output 字段。
 - `switch_workspace` — ⚠️ 立即切换当前工作区，当前正在进行的任务要及时关闭保存，避免丢失。
 - `turbocharts_convert` — ADS RAW 转曲线图+CSV（SP/HB/XDB）；linename 为「单位_线段名」，多条用 & 分隔。返回含引擎原始输出（stderr/command_runs/engine_report）与 log_path（原文已落盘）；**回复时必须把引擎原文与 warnings 原样转述给用户，不得只回一句 message**。
@@ -271,7 +277,7 @@
 
 > 全量 − design_chip − LASPCEM 电磁仿真工具。
 
-共 105 个工具：
+共 108 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
 - `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
@@ -284,6 +290,7 @@
 - `calculate_cascade` — 多级射频链路的级联增益 / 噪声系数（Friis）/ 输出 P1dB / 输出 IP3。
 - `calculate_rf_dynamic_range` — 计算射频链路的灵敏度(S)与压缩受限动态范围(DR)。给定噪声系数与输入 P1dB，可传目标动态范围验达标。
 - `calculate_transline` — 计算传输线的特性阻抗或线宽（微带 / 带状 / 接地共面波导 / 同轴）。
+- `cancel_mixer_simulation` — 取消排队中的混频仿真任务。已经开始执行的任务继续运行。
 - `capture_schematic` — 截取工程原理图为图片，返回 PNG 路径（需 EDI gRPC 在线）。用于视觉核对布局；字段级校验改动用 get_schematic_component_info。
 - `clear_schematic` — 清空工程原理图全部器件和网段并保存（破坏性，需 confirm_clear=True 才执行）。
 - `close_edi_project` — ⚠️ 关闭当前 .epp 工程（未保存改动会丢）。打开用 open_edi_project；只是想看状态用 get_project_summary。
@@ -328,6 +335,7 @@
 - `get_hfss_analysis_status` — 查询 HFSS 异步仿真状态（默认只读本地，不访问 AEDT）。要实时刷新 AEDT 运行状态须传 refresh_from_aedt=True。
 - `get_hfss_project_info` — 查询当前 AEDT 打开的项目和活动设计（纯查询，不启动 AEDT）。查项目/设计名用它；查 HFSS 仿真任务进度用 get_hfss_analysis_status。
 - `get_hfss_solve_logs` — 获取 HFSS 仿真任务的 Message Manager 日志。
+- `get_mixer_simulation_status` — 查询混频异步任务状态。任务结束时返回完整结果和产物。
 - `get_model_category_params` — 获取模型库全部子类及参数列表（search_public_models/search_personal_models 的前置：拿 sub_type 与参数 id）。
 - `get_project_summary` — 获取 .epp 工程概览：元数据、原理图文件路径、最近结果文件路径。注意：该接口只判断有无仿真结果，禁止解析 raw 文件。
 - `get_schematic_component_info` — 按实例名查询器件参数与几何：支持单个名称或名称列表（批量）。
@@ -372,6 +380,7 @@
 - `show_image` — 读取本地图片，返回标准 MCP ImageContent 和本地路径。
 - `simulate_netlist` — 仿真指定 netlist.log 文件，不需打开 .epp 工程。返回 RAW 结果+日志。
 - `start_hfss_analysis_async` — 异步启动 HFSS Setup 仿真，立即返回 task_id。
+- `start_mixer_simulation_async` — 异步提交混频仿真，返回 task_id。用 get_mixer_simulation_status 查询进度和结果。
 - `start_simulation_async` — 启动异步仿真，立即返回 task_id 供 get_simulation_async_status 查进度；仿真日志在结果查询的 ads_output 字段。
 - `switch_workspace` — ⚠️ 立即切换当前工作区，当前正在进行的任务要及时关闭保存，避免丢失。
 - `turbocharts_convert` — ADS RAW 转曲线图+CSV（SP/HB/XDB）；linename 为「单位_线段名」，多条用 & 分隔。返回含引擎原始输出（stderr/command_runs/engine_report）与 log_path（原文已落盘）；**回复时必须把引擎原文与 warnings 原样转述给用户，不得只回一句 message**。
@@ -383,7 +392,7 @@
 
 > 全量 − analyze_image（不暴露第三方图片上传），与 mode 无关。
 
-共 116 个工具：
+共 119 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
 - `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
@@ -396,6 +405,7 @@
 - `calculate_cascade` — 多级射频链路的级联增益 / 噪声系数（Friis）/ 输出 P1dB / 输出 IP3。
 - `calculate_rf_dynamic_range` — 计算射频链路的灵敏度(S)与压缩受限动态范围(DR)。给定噪声系数与输入 P1dB，可传目标动态范围验达标。
 - `calculate_transline` — 计算传输线的特性阻抗或线宽（微带 / 带状 / 接地共面波导 / 同轴）。
+- `cancel_mixer_simulation` — 取消排队中的混频仿真任务。已经开始执行的任务继续运行。
 - `capture_schematic` — 截取工程原理图为图片，返回 PNG 路径（需 EDI gRPC 在线）。用于视觉核对布局；字段级校验改动用 get_schematic_component_info。
 - `clear_schematic` — 清空工程原理图全部器件和网段并保存（破坏性，需 confirm_clear=True 才执行）。
 - `close_edi_project` — ⚠️ 关闭当前 .epp 工程（未保存改动会丢）。打开用 open_edi_project；只是想看状态用 get_project_summary。
@@ -443,6 +453,7 @@
 - `get_hfss_project_info` — 查询当前 AEDT 打开的项目和活动设计（纯查询，不启动 AEDT）。查项目/设计名用它；查 HFSS 仿真任务进度用 get_hfss_analysis_status。
 - `get_hfss_solve_logs` — 获取 HFSS 仿真任务的 Message Manager 日志。
 - `get_laspcem_setup` — 读取 .sem 工程当前配置的求解设置参数（cem.EditSolution 那套键，约 64 个）。
+- `get_mixer_simulation_status` — 查询混频异步任务状态。任务结束时返回完整结果和产物。
 - `get_model_category_params` — 获取模型库全部子类及参数列表（search_public_models/search_personal_models 的前置：拿 sub_type 与参数 id）。
 - `get_project_summary` — 获取 .epp 工程概览：元数据、原理图文件路径、最近结果文件路径。注意：该接口只判断有无仿真结果，禁止解析 raw 文件。
 - `get_schematic_component_info` — 按实例名查询器件参数与几何：支持单个名称或名称列表（批量）。
@@ -495,6 +506,7 @@
 - `show_image` — 读取本地图片，返回标准 MCP ImageContent 和本地路径。
 - `simulate_netlist` — 仿真指定 netlist.log 文件，不需打开 .epp 工程。返回 RAW 结果+日志。
 - `start_hfss_analysis_async` — 异步启动 HFSS Setup 仿真，立即返回 task_id。
+- `start_mixer_simulation_async` — 异步提交混频仿真，返回 task_id。用 get_mixer_simulation_status 查询进度和结果。
 - `start_simulation_async` — 启动异步仿真，立即返回 task_id 供 get_simulation_async_status 查进度；仿真日志在结果查询的 ads_output 字段。
 - `switch_workspace` — ⚠️ 立即切换当前工作区，当前正在进行的任务要及时关闭保存，避免丢失。
 - `turbocharts_convert` — ADS RAW 转曲线图+CSV（SP/HB/XDB）；linename 为「单位_线段名」，多条用 & 分隔。返回含引擎原始输出（stderr/command_runs/engine_report）与 log_path（原文已落盘）；**回复时必须把引擎原文与 warnings 原样转述给用户，不得只回一句 message**。

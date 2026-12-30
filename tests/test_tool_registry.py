@@ -59,6 +59,7 @@ def test_all_tools_registered():
         "wilkinson_marchand_order",
         "export_simulation_report", "run_tr_simulation",
         "run_mixer_simulation",
+        "start_mixer_simulation_async", "get_mixer_simulation_status", "cancel_mixer_simulation",
         "preflight_mixer_simulation",
         "analyze_mixer_spur", "calculate_rf_dynamic_range", "calculate_cascade",
         "compare_snp",

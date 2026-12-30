@@ -222,7 +222,7 @@ def _model_param_map() -> dict[str, dict[str, type]]:
         from servers.simulation_tool.mixer_models import MixerProject
     except Exception:                                   # noqa: BLE001 —— 可选模块，缺了不影响启动
         return mapping
-    for name in ("run_mixer_simulation", "preflight_mixer_simulation"):
+    for name in ("run_mixer_simulation", "start_mixer_simulation_async", "preflight_mixer_simulation"):
         mapping[name] = {"project": MixerProject}
     return mapping
 

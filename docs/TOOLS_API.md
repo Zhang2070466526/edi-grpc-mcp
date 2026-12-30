@@ -35,7 +35,7 @@ from servers.eda.project_manage import list_epp_projects
 - **[仿真器件管理（7 个）](#仿真器件管理7-个-协议-v3)**：器件 Schema、参数更新、删除、状态、端口替换、Out 器件、原理图加载
 - **[Resources & Prompts](#resources--prompts)**：只读资源 + 可复用工作流
 - **[文档（2 个）](#文档2-个)**：打开本地文档、下载任意产物
-- **[独立仿真工具（6 个）](#独立仿真工具6-个)**：报告导出、TR 链路仿真、混频预检和仿真、XY 绘图、网表寻路
+- **[独立仿真工具（9 个）](#独立仿真工具9-个)**：报告导出、TR 链路仿真、混频预检和仿真任务、XY 绘图、网表寻路
 - **[工具自描述](#工具自描述)**：工具、能力关键词与调用示例
 - **[辅助](#辅助)**：Chat 上下文
 - **[gRPC 工具统一返回格式](#grpc-工具统一返回格式)**：gRPC 工具的返回结构 + status 语义
@@ -2902,7 +2902,7 @@ load_schematic_from_file(project_path: str, schematic_path: str, timeout_seconds
 
 ## Resources & Prompts
 
-除了 Tool（源码默认注册 117 个，实际数量以 `/ready` 为准），服务还注册了只读 Resource 和可复用 Prompt 工作流模板。
+除了 Tool（源码默认注册 120 个，实际数量以 `/ready` 为准），服务还注册了只读 Resource 和可复用 Prompt 工作流模板。
 
 ### Resources（13 个）
 
@@ -2983,7 +2983,7 @@ fetch_artifact(file_path: str) -> dict
 
 ---
 
-## 独立仿真工具（6 个）
+## 独立仿真工具（9 个）
 
 > 工具调用 EDI 安装目录下的本地 exe。`settings.simulation_tool_dir` 留空时，从 exe 或源码目录向上查找 EDI 根目录并定位 `simulation_tool`，回退根目录为 `C:\Program Files (x86)\EDI`。TR 和混频工具的前置步骤还可能访问 EDI。子进程的退出码与 JSON 响应用于判断结果。
 
@@ -3093,6 +3093,22 @@ run_mixer_simulation(project: dict, out_dir: str = "", workers: int = 10,
 `preflight_mixer_simulation(project)` 接受与 `run_mixer_simulation` 相同的参数表。只读取工程、网表和安装配置，并探测 EDI 端口。工程和网表检查可在 EDI 离线时执行。调用不启动 EDI、ADS 或仿真程序，也不创建结果目录。
 
 返回 `success`（查询是否完成）、`ready`（已检查的本地及运行条件是否满足）、`checks`、`blockers`、`warnings` 和 `project`。`project` 在可用时包含网表端口、混频器和控制实例，以及归一化后的链路设置。阻断项沿用正式执行的错误码，例如 `PORT_NOT_FOUND`、`SWITCH_NOT_FOUND`、`EDA_GRPC_OFFLINE`、`EXE_NOT_FOUND`。ADS 安装目录探测仅提供线索，许可证、实际寻路和工况频率规划由执行阶段确认。
+
+### `start_mixer_simulation_async`
+
+`start_mixer_simulation_async(project, out_dir="", workers=10, timeout_seconds=1800, idempotency_key="")`。前三项与同步入口一致。`timeout_seconds` 是求解程序的执行超时，排队时间单独计算。返回 `task_id`、`status` 和 `reused`，用 `get_mixer_simulation_status` 轮询。异步队列每次执行一个任务，最多接纳 16 个未完成任务。后台开始执行时重新验证工程和 EDI 连通性。
+
+客户端断线后可用同一个 `idempotency_key`（最多 128 字符）和同一组参数重试，服务返回原任务 ID。标识相同而参数不同会返回 `IDEMPOTENCY_KEY_CONFLICT`。需要重新跑一轮时用新的标识。任务及去重记录存在当前服务进程中，终态保留两小时。
+
+### `get_mixer_simulation_status`
+
+`get_mixer_simulation_status(task_id)` 返回 `status`、`completed`、`outcome_known`、`task_success` 和时间信息。`QUEUED` 表示等待，`RUNNING` 表示后台已接手。执行完成后 `result` 包含同步入口的结果、指标及产物路径，可用 `fetch_artifact` 获取下载链接。外层 `SUCCEEDED` 表示仿真有可用结果，内层 `result.status=failed` 时仍需查看 `non_ok_indicators`。求解超时时可返回终态 `UNKNOWN` 与 `outcome_known=false`。服务重启或任务过期后查询返回 `TASK_NOT_FOUND`。
+
+### `cancel_mixer_simulation`
+
+`cancel_mixer_simulation(task_id)` 仅能取消排队中的任务，成功返回 `CANCELLED`。已经开始或结束的任务返回 `TASK_NOT_CANCELLABLE`。
+
+---
 
 ### `draw_chart`
 

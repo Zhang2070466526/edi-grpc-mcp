@@ -186,6 +186,9 @@ _EXAMPLES: dict[str, Any] = {
 }
 
 _EXAMPLES["preflight_mixer_simulation"] = {"project": _EXAMPLES["run_mixer_simulation"]["project"]}
+_EXAMPLES["start_mixer_simulation_async"] = {
+    **_EXAMPLES["run_mixer_simulation"], "idempotency_key": "mixer-68-first-run",
+}
 
 
 def _type_of(spec: dict) -> str:
@@ -334,6 +337,9 @@ _KEYWORD_ROUTES: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     (("微带线宽", "线宽", "阻抗计算", "传输线", "微带"), ("calculate_transline",)),
     (("功分器", "威尔金森", "wilkinson", "隔离电阻", "功分"), ("design_wilkinson", "wilkinson_marchand_order")),
     (("混频预检", "混频仿真预检", "混频参数校验"), ("preflight_mixer_simulation",)),
+    (("混频任务状态", "查询混频任务", "查混频进度"), ("get_mixer_simulation_status",)),
+    (("取消混频任务", "取消混频仿真"), ("cancel_mixer_simulation",)),
+    (("异步混频", "混频异步", "提交混频仿真"), ("start_mixer_simulation_async",)),
     (("混频", "变频", "混频器", "本振", "镜像抑制"), ("run_mixer_simulation",)),
     (("噪声系数", "tr仿真", "收发链路", "p-1db", "抗烧毁"), ("run_tr_simulation",)),
     (("寻路", "信号路径", "开关状态", "开关bits", "netlist", "路径分析"), ("find_netlist_paths",)),

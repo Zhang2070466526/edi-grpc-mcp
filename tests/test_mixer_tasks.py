@@ -1,13 +1,19 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
+from pathlib import Path
 
 import pytest
 
 from servers import mcp
 import servers.registry_server  # noqa: F401
-from servers.simulation_tool import mixer_simulation
+from servers.simulation_tool import mixer_simulation, mixer_tasks
+from servers.task_runner import TaskRunner
 
 
 @pytest.fixture
@@ -26,6 +32,26 @@ def project(tmp_path):
         "switch_controls": [{"instance": "SW1", "control": 1}],
         "indicators": [{"name": "变频增益"}],
     }]}
+
+
+@pytest.fixture
+def runner(monkeypatch):
+    queue = TaskRunner(name_prefix="test-mixer")
+    monkeypatch.setattr(mixer_tasks, "_runner", queue)
+    try:
+        yield queue
+    finally:
+        queue._executor.shutdown(wait=True)
+
+
+def _completed(task_id):
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        result = mixer_tasks.get_mixer_simulation_status(task_id)
+        if result.get("completed"):
+            return result
+        time.sleep(0.005)
+    pytest.fail(f"混频任务未完成: {result}")
 
 
 def _call(name, arguments):
@@ -77,3 +103,93 @@ def test_preflight_invalid_edi_port_is_a_blocker(monkeypatch, project, tmp_path)
     assert not result["ready"]
     assert result["checks"]["edi_grpc"] == "invalid_configuration"
     assert result["blockers"][0]["error_code"] == "INVALID_EDI_GRPC_TARGET"
+
+
+def test_async_deduplicates_concurrent_submissions_and_keeps_result(monkeypatch, project, runner, tmp_path):
+    calls = []
+
+    def run(received, *args):
+        calls.append((received, args))
+        return {"success": True, "status": "failed", "non_ok_indicators": ["带内杂散"],
+                "artifacts": [{"path": "response.json"}]}
+
+    def submit():
+        return mixer_tasks.start_mixer_simulation_async(project, idempotency_key="run-a")
+
+    monkeypatch.setattr(mixer_tasks, "run_mixer_simulation", run)
+    with ThreadPoolExecutor(max_workers=6) as callers:
+        submitted = list(callers.map(lambda _: submit(), range(6)))
+    assert sum(not item["reused"] for item in submitted) == 1
+    assert len({item["task_id"] for item in submitted}) == 1
+    task_id = submitted[0]["task_id"]
+    status = _completed(task_id)
+    assert status["status"] == "SUCCEEDED" and status["task_success"] is True
+    assert status["result"]["status"] == "failed"
+    assert status["result"]["artifacts"] == [{"path": "response.json"}]
+    assert len(calls) == 1 and calls[0][0] == project
+
+    # 文件变化后重试同一提交仍应返回原任务。复用标识提交新工况则应提示冲突。
+    (tmp_path / "netlist.log").unlink()
+    assert submit()["task_id"] == task_id
+    assert mixer_tasks.start_mixer_simulation_async(project, workers=2, idempotency_key="run-a")[
+        "error_code"] == "IDEMPOTENCY_KEY_CONFLICT"
+
+
+def test_cancel_queued_only_and_never_execute_cancelled_task(monkeypatch, project, runner):
+    active = threading.Event()
+    release = threading.Event()
+    calls = []
+
+    def run(*_):
+        calls.append(1)
+        active.set()
+        release.wait(5)
+        return {"success": True}
+
+    monkeypatch.setattr(mixer_tasks, "run_mixer_simulation", run)
+    first = mixer_tasks.start_mixer_simulation_async(project)["task_id"]
+    try:
+        assert active.wait(3)
+        queued = mixer_tasks.start_mixer_simulation_async(project)["task_id"]
+        assert mixer_tasks.get_mixer_simulation_status(queued)["status"] == "QUEUED"
+        assert mixer_tasks.cancel_mixer_simulation(first)["error_code"] == "TASK_NOT_CANCELLABLE"
+        assert mixer_tasks.cancel_mixer_simulation(queued)["status"] == "CANCELLED"
+        assert _completed(queued)["task_success"] is False
+    finally:
+        release.set()
+    assert _completed(first)["task_success"] is True
+    runner._executor.shutdown(wait=True)
+    assert calls == [1]
+
+
+@pytest.mark.parametrize(("underlying", "status", "known"), [
+    ({"success": False, "error_code": "EDA_GRPC_OFFLINE"}, "FAILED", True),
+    ({"success": False, "error_code": "TOOL_TIMEOUT", "outcome_known": False}, "UNKNOWN", False),
+])
+def test_async_reports_underlying_failure(monkeypatch, project, runner, underlying, status, known):
+    monkeypatch.setattr(mixer_tasks, "run_mixer_simulation", lambda *_: underlying)
+    task_id = mixer_tasks.start_mixer_simulation_async(project)["task_id"]
+    result = _completed(task_id)
+    assert result["status"] == status and result["outcome_known"] is known
+    assert result["result"] == underlying
+    assert result["task_success"] is (False if known else None)
+
+
+def test_async_protocol_runs_shared_wrapper_and_returns_artifacts(monkeypatch, project, runner, tmp_path):
+    monkeypatch.setattr(mixer_simulation, "tcp_port_open", lambda *_: True)
+    monkeypatch.setattr(mixer_simulation, "result_dir", lambda: tmp_path)
+
+    def engine(_exe, args, _timeout):
+        output = Path(args[args.index("--out") + 1])
+        run = {"status": "ok", "condition_count": 1, "results": [], "indicators": []}
+        (output / "response.json").write_text(json.dumps(run), encoding="utf-8")
+        return {"returncode": 0, "json": run, "stdout": "", "stderr": ""}
+
+    monkeypatch.setattr(mixer_simulation, "run_exe", engine)
+    output_dir = tmp_path / "out"
+    submission = _call("start_mixer_simulation_async", {"project": project, "out_dir": str(output_dir)})
+    _completed(submission["task_id"])
+    status = _call("get_mixer_simulation_status", {"task_id": submission["task_id"]})
+    assert status["status"] == "SUCCEEDED"
+    assert status["result"]["condition_count"] == 1
+    assert any(item["name"] == "response.json" for item in status["result"]["artifacts"])

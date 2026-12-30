@@ -415,9 +415,14 @@ except json.JSONDecodeError:
 
 ## MCP 包装层
 
-### 仿真提交前检查
+### 仿真提交前检查与后台执行
 
-用 `preflight_mixer_simulation(project)` 核对参数表、网表端口、器件实例和运行环境。`ready=false` 时看 `blockers` 和 `warnings`。EDI 离线时仍会检查本地文件。ADS 许可和实际频率规划在运行阶段确认。
+1. 用 `preflight_mixer_simulation(project)` 核对参数表、网表端口、器件实例和运行环境。`ready=false` 时看 `blockers` 和 `warnings`。EDI 离线时仍会检查本地文件。ADS 许可和实际频率规划在运行阶段确认。
+2. 用 `start_mixer_simulation_async(project, idempotency_key="本次运行标识")` 提交，保存 `task_id`。客户端超时或断线后可用同一标识和参数重试，服务会返回原任务。刻意复跑时使用新标识。
+3. 用 `get_mixer_simulation_status(task_id)` 轮询。结束后从 `result` 取同步接口的指标和产物路径。外层 `SUCCEEDED` 表示有可用仿真结果，指标是否齐全看 `result.non_ok_indicators`。服务重启后，旧任务 ID 会失效，可到实际输出目录检查已生成的文件。
+4. 排队中可以用 `cancel_mixer_simulation(task_id)` 取消。`RUNNING` 表示后台已接手，当前工具仅支持排队取消。
+
+同步入口 `run_mixer_simulation` 适合直接等待结果的调用者。
 
 `run_mixer_simulation` 的 `project` 使用本文参数表。`describe_tool("run_mixer_simulation")` 提供完整字段和独立扫 LO 的调用示例。部署时请使用支持整数 `control` 和独立扫 LO 的 `mixer_simulation.exe`。含旧控制字段或 `bits` 的参数表会在预检时按字段路径报错。
 

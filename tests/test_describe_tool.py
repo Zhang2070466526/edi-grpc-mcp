@@ -111,6 +111,9 @@ def test_empty_name_lists_all_tools():
 
 @pytest.mark.parametrize(("query", "name"), [
     ("混频仿真预检", "preflight_mixer_simulation"),
+    ("异步混频", "start_mixer_simulation_async"),
+    ("查混频进度", "get_mixer_simulation_status"),
+    ("取消混频仿真", "cancel_mixer_simulation"),
 ])
 def test_resolve_new_simulation_workflows(query, name):
     assert describe_tool(query)["detail"]["name"] == name
