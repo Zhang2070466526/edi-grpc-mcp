@@ -419,7 +419,7 @@ except json.JSONDecodeError:
 
 1. 用 `preflight_mixer_simulation(project)` 核对参数表、网表端口、器件实例和运行环境。`ready=false` 时看 `blockers` 和 `warnings`。EDI 离线时仍会检查本地文件。ADS 许可和实际频率规划在运行阶段确认。
 2. 用 `start_mixer_simulation_async(project, idempotency_key="本次运行标识")` 提交，保存 `task_id`。客户端超时或断线后可用同一标识和参数重试，服务会返回原任务。刻意复跑时使用新标识。
-3. 用 `get_mixer_simulation_status(task_id)` 轮询。结束后从 `result` 取同步接口的指标和产物路径。外层 `SUCCEEDED` 表示有可用仿真结果，指标是否齐全看 `result.non_ok_indicators`。服务重启后，旧任务 ID 会失效，可到实际输出目录检查已生成的文件。
+3. 用 `get_mixer_simulation_status(task_id)` 轮询。任务结束后先看工况数、增益点数和产物数量，查看逐点指标或完整产物时指定 `detail="full"`。外层 `SUCCEEDED` 表示有可用结果，指标是否齐全看完整结果的 `result.non_ok_indicators`。实时记录过期或服务重启时，同一个任务 ID 可直接查询历史和产物路径。
 4. 排队中可以用 `cancel_mixer_simulation(task_id)` 取消。`RUNNING` 表示后台已接手，当前工具仅支持排队取消。
 
 同步入口 `run_mixer_simulation` 适合直接等待结果的调用者。

@@ -3158,7 +3158,9 @@ run_mixer_simulation(project: dict, out_dir: str = "", workers: int = 10,
 
 ### `get_mixer_simulation_status`
 
-`get_mixer_simulation_status(task_id)` 返回 `status`、`completed`、`outcome_known`、`task_success` 和时间信息。`QUEUED` 表示等待，`RUNNING` 表示后台已接手。执行完成后 `result` 包含同步入口的结果、指标及产物路径，可用 `fetch_artifact` 获取下载链接。外层 `SUCCEEDED` 表示仿真有可用结果，内层 `result.status=failed` 时仍需查看 `non_ok_indicators`。求解超时时可返回终态 `UNKNOWN` 与 `outcome_known=false`。服务重启或任务过期后查询返回 `TASK_NOT_FOUND`。
+`get_mixer_simulation_status(task_id, detail="summary")` 返回 `status`、`completed`、`outcome_known`、`task_success` 和时间信息。`QUEUED` 表示等待，`RUNNING` 表示后台已接手。默认 `result` 只返回摘要，例如工况数、输出目录、增益点数和产物数量。`result_available=true` 时，用 `detail="full"` 可按需获取原有的完整 `result`，包括指标、增益点和产物路径。
+
+外层 `SUCCEEDED` 表示仿真有可用结果，内层 `result.status=failed` 时可查完整结果的 `non_ok_indicators`。求解超时时可返回终态 `UNKNOWN` 与 `outcome_known=false`。实时记录过期或服务重启时会自动查历史，命中会返回 `source="history"`、原始任务阶段及可用产物路径。此时 `result_available=false`，可根据 `next_actions` 下载已保存的 `response.json` 或查看历史详情。实时队列和历史均查不到时返回 `TASK_NOT_FOUND`。
 
 ### `cancel_mixer_simulation`
 

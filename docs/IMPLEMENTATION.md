@@ -927,6 +927,8 @@ else:                                 # 两者都没有
 
 `start_mixer_simulation_async` 复用 `TaskRunner` 的单 worker 队列和同步入口的互斥锁。任务元数据保存提交标识和参数指纹，提交锁内完成去重和入队。排队取消在任务锁内确认状态，避免与 worker 取任务竞争。异步任务保存在当前进程，结束后保留两小时。
 
+`get_mixer_simulation_status` 默认返回状态和数量摘要，`detail="full"` 可读取内存中的原始结果。实时查询未命中时，用同一个任务 ID 走混频历史查询，保留排队中断和执行跟踪中断的区别。
+
 `check_snp_spec` 直接消费共享 Touchstone 解析结果，按 S 参数、频段和门限验收。双端口输入按 `S11、S21、S12、S22` 读取，转换到统一的输出端口、输入端口顺序。验收采用文件参考阻抗和幅度 dB，带边按相邻采样点插值，频带不完整时返回数据不足。[IBIS Touchstone 规范](https://ibis.org/touchstone_ver2.1/touchstone_ver2_1.pdf#page=15)
 
 ### 4.11 微波计算（本地纯计算，不走 gRPC/COM）

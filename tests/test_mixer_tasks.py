@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from servers import mcp
+from servers import task_history
 import servers.registry_server  # noqa: F401
 from servers.simulation_tool import mixer_simulation, mixer_tasks
 from servers.task_runner import TaskRunner
@@ -44,10 +45,10 @@ def runner(monkeypatch):
         queue._executor.shutdown(wait=True)
 
 
-def _completed(task_id):
+def _completed(task_id, detail="full"):
     deadline = time.monotonic() + 3
     while time.monotonic() < deadline:
-        result = mixer_tasks.get_mixer_simulation_status(task_id)
+        result = mixer_tasks.get_mixer_simulation_status(task_id, detail=detail)
         if result.get("completed"):
             return result
         time.sleep(0.005)
@@ -192,4 +193,33 @@ def test_async_protocol_runs_shared_wrapper_and_returns_artifacts(monkeypatch, p
     status = _call("get_mixer_simulation_status", {"task_id": submission["task_id"]})
     assert status["status"] == "SUCCEEDED"
     assert status["result"]["condition_count"] == 1
-    assert any(item["name"] == "response.json" for item in status["result"]["artifacts"])
+    assert status["result"]["artifact_count"] > 0
+    assert "artifacts" not in status["result"]
+    assert status["next_actions"][0]["arguments"]["detail"] == "full"
+    full = _call("get_mixer_simulation_status", status["next_actions"][0]["arguments"])
+    assert any(item["name"] == "response.json" for item in full["result"]["artifacts"])
+
+
+def test_mixer_status_falls_back_to_finished_history(runner, tmp_path, monkeypatch):
+    monkeypatch.setattr(task_history, "_history_path", lambda: tmp_path / "history.sqlite3")
+    task_history.record_task("mixer", {
+        "task_id": "mixer-history", "status": "SUCCEEDED", "created_at": 1, "finished_at": 2,
+        "result": {"success": True, "artifacts": [{"path": "D:/mixer/response.json"}]},
+    })
+    response = _call("get_mixer_simulation_status", {"task_id": "mixer-history", "detail": "full"})
+    assert response["status"] == "SUCCEEDED" and response["source"] == "history"
+    assert response["outcome_known"] and not response["result_available"]
+    assert response["next_actions"] == [{"tool": "fetch_artifact", "arguments": {"path": "D:/mixer/response.json"}}]
+    assert mixer_tasks.get_mixer_simulation_status(" ")["error_code"] == "INVALID_PARAMETERS"
+
+
+def test_mixer_status_keeps_history_interruption_and_missing_distinct(runner, tmp_path, monkeypatch):
+    monkeypatch.setattr(task_history, "_history_path", lambda: tmp_path / "history.sqlite3")
+    monkeypatch.setattr(task_history, "_owner_is_alive", lambda *_: False)
+    task_history.record_task("mixer", {"task_id": "lost-run", "status": "RUNNING", "created_at": 1})
+    interrupted = mixer_tasks.get_mixer_simulation_status("lost-run")
+    assert interrupted["status"] == "TRACKING_INTERRUPTED"
+    assert interrupted["source"] == "history" and not interrupted["outcome_known"]
+    unknown = mixer_tasks.get_mixer_simulation_status("no-such-run")
+    assert unknown["error_code"] == "TASK_NOT_FOUND"
+    assert unknown["next_actions"][0]["arguments"]["task_id"] == "no-such-run"

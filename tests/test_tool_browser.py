@@ -32,7 +32,7 @@ def test_compact_tool_catalog_and_lazy_detail():
         assert new_tools[name]["readonly"] is True
         detail = client.get("/tools/detail", params={"name": name})
         assert detail.json() == {"name": name, "usage": old_tools[name]["usage"]}
-        assert "task_id:" in detail.json()["usage"]
+        assert "detail:" in detail.json()["usage"]
         assert client.get("/tools/detail").status_code == 400
 
 

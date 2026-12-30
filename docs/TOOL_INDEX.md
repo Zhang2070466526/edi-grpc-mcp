@@ -66,7 +66,7 @@
 - `get_hfss_project_info` — 查询当前 AEDT 打开的项目和活动设计（纯查询，不启动 AEDT）。查项目/设计名用它；查 HFSS 仿真任务进度用 get_hfss_analysis_status。
 - `get_hfss_solve_logs` — 获取 HFSS 仿真任务的 Message Manager 日志。
 - `get_laspcem_setup` — 读取 .sem 工程当前配置的求解设置参数（cem.EditSolution 那套键，约 64 个）。
-- `get_mixer_simulation_status` — 查询混频异步任务状态。任务结束时返回完整结果和产物。
+- `get_mixer_simulation_status` — 查询混频任务状态，默认返回摘要。可取完整结果，实时记录失效时自动查历史。
 - `get_model_category_params` — 获取模型库全部子类及参数列表（search_public_models/search_personal_models 的前置：拿 sub_type 与参数 id）。
 - `get_project_summary` — 获取 .epp 工程概览：元数据、原理图文件路径、最近结果文件路径。注意：该接口只判断有无仿真结果，禁止解析 raw 文件。
 - `get_schematic_component_info` — 按实例名查询器件参数与几何：支持单个名称或名称列表（批量）。
