@@ -845,6 +845,8 @@ def run_mixer_simulation(
         非 ok 指标在 `warnings` 里点名 —— 别把 status=failed 当成「没结果」。`failures` 只列真正失败的工况。
         若 incomplete 是因为**理想模型没有该效应**（无 LO 泄漏 / 无压缩点 / 无饱和 / 无杂散 / 无镜频响应 /
         未给 NF），`warnings` 里会多一条「器件模型能力限制」的归因，别按仿真失败去查工程。
+
+
     """
     project, _, error = _inspect_mixer_project(project)
     if error:
