@@ -15,6 +15,7 @@ from servers.eda.simulation import sim_queue_usage
 from servers.laspcem import async_solve as laspcem_tasks
 from servers.laspcem.config import find_laspcem_exe
 from servers.settings import get_settings
+from servers.tool_catalog import tool_metadata
 from servers.simulation_tool import config as sim_config, mixer_tasks
 from servers.utils import error_response, registered_tools
 
@@ -62,8 +63,8 @@ def _ads() -> list[dict]:
     ]
 
 
-def _hfss(tool: str) -> list[dict]:
-    if tool in {"launch_aedt", "open_hfss_project"}:
+def _hfss(profile: str) -> list[dict]:
+    if profile == "hfss_launch":
         return [_file("aedt_executable", AEDT_PATH, "ansysedt.exe", "配置 AEDT_PATH 或检查 AEDT 安装。"),
                 _check("aedt_com", "unverified", "AEDT 启动和 COM 会话由工具调用时确认")]
     running = aedt_is_running()
@@ -72,100 +73,77 @@ def _hfss(tool: str) -> list[dict]:
     else:
         process = _check("aedt_process", "blocked", "未检测到 AEDT 进程", hint="先打开对应的 AEDT 工程。")
     checks = [process, _check("aedt_com", "unverified", "COM 会话与工程状态由工具调用时确认")]
-    if tool == "start_hfss_analysis_async":
+    if profile == "hfss_async":
         checks.extend([_queue("hfss", hfss_runner.pending_count(), 1),
                        _check("hfss_license", "unverified", "HFSS 许可由求解时确认")])
     return checks
 
 
-def _cst(tool: str) -> list[dict]:
+def _cst(profile: str) -> list[dict]:
     try:
         path = cst_python_path()
     except RuntimeError as exc:
         interpreter = _check("cst_python", "blocked", str(exc), hint="检查 CST 安装或 CST_PYTHON_PATH。")
     else:
         interpreter = _check("cst_python", "ok", "已找到 CST 自带解释器", path=path)
-    async_tool = tool in {"cst_solve_async", "cst_export_farfield"}
+    async_tool = profile == "cst_async"
     slots = (_queue("cst", cst_runner.active_count(), cst_runner.max_tasks) if async_tool
              else _queue("cst", cst_runner.pending_count(), 1))
     return [interpreter, slots, _check("cst_runtime", "unverified", "CST 模块、工程兼容性和许可在工具调用时确认")]
 
 
-def _laspcem(tool: str) -> list[dict]:
+def _laspcem(profile: str) -> list[dict]:
     executable = _file("laspcem_executable", find_laspcem_exe(), "laspcem.exe",
                        "检查 LASPCEM 安装或 LASPCEM_PATH。")
     checks = [executable]
-    if tool in {"run_laspcem_solve_async", "run_laspcem_solve_batch_async"}:
+    if profile == "laspcem_async":
         runner = laspcem_tasks._runner
         checks.extend([_queue("laspcem", runner.active_count(), runner.max_tasks),
                        _check("laspcem_license", "unverified", "LASPCEM 许可由求解时确认")])
     return checks
 
 
-_MIXER_TOOLS = {"run_mixer_simulation", "start_mixer_simulation_async"}
-_CST_TOOLS = {"cst_solve_async", "cst_export_snp", "cst_export_farfield", "cst_open_project",
-              "cst_get_model_info", "cst_scan_folder", "cst_list_results"}
-_HFSS_TOOLS = {"start_hfss_analysis_async", "open_hfss_project", "export_hfss_snp", "launch_aedt"}
-_LASPCEM_TOOLS = {"run_laspcem_solve_async", "run_laspcem_solve_batch_async", "launch_laspcem",
-                  "open_laspcem_project", "export_laspcem_snp", "build_laspcem_report", "import_aedt_as_sem"}
-_EDI_TOOLS = {"create_project", "open_edi_project", "close_edi_project", "list_schematic_components",
-              "get_schematic_component_info", "get_components_static_params", "batch_query_component_rf_params",
-              "create_workspace", "switch_workspace", "get_current_workspace_path", "get_current_workspace_summary",
-              "get_model_category_params", "search_public_models", "search_personal_models", "replace_schematic_components_from_csv",
-              "add_performance_component", "design_schematic_topology", "design_chip", "export_project_netlist",
-              "capture_schematic", "export_schematic_components_to_csv", "add_ideal_component", "clear_schematic", "add_wire",
-              "delete_wire", "get_schematic_layout_endpoints", "run_schematic_layout", "update_schematic_components_transform",
-              "update_components_from_schematic", "delete_component_from_schematic", "set_component_active_state",
-              "replace_port_component", "attach_out_component", "load_schematic_from_file",
-              "modeling_capabilities", "modeling_get", "modeling_get_input_spec", "modeling_run", "modeling_cancel"}
-_LOCAL_TOOLS = {"describe_tool", "check_tool_readiness", "list_simulation_history", "get_project_summary", "analyze_variables",
-                "list_epp_projects", "list_ideal_components", "get_simulation_component_schema", "get_service_status",
-                "get_service_logs", "get_simulation_async_status", "get_simulation_async_result", "list_eda_tasks",
-                "get_mixer_simulation_status", "cancel_mixer_simulation", "preflight_mixer_simulation", "modeling_list_tasks",
-                "hfss_task_list", "get_hfss_solve_logs", "cst_task_list", "cst_solve_query", "cst_export_farfield_query",
-                "cst_plot_farfield", "laspcem_solve_query", "laspcem_task_list", "open_document", "fetch_artifact", "show_image"}
-
-
 def _tool_checks(name: str, module: str) -> list[dict]:
-    if name in _MIXER_TOOLS:
+    profile = tool_metadata(name).readiness
+    if profile in {"mixer", "mixer_async"}:
         checks = _edi() + [_file("mixer_executable", sim_config.MIXER_SIMULATION_PATH,
                                  "mixer_simulation.exe", "检查 SIMULATION_TOOL_DIR 和混频仿真程序。")]
-        if name == "start_mixer_simulation_async":
+        if profile == "mixer_async":
             runner = mixer_tasks._runner
             checks.append(_queue("mixer", runner.active_count(), runner.max_tasks))
         return checks + _ads()
-    if name == "run_tr_simulation":
+    if profile == "tr":
         return _edi() + [_file("tr_executable", sim_config.TR_SIMULATOR_PATH, "TR_Simulator.exe",
                               "检查 SIMULATION_TOOL_DIR 和 TR 仿真程序。")] + _ads()
-    if name == "start_simulation_async":
+    if profile == "edi_async":
         return _edi() + [_queue("edi_simulation", *sim_queue_usage())] + _ads()
-    if name == "simulate_netlist":
+    if profile == "edi_ads":
         return _edi() + _ads()
-    if name in _EDI_TOOLS:
+    if profile == "edi":
         return _edi()
-    if name in _HFSS_TOOLS:
-        return _hfss(name)
-    if name in _CST_TOOLS:
-        return _cst(name)
-    if name in _LASPCEM_TOOLS:
-        return _laspcem(name)
-    if name in {"list_result_curves", "turbocharts_convert", "compare_simulation_results"}:
+    if profile in {"hfss", "hfss_async", "hfss_launch"}:
+        return _hfss(profile)
+    if profile in {"cst", "cst_async"}:
+        return _cst(profile)
+    if profile in {"laspcem", "laspcem_async"}:
+        return _laspcem(profile)
+    if profile == "turbocharts":
         return [_file("turbocharts", TURBOCHARTS_PATH, "TurboCharts", "检查 TURBOCHARTS_PATH。")]
     standalone = {
-        "launch_edi": (EDI_PATH, "EDI.exe", "检查 EDI_PATH。"),
-        "find_netlist_paths": (sim_config.NETLIST_PATHFINDER_PATH, "Netlist_Pathfinder.exe", "检查 SIMULATION_TOOL_DIR。"),
-        "export_simulation_report": (sim_config.REPORT_EXPORTER_PATH, "Report_Exporter.exe", "检查 SIMULATION_TOOL_DIR。"),
+        "edi_executable": (EDI_PATH, "EDI.exe", "检查 EDI_PATH。"),
+        "pathfinder": (sim_config.NETLIST_PATHFINDER_PATH, "Netlist_Pathfinder.exe", "检查 SIMULATION_TOOL_DIR。"),
+        "report": (sim_config.REPORT_EXPORTER_PATH, "Report_Exporter.exe", "检查 SIMULATION_TOOL_DIR。"),
         "draw_chart": (sim_config.DRAWTOOL_PATH, "drawtool.exe", "检查 SIMULATION_TOOL_DIR。"),
     }
-    if name in standalone:
-        return [_file("executable", *standalone[name])]
-    if name == "analyze_image":
+    if profile in standalone:
+        return [_file("executable", *standalone[profile])]
+    if profile == "vision":
         settings = get_settings()
         if not (settings.vision_api_key and settings.vision_base_url and settings.vision_model):
             return [_check("vision_configuration", "blocked", "缺少视觉服务配置",
                            hint="检查 VISION_API_KEY、VISION_BASE_URL 和 VISION_MODEL。")]
         return [_check("vision_endpoint", "unverified", "视觉服务配置已存在，连通性在调用时确认")]
-    if name in _LOCAL_TOOLS or module.startswith(("servers.microwave.", "servers.rf_analysis.")):
+    if profile == "local" or module.startswith(("servers.microwave.", "servers.rf_analysis.")):
         return [_check("local", "ok", "可直接调用，参数和文件在调用时检查")]
     return [_check("tool_conditions", "unverified", "该工具的运行条件依赖具体参数或实时引擎状态")]
 

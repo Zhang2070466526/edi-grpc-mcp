@@ -43,6 +43,7 @@ import servers.turbocharts.convert_raw  # noqa: E402, F401
 from servers.multimodal_vision import register_image_url  # noqa: E402
 from servers.settings import get_settings  # noqa: E402
 from servers.metrics import record_tool_call  # noqa: E402
+from servers.tool_catalog import TOOLS, tool_metadata  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # 常量
@@ -58,17 +59,7 @@ _MAX_TOOL_CALLS_PER_ROUND = 8 # 单轮最多工具调用数
 _MAX_TOOL_RESULT_CHARS = 100_000  # 工具返回最大字符数
 _PENDING_ACTION_TTL = 300      # 待确认操作有效期 5 分钟
 
-# 破坏性工具：Chat 层需用户确认后才执行（仅工具名匹配，参数条件在下方单独处理）
-_DESTRUCTIVE_CHAT_TOOLS = {
-    "delete_component_from_schematic",
-    "delete_wire",
-    "replace_schematic_components_from_csv",
-    "replace_port_component",
-    "load_schematic_from_file",   # 整体替换原理图，无条件确认
-    "run_schematic_layout",       # 器件重排布 + 重布线并保存，覆盖现有布局
-    "clear_schematic",               # 清空原理图，无条件确认
-    "close_edi_project",
-}
+_DESTRUCTIVE_CHAT_TOOLS = {name for name, meta in TOOLS.items() if meta.chat == "confirm"}
 
 # 破坏性工具的必填参数（除 project_path，其已有自动补齐逻辑）。缺参拦截，避免生成 doomed 确认。
 _DESTRUCTIVE_REQUIRED_ARGS = {
@@ -84,55 +75,6 @@ _DESTRUCTIVE_REQUIRED_ARGS = {
 # Chat 工具注册表 — 从 MCP 元数据自动生成，不手工维护第二套列表
 # 排除：同步阻塞、ANSYS COM 依赖、需本地网表文件
 # ---------------------------------------------------------------------------
-_CHAT_EXCLUDED_TOOLS = {
-    "simulate_netlist",          # 需要本地网表文件
-    "open_hfss_project",         # ANSYS COM 依赖
-    "close_hfss_project",
-    "quit_aedt",
-    "launch_aedt",
-    "get_hfss_project_info",
-    "start_hfss_analysis_async",
-    "get_hfss_analysis_status",
-    "get_hfss_solve_logs",       # 只能按 task_id 查，Chat 里提交不了 HFSS 任务、拿不到 id
-    # 直接调 TR_Simulator.exe 跑 ADS 链路仿真：同步阻塞，不适合 Chat
-    "run_tr_simulation",
-}
-
-# 需要增强描述的工具（补充使用注意事项）
-_CHAT_TOOL_DESCRIPTIONS: dict[str, str] = {
-    "turbocharts_convert": (
-        "ADS RAW 转曲线图和 CSV。linename=<前缀>_<变量名>（dBm_S[2,1]），"
-        "多条用 & 分隔禁用逗号；变量名大小写要与 RAW 一致。"
-        "HB 多曲线/VSWR 多曲线会自动拆分 CSV。导出后看 curve_labels 与 warnings"
-    ),
-    "show_image": "读取本地图片，返回 MCP ImageContent（不要自行生成 MEDIA）",
-    "analyze_image": (
-        "调用视觉模型分析图片内容（会上传到第三方）。"
-        "仅用户明确要求分析时调用，显示用 show_image。"
-        "prompt 参数尽量具体，如'详细描述图中的曲线数据、文字标注、数值范围'"
-    ),
-    "open_document": (
-        "打开本地文档：link 模式生成临时 HTTP 链接，local 模式系统默认程序打开。"
-        "仅用户明确要求时调用，生成报告后不得自动打开"
-    ),
-    "delete_component_from_schematic": (
-        "按实例名删除任意原理图器件及其连接线；删除直接由 EDI 执行"
-    ),
-    "set_component_active_state": (
-        "确定性设置器件状态为 NORMAL、DISABLED 或 SHORTED，不是状态切换"
-    ),
-    "update_components_from_schematic": (
-        "按实例名更新器件参数。SP/HB/XDB 支持校验，其他类型参数原样发送"
-    ),
-    "replace_port_component": (
-        "替换端口器件类型（TermG-P_nToneG），服务端保留位置和连线"
-    ),
-    "get_simulation_component_schema": (
-        "查询仿真控件支持的参数、类型和单位；配置控件前优先调用"
-    ),
-}
-
-
 def _auto_build_chat_tools() -> tuple[dict[str, Any], list[dict]]:
     """从 MCP 工具注册表自动生成 Chat 工具映射和 OpenAI function-calling schema。
 
@@ -145,12 +87,13 @@ def _auto_build_chat_tools() -> tuple[dict[str, Any], list[dict]]:
     schema: list[dict] = []
 
     for t in registered_tools(_mcp):
-        if t.name in _CHAT_EXCLUDED_TOOLS:
+        metadata = tool_metadata(t.name)
+        if metadata.chat == "excluded":
             continue
 
         tool_map[t.name] = t.fn
 
-        desc = _CHAT_TOOL_DESCRIPTIONS.get(t.name, t.description or "")
+        desc = metadata.chat_description or t.description or ""
         schema.append({
             "type": "function",
             "function": {
@@ -168,6 +111,7 @@ def _auto_build_chat_tools() -> tuple[dict[str, Any], list[dict]]:
 
 
 CHAT_TOOL_MAP, CHAT_TOOLS_SCHEMA = _auto_build_chat_tools()
+
 
 # ---------------------------------------------------------------------------
 # 数据结构
@@ -559,6 +503,7 @@ class ChatService:
                         fn = tc.get("function", {})
                         tool_name = fn.get("name", "")
                         tool_args = _safe_json(fn.get("arguments", "{}"))
+
                         is_valid, validation_result = self._validate(tool_name, tool_args, session)
                         if not is_valid:
                             return ChatResponse(success=False, session_id=session.session_id,
@@ -588,7 +533,6 @@ class ChatService:
                         fn = tc.get("function", {})
                         tool_name = fn.get("name", "")
                         tool_args = _safe_json(fn.get("arguments", "{}"))
-
                         is_valid, validation_result = self._validate(
                             tool_name, tool_args, session
                         )
@@ -885,132 +829,6 @@ def _safe_json(raw: str) -> dict:
         return {}
 
 
-_TOOL_LABELS: dict[str, str] = {
-    "list_epp_projects": "扫描工程",
-    "open_edi_project": "打开工程",
-    "close_edi_project": "关闭工程",
-    "analyze_variables": "分析变量",
-    "create_project": "创建工程",
-    "batch_query_component_rf_params": "批量查型号",
-    "list_schematic_components": "实时器件列表",
-    "get_schematic_component_info": "查器件详情",
-    "get_project_summary": "工程概览",
-    "start_simulation_async": "启动异步仿真",
-    "get_simulation_async_status": "查询仿真状态",
-    "get_simulation_async_result": "获取仿真结果",
-    "simulate_netlist": "仿真网表",
-    "export_project_netlist": "导出网表",
-    "capture_schematic": "截图原理图",
-    "export_schematic_components_to_csv": "导出器件CSV",
-    "get_signal_chain": "信号链追踪",
-    "replace_schematic_components_from_csv": "批量替换模型",
-    "get_model_category_params": "模型分类",
-    "search_public_models": "搜公共模型",
-    "search_personal_models": "搜个人模型",
-    "add_performance_component": "放性能器件",
-    "design_schematic_topology": "拓扑设计",
-    "design_chip": "软IP设计",
-    "update_components_from_schematic": "更新仿真器件",
-    "delete_component_from_schematic": "删除器件",
-    "set_component_active_state": "设置器件状态",
-    "get_simulation_component_schema": "控件参数",
-    "attach_out_component": "挂载Out器件",
-    "replace_port_component": "替换端口",
-    "load_schematic_from_file": "替换原理图",
-    "list_ideal_components": "理想器件",
-    "add_ideal_component": "加理想器件",
-    "clear_schematic": "清空原理图",
-    "add_wire": "连线",
-    "delete_wire": "删除连线",
-    "update_schematic_components_transform": "批量变换",
-    "get_schematic_layout_endpoints": "布局端点",
-    "run_schematic_layout": "优化布局",
-    "create_workspace": "创建工作区",
-    "switch_workspace": "切换工作区",
-    "get_current_workspace_path": "当前工作区",
-    "get_current_workspace_summary": "工作区概要",
-    "launch_edi": "启动EDI",
-    "get_service_status": "服务状态",
-    "get_service_logs": "服务日志",
-    "list_eda_tasks": "仿真任务列表",
-    "list_result_curves": "RAW曲线列表",
-    "turbocharts_convert": "RAW转曲线图",
-    "compare_simulation_results": "对比仿真结果",
-    "draw_chart": "绘图",
-    "fetch_artifact": "取产物",
-    "show_image": "显示图片",
-    "analyze_image": "分析图片",
-    "open_document": "打开文档",
-    "run_tr_simulation": "TR链路仿真",
-    "run_mixer_simulation": "混频仿真",
-    "start_mixer_simulation_async": "提交混频仿真",
-    "get_mixer_simulation_status": "查询混频任务",
-    "cancel_mixer_simulation": "取消排队的混频任务",
-    "preflight_mixer_simulation": "混频仿真预检",
-    "find_netlist_paths": "网表寻路",
-    "export_simulation_report": "导出报告",
-    "open_hfss_project": "打开HFSS",
-    "close_hfss_project": "关闭HFSS",
-    "quit_aedt": "退出AEDT",
-    "launch_aedt": "启动AEDT",
-    "get_hfss_project_info": "HFSS信息",
-    "start_hfss_analysis_async": "HFSS异步仿真",
-    "get_hfss_analysis_status": "HFSS仿真状态",
-    "export_hfss_snp": "HFSS导出S参数",
-    "hfss_task_list": "HFSS任务列表",
-    "hfss_task_cancel": "HFSS取消任务",
-    "launch_laspcem": "启动LASPCEM",
-    "open_laspcem_project": "打开LASPCEM",
-    "close_laspcem_project": "关闭LASPCEM",
-    "export_laspcem_snp": "导出S参数",
-    "build_laspcem_report": "建报告",
-    "import_aedt_as_sem": "导入AEDT",
-    "get_laspcem_setup": "求解设置",
-    "run_laspcem_solve_async": "LASPCEM求解",
-    "laspcem_solve_query": "求解查询",
-    "laspcem_task_cancel": "取消任务",
-    "laspcem_task_list": "任务列表",
-    "laspcem_cleanup_orphans": "清理残留",
-    "run_laspcem_solve_batch_async": "LASPCEM批量求解",
-    "modeling_capabilities": "建模能力",
-    "modeling_get": "建模属性",
-    "modeling_get_input_spec": "建模数据要求",
-    "modeling_run": "提交建模",
-    "modeling_status": "建模进度",
-    "modeling_list_tasks": "建模任务",
-    "modeling_cancel": "取消建模",
-    "cst_solve_async": "CST求解",
-    "cst_solve_query": "CST求解查询",
-    "cst_export_snp": "CST导出S参数",
-    "cst_export_farfield": "CST导出远场方向图",
-    "cst_export_farfield_query": "CST导出远场查询",
-    "cst_get_model_info": "CST模型信息",
-    "cst_open_project": "打开CST",
-    "cst_list_results": "CST结果列表",
-    "cst_plot_farfield": "CST远场图",
-    "cst_task_list": "CST任务列表",
-    "cst_task_cancel": "CST取消任务",
-    "cst_scan_folder": "CST批量体检",
-    "calculate_cascade": "级联计算",
-    "calculate_transline": "传输线计算",
-    "design_wilkinson": "功分器设计",
-    "filter_order_lowpass": "低通阶数",
-    "filter_order_highpass": "高通阶数",
-    "filter_order_bandstop": "带阻阶数",
-    "filter_order_bandpass": "带通阶数",
-    "wilkinson_marchand_order": "功分器阶数",
-    "analyze_mixer_spur": "混频杂散",
-    "calculate_rf_dynamic_range": "动态范围",
-    "compare_snp": "S参数对比",
-    "check_snp_spec": "S参数规格验收",
-    "list_simulation_history": "跨引擎仿真历史",
-    "check_tool_readiness": "查询工具运行条件",
-    "design_matching_network": "匹配网络",
-    "get_components_static_params": "器件固有参数",
-    "describe_tool": "查工具",
-}
-
-
 def _safe_args(args: dict) -> dict:
     """脱敏 args：路径值只保留 basename（不暴露完整路径中的用户名）。"""
     return {
@@ -1021,7 +839,7 @@ def _safe_args(args: dict) -> dict:
 
 def _tool_label(name: str) -> str:
     """返回工具的中文显示标签。"""
-    return _TOOL_LABELS.get(name, name)
+    return tool_metadata(name).label or name
 
 
 # ── 破坏性工具确认（ChatService 方法）──

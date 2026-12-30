@@ -286,7 +286,7 @@
 
 > 全量 − design_chip − LASPCEM 电磁仿真工具。
 
-共 111 个工具：
+共 109 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
 - `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
@@ -306,7 +306,6 @@
 - `clear_schematic` — 清空工程原理图全部器件和网段并保存（破坏性，需 confirm_clear=True 才执行）。
 - `close_edi_project` — ⚠️ 关闭当前 .epp 工程（未保存改动会丢）。打开用 open_edi_project；只是想看状态用 get_project_summary。
 - `close_hfss_project` — 关闭 AEDT **工程**（File → Close Project）：不退出 AEDT、绝不杀进程。
-- `close_laspcem_project` — 关闭在 LASPCEM 中打开某个 .sem 的 GUI 实例（等价于关窗口）。
 - `compare_simulation_results` — 比较 2-8 个 RAW 里的同一条曲线并出对比图。曲线名用 curve 参数（先 list_result_curves 拿准确名）。
 - `compare_snp` — 把多个 sNp 文件对齐到同一频率网格，按端口数出全部 S(i,j) 对比曲线与 CSV（可选重归一化）。
 - `create_project` — 创建新的 EDI 工程（不显示创建向导、不自动打开）。建完用 open_edi_project 打开。
@@ -382,7 +381,6 @@
 - `quit_aedt` — 退出 AEDT **程序**（关掉整个 AEDT 窗口、收掉进程）：不是关工程。
 - `replace_port_component` — 将原理图中的端口器件替换为另一种类型（TermG↔P_nToneG，会改变端口定义与连线）。
 - `replace_schematic_components_from_csv` — 按 CSV 批量替换工程原理图下的器件。先用 export_schematic_components_to_csv 导出、改好后传回。
-- `run_laspcem_solve_batch_async` — 批量求解 + 导出：一次提交多个 .sem（如 import_aedt_as_sem 返回的 sem_paths），串行跑完逐个出 sNp。
 - `run_mixer_simulation` — 执行混频链路仿真（上下变频、多通道、独立扫 LO，14 个指标）。纯射频链路使用 run_tr_simulation。
 - `run_schematic_layout` — 按指定端点执行原理图优化布局（器件重排布 + 网络重布线 + 保存工程）。
 - `run_tr_simulation` — 跑 TR 收发链路仿真（纯链路：增益/噪声/P−1dB，不含混频器与变频）。有混频/本振/镜像指标请用 run_mixer_simulation。

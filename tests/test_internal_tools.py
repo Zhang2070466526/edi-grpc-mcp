@@ -96,6 +96,8 @@ def test_switch_3_hides_design_chip_and_laspcem():
         "assert not (tools & _MODE3_TOOLS), sorted(tools & _MODE3_TOOLS)\n"
         "assert 'design_chip' not in tools\n"
         "assert 'run_laspcem_solve_async' not in tools\n"
+        "assert 'run_laspcem_solve_batch_async' not in tools\n"
+        "assert not any(t.fn.__module__.startswith('servers.laspcem.') for t in mcp._tool_manager._tools.values())\n"
         "assert 'open_edi_project' in tools\n"          # 内部 gRPC 工具应保留
         "assert 'open_hfss_project' in tools\n"         # HFSS 应保留
         "print('mode3 ok')\n"

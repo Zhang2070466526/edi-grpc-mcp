@@ -15,6 +15,7 @@ import psutil
 
 from servers import mcp
 from servers.settings import get_settings
+from servers.tool_catalog import tool_metadata
 from servers.utils import error_response, registered_tools
 
 _logger = logging.getLogger(__name__)
@@ -22,13 +23,6 @@ _RETAINED_TASKS = 2000
 _MAX_ARTIFACTS = 30
 _ACTIVE = {"QUEUED", "SUBMITTING", "ACCEPTED", "RUNNING"}
 _FINAL = {"SUCCEEDED", "FAILED", "CANCELLED", "TIMEOUT", "UNKNOWN", "QUEUE_INTERRUPTED", "TRACKING_INTERRUPTED"}
-_ENGINES = {
-    "edi": {"start_simulation_async"},
-    "hfss": {"start_hfss_analysis_async"},
-    "cst": {"cst_solve_async", "cst_export_farfield"},
-    "laspcem": {"run_laspcem_solve_async", "run_laspcem_solve_batch_async"},
-    "mixer": {"start_mixer_simulation_async"},
-}
 _PID = os.getpid()
 _PROCESS_STARTED = psutil.Process(_PID).create_time()
 
@@ -194,11 +188,10 @@ def list_simulation_history(
         return error_response("INVALID_STATUS", f"不支持的任务状态：{status}")
     if not 1 <= limit <= 100 or offset < 0:
         return error_response("INVALID_PARAMETERS", "limit 必须在 1–100 内，offset 必须为非负整数")
-    visible_names = {tool.name for tool in registered_tools(mcp)}
-    visible_engines = tuple(name for name, starts in _ENGINES.items()
-                            if starts & visible_names and (not engine or name == engine))
+    visible_engines = {tool_metadata(tool.name).history_engine for tool in registered_tools(mcp)}
+    engines = tuple(sorted(name for name in visible_engines if name and (not engine or name == engine)))
     try:
-        tasks = _read_history(visible_engines, task_id.strip())
+        tasks = _read_history(engines, task_id.strip())
     except (OSError, sqlite3.Error, ValueError, KeyError) as exc:
         _logger.warning("无法读取仿真任务历史: %s", exc)
         return error_response("TASK_HISTORY_UNAVAILABLE", "仿真任务历史当前不可读",
