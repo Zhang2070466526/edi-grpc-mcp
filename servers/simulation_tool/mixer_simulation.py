@@ -77,7 +77,6 @@ _VICTIM_CONTROL_FIELDS = ("switch_controls", "attenuator_controls")
 _LINK_CONTROL_FIELDS = (*_VICTIM_CONTROL_FIELDS, "phase_shifter_controls")
 _REMOVED_CONTROLS = {"switch_controls": "switch_bits", "attenuator_controls": "attenuator_bits"}
 
-
 #: 旧版参数表留下、新版 exe 会报「未定义字段」的指标级字段 → 提示文案
 _REMOVED_INDICATOR_FIELDS: dict[str, str] = {
     "orders": "HB 阶数已上移到链路级 orders，指标对象里不能再写（exe 报「未定义字段」）",
@@ -192,7 +191,7 @@ def _aggregate(errors: list[dict]) -> dict | None:
 
 
 def _control_groups(
-    chain: dict, label: str, fields: tuple[str, ...],
+        chain: dict, label: str, fields: tuple[str, ...],
 ) -> Iterator[tuple[dict, str, tuple[str, ...]]]:
     yield chain, label, fields
     lo = chain.get("lo")
@@ -416,7 +415,7 @@ def _check_project(project: dict) -> dict | None:
                 resp["valid_indicators"] = list(_MIXER_INDICATORS)
                 errors.append(resp)
                 continue
-            if name != raw_name:      # 归一化命中（如 `输入 p1db`）：写回 exe 的原名，别让它再拒一次
+            if name != raw_name:  # 归一化命中（如 `输入 p1db`）：写回 exe 的原名，别让它再拒一次
                 ind["name"] = name
                 _logger.info("指标名归一化: %r -> %r (%s)", raw_name, name, where)
             if name in seen_indicators:
@@ -557,7 +556,7 @@ def _read_netlist_facts(netlist_path: Path) -> dict[str, Any]:
 
 
 def _netlist_chain_errors(
-    chain: dict, label: str, fields: tuple[str, ...], facts: dict[str, Any],
+        chain: dict, label: str, fields: tuple[str, ...], facts: dict[str, Any],
 ) -> Iterator[dict]:
     for field in ("in_port", "out_port"):
         port = chain.get(field)
@@ -592,7 +591,7 @@ def _netlist_chain_errors(
 
 
 def _check_netlist_consistency(
-    project: dict, netlist_path: Path, *, facts: dict | None = None,
+        project: dict, netlist_path: Path, *, facts: dict | None = None,
 ) -> dict | None:
     """在启动 exe 前核对网表端口、控制项和本振级数。"""
     if facts is None:
@@ -661,10 +660,11 @@ def _inspect_mixer_project(project: MixerProject | dict) -> tuple[dict, dict, di
     links = project.get("links")
     if not isinstance(links, list) or not links:
         return {}, {}, error_response("NO_LINKS", "project.links 必须是非空数组（至少一条链路）",
-                              hint="至少给一条链路：{\"in_port\": ..., \"out_port\": ..., \"lo\": [...], \"indicators\": [...]}；"
-                                   "结构见 describe_tool(run_mixer_simulation)")
+                                      hint="至少给一条链路：{\"in_port\": ..., \"out_port\": ..., \"lo\": [...], \"indicators\": [...]}；"
+                                           "结构见 describe_tool(run_mixer_simulation)")
     if not all(isinstance(x, dict) for x in links):
-        return {}, {}, error_response("LINK_JSON_INVALID", "project.links 每项必须是对象（含 in_port/out_port/lo/indicators）")
+        return {}, {}, error_response("LINK_JSON_INVALID",
+                                      "project.links 每项必须是对象（含 in_port/out_port/lo/indicators）")
     if err := _check_project(project):
         return {}, {}, err
 
@@ -781,23 +781,33 @@ def preflight_mixer_simulation(project: MixerProject) -> dict[str, Any]:
 @per_tool_mutex
 @prune_empty_default_dirs
 def run_mixer_simulation(
-    project: MixerProject,
-    out_dir: str = "",
-    workers: int = 10,
-    timeout_seconds: int = 1800,
+        project: MixerProject,
+        out_dir: str = "",
+        workers: int = 10,
+        timeout_seconds: int = 1800,
 ) -> dict[str, Any]:
     """执行混频链路仿真（上下变频、多通道、独立扫 LO，14 个指标）。纯射频链路使用 run_tr_simulation。
 
     用法："仿真这个混频工程的下变频链路，提取变频增益、镜像抑制、本振泄漏、噪声"
 
-    前提：Windows + EDI 已运行（gRPC 127.0.0.1:50055 可用）；网表 netlist.log 必须在 epp 同目录
-    （工具先查，缺了直接点名，不启动 exe）。component.json 不再是前置条件（2026-12-01 版 exe 不读它），
-    存在时只用来把「开关类实例」排在报错提示前面。
+    运行前确认 Windows 上的 EDI gRPC 可用，且 .epp 同目录已有 netlist.log。
+    component.json 可选，用于完善控制器件的报错提示。
 
     project 是混频工程参数表（{name, epp, links}）：
-      links[i] = {in_port, out_port, input_freq_ghz:[start,stop,step], input_power_dbm, orders,
-      lo:[{instance, freq_ghz:[min,max], power_dbm, direction, mode, sweep_mode, step_freq_ghz?, output_bw_ghz?,
-      switch_controls?}], switch_controls?, attenuator_controls?, phase_shifter_controls?, indicators}。
+      links[i] = {
+        in_port,
+        out_port,
+        input_freq_ghz:[start,stop,step],
+        input_power_dbm,
+        orders,
+        lo:[{instance, freq_ghz:[min,max], power_dbm, direction, mode, sweep_mode,
+             step_freq_ghz?, output_bw_ghz?, switch_controls?}],
+        switch_controls?,
+        attenuator_controls?,
+        phase_shifter_controls?,
+        indicators
+      }。
+      上面字段名后的 ? 标记可省略或按条件填写。JSON 键名直接写 step_freq_ghz 等字段名。
       控制项为 {instance, control}，control 是非负十进制整数。
       orders 是**链路级** HB 阶数（全部 HB 指标共用）：单级 {"FREQ":5,"LO":5}、多级 {"FREQ":5,"LO1":5,"LO2":5}
       （级数按该链路 `lo[]` 长度算，不按网表混频器总数 —— 多通道工程网表可能有多个混频器，但每条路径仍只 1 级，这时仍写 {"FREQ":5,"LO":5}）；
@@ -805,10 +815,10 @@ def run_mixer_simulation(
       sweep_mode=fixed（LO 必须点频 min==max）、tracking（跟踪）或 sweep（独立扫 LO）。
       每条链路最多一个 sweep LO，必须填写有限正数 step_freq_ghz，输入频率保持 [F,F,step]。
       镜像抑制、输入P1dB、输出P1dB 和 Psat 使用多个固定 LO 工况。噪声扫 noisefreq。
+
     14 个合法指标名（与 exe 内部常量逐字一致，P1dB 不带空格）：变频增益, 增益平坦度, 镜像抑制, 本振泄漏,
     输入P1dB, 输出P1dB, Psat, 噪声, 带内杂散, 带内杂散抑制, 带外杂散, 带外杂散抑制, 通道间隔离度,
-    单通道线性动态范围。指标名做归一化（去空白 + 忽略大小写），`输入 P1dB` / `PSAT` 会自动纠正成标准名
-    并写回参数表；同一链路的指标名不能重复。
+    单通道线性动态范围。指标名做归一化（去空白 + 忽略大小写），`输入 P1dB` / `PSAT` 会自动纠正成标准名并写回参数表；同一链路的指标名不能重复。
     必填字段：输入P1dB / 输出P1dB / Psat **各自写两项**
       input_freq_ghz（标量 GHz，须在链路输入频率范围内）+ input_power_sweep_dbm（{start,stop,step} dBm）；
     带内杂散 / 带外杂散需 output_freq_ghz（最终输出频带 [min,max] GHz）；
@@ -817,8 +827,8 @@ def run_mixer_simulation(
     单通道线性动态范围需 snr_min_db（并依赖同链路 输入P1dB + 噪声 + 末级 lo[-1].output_bw_ghz>0）。
     指标对象里不要写 orders / frequency_sweep_ghz / tone_frequencies_ghz / peer_link（exe 报「未定义字段」）；
     指标级字段是**逐指标校验**的。参数表在调用 exe 前就会校验（结构/必填字段/指标名/频率正负与范围/
-    控制项冲突/victim 形状），顶层 error_code/message 取第一条，另带 error_count
-    与 all_errors[]（含 location / missing_field）。
+    控制项冲突/victim 形状），顶层 error_code/message 取第一条，另带 error_count 与 all_errors[]
+    （含 location / missing_field）。
     结果直接读返回的 indicators / artifacts，**新版不生成 PDF/DOCX 报告**，别再去翻报告。
 
     Args:
@@ -895,7 +905,8 @@ def run_mixer_simulation(
         response = error_response(
             "TOOL_TIMEOUT", str(exc), out_dir=out_dir,
             hint="求解结果未知。先检查本轮产物和 ADS 求解进程，确认任务已结束后再决定是否重跑。",
-            next_actions=[{"tool": "get_service_logs", "arguments": {"source": "mcp", "keyword": "run_mixer_simulation"}}],
+            next_actions=[
+                {"tool": "get_service_logs", "arguments": {"source": "mcp", "keyword": "run_mixer_simulation"}}],
         )
         response["outcome_known"] = False
         return response
