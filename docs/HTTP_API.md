@@ -2,6 +2,10 @@
 
 本文档说明 EDI gRPC MCP 服务暴露的全部 HTTP 路由的**请求体、响应体**,以及每个接口在**成功 / 失败各种情况**下的返回。
 
+- [Postman 请求集合](./EDI_MCP.postman_collection.json) 可直接导入，包含连通性检查、握手、工具发现、正常调用和参数错误示例。
+- [工具接口与参数参考](TOOLS_API.md) 收录源码注册的全部 123 个工具。展开对应章节开头的 **HTTP 参数表**，可查类型、必填项、默认值、嵌套字段及适用示例。
+- [MCP 调试步骤](#postman-and-mcp) 说明请求头、请求体顺序和结果判读。
+
 > 默认地址 `http://127.0.0.1:50026`。默认只监听本机;加 `--host 0.0.0.0`(或设 `MCP_BIND_HOST=0.0.0.0`)可监听所有网卡(远程访问,见下节「访问控制与远程部署」)。
 >
 > 进程白名单仅作用于 `/mcp`。局域网部署的访问范围见下节。
@@ -23,11 +27,12 @@
 | GET | `/tools/grouped` | 按引擎与领域分组的工具目录，可省略完整说明 |
 | GET | `/tools/detail` | 读取一个可见工具的说明 |
 | POST | `/chat` | 聊天(LLM 多轮工具调用闭环) |
-| POST | `/upload` | 文件上传(multipart/form-data,上限 100 MB) |
+| POST | `/upload` | 文件上传（multipart/form-data，上限 100 MiB） |
 | GET | `/images/{token}` | 图片访问(token = urlencode 路径,**永久有效**) |
 | GET | `/documents/{token}` | 文档/产物下载(token = urlencode 路径,**永久有效**) |
 | GET | `/metrics` | 运行时指标(Prometheus 格式) |
-| POST | `/mcp` | MCP 协议端点(JSON-RPC) |
+| POST | `/mcp` | MCP Streamable HTTP 端点，接收 JSON-RPC 请求及通知 |
+| GET / DELETE | `/mcp` | GET 返回 405，DELETE 用于支持会话的部署结束会话 |
 
 ---
 
@@ -37,25 +42,26 @@
 
 | 路由 | 是否受白名单保护 | 说明 |
 |---|---|---|
-| `POST /mcp` | ✅ **唯一受保护** | 接入被拒时返回 403、`error_code` 和 `request_id`。来源进程详情留在服务日志中 |
+| `/mcp` | ✅ **唯一受保护** | 接入被拒时返回 403、`error_code` 和 `request_id`。来源进程详情留在服务日志中 |
 | `/health`、`/ready`、`/metrics` | ❌ | 诊断路径,放行 |
 | `/ui`、`/`、`/tools`、`/tools/list`、`/tools/grouped`、`/tools/detail` | ❌ | 浏览器界面与当前可见工具的目录和说明 |
 | `POST /upload`、`POST /chat` | ❌ | 放行(LLM 端点、上传端点均无鉴权) |
-| `GET /images/{token}`、`GET /documents/{token}` | ❌ | 无身份校验,token 是 **urlencode 的绝对路径**(确定性、可猜测)。⚠️ **`/documents/{token}` 是通用的「产物下载」通道**:远程取回 `.snp`/`.raw`/图/任意文件都复用它与 `_doc_store`(工具 `fetch_artifact`,**不校验扩展名/目录**)。**不要把 Bearer 之类的鉴权加到这个路由上**,否则主机的浏览器/`curl` 下载会失败(它们带不了自定义头) |
+| `GET /images/{token}`、`GET /documents/{token}` | ❌ | 下载路由不校验身份。调试时使用工具返回的 URL，只在已获准访问该服务和文件的环境使用 |
 
 **远程 / 局域网访问(非 `127.0.0.1`)**:启动时加 **`--host 0.0.0.0`**(或设 `MCP_BIND_HOST=0.0.0.0`)即可,其余自动处理:
 
-1. **Host 允许列表自动重建**:SDK 的 DNS-rebinding 校验默认只放行环回,非环回访问会被 `421 Invalid Host header` 拒绝。本服务在构造 app 前显式重建允许列表 = **本机全部网卡 IP + 主机名/FQDN(含大小写)+ 非环回 IPv6 + `MCP_EXTRA_ALLOWED_HOSTS`**。⚠️ **不关闭** `enable_dns_rebinding_protection`(关掉后伪造 `Host: evil.example.com` 会被放行,污染产物链接)。
+1. **Host 允许列表自动重建**:SDK 的 DNS-rebinding 校验默认只放行环回,非环回访问会被 `421 Invalid Host header` 拒绝。本服务在构造 app 前显式重建允许列表 = **本机全部网卡 IP + 主机名/FQDN(含大小写)+ 非环回 IPv6 + `MCP_EXTRA_ALLOWED_HOSTS`**。
    - 自动枚举覆盖不到的地址(典型:**反代域名**)才需要往 `MCP_EXTRA_ALLOWED_HOSTS` 补一条(逗号分隔)。
 2. **进程白名单在远程模式自动忽略**:远程客户端反查不到来源进程,若仍启用会把所有请求拦成 403。`--host 0.0.0.0` 下自动忽略 `MCP_ALLOWED_PROCESSES` → 按上表**等于没有任何接入控制**(探针 `MCP_PROBE_ENABLED` 默认开,作为唯一的「谁在连」线索)。
 3. **产物链接按请求 Host 生成**:`RequestBaseURLMiddleware` 把「允许列表内的 Host」写进 contextvar,`get_server_base_url()` 内部优先用它 → 主机用什么地址连,链接就是什么地址。
 4. ⚠️ **异步任务里的产物链接仍指向 `127.0.0.1`**:异步任务线程池不继承请求上下文,`get_server_base_url()` 回落到启动时确定的地址(`0.0.0.0`/`::` 映射回 `127.0.0.1`)。**没有 `MCP_PUBLIC_BASE_URL` 之类的兜底**(未实现)——反代/端口映射场景下,异步任务注册的链接会失效。
 
-> ⚠️ `transport_security`(Host 校验)**只作用于 `/mcp`**;上表其余路由(含 `/tools/list`、`/metrics`、`/upload`、`/chat`、`/images/*`、`/documents/*`)**不经过** Host 校验(伪造 Host 也 200)——**不要在这些路由上做按 Host 判断的安全决策**。
+> SDK 的 Host 校验只作用于 `/mcp`。部署时按上表在网络或反代层控制其余路由的访问范围。
 >
 > **鉴权本期不做**(内网直接访问)→ 远程 = **无鉴权开放**。
 
-远程机制详见 **`docs/IMPLEMENTATION.md`** 三、特殊机制(远程访问 / 进程白名单 / 产物传输 / 并发排队)。
+需要排查实现时，可查[远程访问](IMPLEMENTATION.md#remote-access)、
+[本机进程访问控制](IMPLEMENTATION.md#local-process-access)和[产物传输](IMPLEMENTATION.md#artifact-delivery)。
 
 ---
 
@@ -240,7 +246,11 @@ MCP 初始化中返回 HTTP 503。初始化完成后返回 HTTP 200，EDI 离线
 
 ## 4.3 GET /tools/detail — 单工具说明
 
-`GET /tools/detail?name=get_mixer_simulation_status` 返回 `{ "name": "get_mixer_simulation_status", "usage": "完整工具说明" }`。缺少 `name` 返回 HTTP 400。工具未注册或被当前部署模式过滤时返回 HTTP 404。工具页展开卡片时才请求说明，并在本页内缓存。
+| 查询参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `name` | string | 是 | 当前部署中的准确工具名。服务会去掉首尾空格 |
+
+`GET /tools/detail?name=get_mixer_simulation_status` 返回 `{ "name": "get_mixer_simulation_status", "usage": "完整工具说明" }`。缺少或传入空白 `name` 返回 HTTP 400。工具未注册或被当前部署模式过滤时返回 HTTP 404。需要机器可读参数时调用 `tools/list` 读取 `inputSchema`，需要说明和示例时调用 `describe_tool`。
 
 ---
 
@@ -466,13 +476,13 @@ MCP 初始化中返回 HTTP 503。初始化完成后返回 HTTP 200，EDI 离线
 **用途**:上传文件到临时目录,返回本地路径供 Chat 工具(如 `analyze_image`)使用。
 
 **请求体**(`Content-Type: multipart/form-data`):
-- 表单字段 `file`:要上传的文件。
+- 必填表单字段 `file`，类型为 File。在 Postman 选择 **Body → form-data**，把 `file` 的字段类型切换为 **File** 并选取文件。由客户端生成含 boundary 的 `Content-Type`。
 
 **成功响应**(HTTP 200):
 ```json
 {
     "success": true,
-    "file_path": "C:/Users/xxx/AppData/Local/Temp/mcp/uploads/a1b2c3d4_report.pdf",
+    "file_path": "D:/edi-data/uploads/a1b2c3d4_report.pdf",
     "file_name": "report.pdf",
     "file_size": 12345
 }
@@ -482,10 +492,10 @@ MCP 初始化中返回 HTTP 503。初始化完成后返回 HTTP 200，EDI 离线
 | 情况 | HTTP 状态码 | 响应 |
 |---|---|---|
 | 未提供 `file` 字段 | 400 | `{"error": "no file"}` |
-| 文件超过 100 MB | 413 | `{"error": "file too large"}` |
+| 文件超过 100 MiB（104857600 字节） | 413 | `{"error": "file too large"}` |
 | 保存异常 | 500 | `{"success": false, "error": "<异常信息>"}` |
 
-> 文件保存到 `%TEMP%/mcp/uploads/`,文件名格式为 `{8位随机hex}_{原文件名stem}{扩展名}`,避免重名覆盖;单文件上限 **100 MB**。
+> 文件保存在服务结果目录的 `uploads/` 下，可用 `MCP_RESULT_DIR` 配置结果目录。上传时清理超过 7 天的旧文件。后续工具调用使用响应里的 `file_path`，它是服务所在机器上的绝对路径。
 
 ---
 
@@ -495,7 +505,7 @@ MCP 初始化中返回 HTTP 503。初始化完成后返回 HTTP 200，EDI 离线
 
 **Token 机制**:token 就是 **urlencode 的绝对路径**(如 `C%3A%5Cfoo%5Cbar.png`),由路径确定性生成,**无状态、不签名、不过期** —— 路径不变就永久有效,文件移动/改名后自然失效(404)。`Cache-Control: max-age=600` 只是浏览器缓存提示,**不是 token 过期时间**。
 
-**请求**:路径参数 `token`。
+**请求**：必填路径参数 `token`。在 Postman 中直接粘贴工具返回的图片 URL，并用 **Send and Download** 保存响应文件。
 
 **成功响应**:`Content-Type: image/*`,返回图片二进制;响应头含 `Cache-Control: private, max-age=600` 与 `X-Content-Type-Options: nosniff`。
 
@@ -513,7 +523,11 @@ MCP 初始化中返回 HTTP 503。初始化完成后返回 HTTP 200，EDI 离线
 
 **Token 机制**:同 `/images/{token}` —— urlencode 的绝对路径,**无状态、不签名、不过期**。
 
-**请求**:路径参数 `token`。
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|---|---|
+| `token` | path | string | 是 | 使用工具返回的完整产物 URL，保留其中的编码 |
+| `disposition` | query | string | 否 | `inline` 预览或 `attachment` 下载。省略时按文件类型选择 |
+| `Range` | header | string | 否 | 按字节取文件片段，例如 `bytes=0-1023`。有效范围返回 HTTP 206 |
 
 **成功响应**按文件类型设置 `Content-Type`。`open_document(mode="link")` 默认对 PDF 使用 `inline`，其他支持的格式使用 `attachment`，也可以传 `disposition` 覆盖。`fetch_artifact` 返回下载地址。
 
@@ -527,17 +541,121 @@ MCP 初始化中返回 HTTP 503。初始化完成后返回 HTTP 200，EDI 离线
 
 ## 9. POST /mcp — MCP 协议端点
 
-**用途**:标准 MCP(Model Context Protocol)端点,遵循 MCP Streamable HTTP 传输规范。
+### Postman and MCP
 
-**请求 / 响应**:JSON-RPC 2.0 格式,包括 `initialize`、`tools/list`、`tools/call`、`resources/list`、`resources/read`、`prompts/list`、`prompts/get` 等方法。
+导入 [Postman 集合](./EDI_MCP.postman_collection.json)，把集合变量 `baseUrl` 改成服务地址，例如 `http://127.0.0.1:50026`，末尾不加 `/mcp`。按集合顺序检查就绪、初始化、发送初始化通知，再列出或调用工具。集合会保存初始化协商得到的版本和可选会话 ID。调试目标或服务实例变更后，重新运行初始化。
 
-`/ready` 的 `mcp_ready` 表示服务已完成初始化，`/health` 的 `eda_grpc_ready` 表示 EDI 端口连通。当前客户端能否调用工具，以 `/mcp` 的实际响应为准。进程接入拒绝发生在工具调用前，响应为非 JSON-RPC 的 HTTP 403。原有 `error="forbidden"` 保留。`request_id` 由服务生成，与响应头 `X-Request-ID`、MCP 日志里的 `request_id` 一致。
+手动创建请求时，选择 `POST {{baseUrl}}/mcp`，在 **Body → raw → JSON** 填入单个 JSON-RPC 对象。工具参数全部放到 `params.arguments` 内。路径参数指服务所在机器上的路径，Windows 可写 `D:/Projects/demo/demo.epp` 或使用 JSON 转义的反斜杠。
 
-工具已执行并返回错误时，可在 MCP 的 `structuredContent` 中查看 `error_code`、`retryable` 和可选的 `next_actions`。每项动作包含工具名和具体 `arguments`，用于排查或获取参数说明。
+| 请求头 | 何时发送 | 值 |
+|---|---|---|
+| `Content-Type` | 每个 POST | `application/json` |
+| `Accept` | 每个 POST | `application/json, text/event-stream` |
+| `MCP-Protocol-Version` | 初始化成功后的请求 | `initialize` 响应的 `result.protocolVersion` |
+| `Mcp-Session-Id` | 服务器在初始化响应返回该头时 | 原样回传该响应头。默认无状态部署通常没有该头 |
 
-> 该端点由 FastMCP 框架处理,客户端(Claude Code、OpenClaw 等)通过 MCP SDK 接入,无需手动构造请求。详细协议见 [MCP 规范](https://modelcontextprotocol.io)。
->
-> ⚠️ **本服务唯一受进程白名单保护的路径就是 `/mcp`**;非环回监听时还会被 SDK 的 DNS-rebinding 校验以 `421 Invalid Host header` 拒绝 —— **该阻塞已修**:非环回启动时会显式重建允许列表(本机全部 IP + 主机名大小写 + 非环回 IPv6 + `MCP_EXTRA_ALLOWED_HOSTS`)—— 见「访问控制与远程部署」节。
+[Streamable HTTP 传输规范](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports) · [MCP 生命周期](https://modelcontextprotocol.io/specification/2025-06-18/basic/lifecycle)
+
+**1. 初始化**。发送以下请求并记录响应协商出的版本。如果响应为 SSE，从 `data:` 事件中读取 JSON。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "initialize",
+  "params": {
+    "protocolVersion": "2025-06-18",
+    "capabilities": {},
+    "clientInfo": {"name": "Postman", "version": "1.0"}
+  }
+}
+```
+
+**2. 发送初始化通知**。从这一步开始带上协商后的请求头。成功返回 HTTP 202 空响应。
+
+```json
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+```
+
+**3. 列工具及 schema**。读取 `result.tools[].name`、`description`、`inputSchema` 和可选的 `annotations`。若响应有 `result.nextCursor`，下一页传 `params.cursor`。`GET /tools/list` 适合快速看工具名和说明，参数 schema 用这里的 JSON-RPC 方法取。
+
+```json
+{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}
+```
+
+**4. 查单工具说明**。例如查询混频仿真，返回参数表、业务说明与示例。需要查某工具在当前机器上的运行条件时，改用 `check_tool_readiness`，参数是 `tool_name`。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "method": "tools/call",
+  "params": {"name": "describe_tool", "arguments": {"name": "run_mixer_simulation"}}
+}
+```
+
+**5. 调用工具**。以下传输线计算可用于验证调用链，无需 EDI 工程。参数见 [calculate_transline](./TOOLS_API.md#calculate_transline)。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 4,
+  "method": "tools/call",
+  "params": {
+    "name": "calculate_transline",
+    "arguments": {"transline_type": "microstrip", "er": 4.4, "freq": 2.45, "z0": 50, "h": 0.8}
+  }
+}
+```
+
+### 9.2 常用方法与参数位置
+
+| `method` | `params` | 说明 |
+|---|---|---|
+| `initialize` | `protocolVersion`、`capabilities`、`clientInfo` | 协商版本和能力 |
+| `notifications/initialized` | 省略 | 通知不带 `id` |
+| `ping` | 可省略 | 检查 MCP 层能否应答 |
+| `tools/list` | 可选 `cursor` | 查可见工具和输入 schema |
+| `tools/call` | `name`、`arguments` | `name` 为准确工具名。无参数时传 `{}` |
+| `resources/list` | 可选 `cursor` | 列出 Resource |
+| `resources/read` | `uri` 为字符串 | 例如 `edi://reference/mixer-simulator-guide` |
+| `prompts/list` | 可选 `cursor` | 列出 Prompt |
+| `prompts/get` | `name`，可选 `arguments` 对象 | Prompt 参数值为字符串，具体名称以 `prompts/list` 返回为准 |
+
+要测混频方案时，先按 [preflight_mixer_simulation](./TOOLS_API.md#preflight_mixer_simulation)
+填写 `project` 的 `name`、`epp` 和 `links`，包括服务机 `.epp` 路径、链路和本振等参数。
+项目必填字段和指标条件由工具的业务校验判定。预检不启动求解。
+确认前置条件后可改调 [start_mixer_simulation_async](./TOOLS_API.md#start_mixer_simulation_async)。
+从提交结果读取 `task_id`，用下面的请求轮询。默认 `detail="summary"`，需要完整结果且
+`result_available=true` 时改用 `detail="full"`。详见
+[get_mixer_simulation_status](./TOOLS_API.md#get_mixer_simulation_status)：
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 5,
+  "method": "tools/call",
+  "params": {
+    "name": "get_mixer_simulation_status",
+    "arguments": {"task_id": "<上一步返回的 task_id>", "detail": "summary"}
+  }
+}
+```
+
+### 9.3 如何判断请求是否成功
+
+| 现象 | 检查位置 |
+|---|---|
+| HTTP 200 且返回 SSE | 读取对应 JSON-RPC `id` 的 `data:` 事件，再查看其中的 `result` 或 `error` |
+| HTTP 200 且 JSON-RPC 有 `error` | 协议层失败。若 `error.code=-32601`，核对 `method`，工具名应写在 `tools/call.params.name` |
+| HTTP 200 且 `result.isError=true` | 工具调用失败。先查 `result.structuredContent` 的 `error_code`、`message`、`retryable`，可选的 `next_actions` 给出后续工具和参数 |
+| HTTP 200 且 `result.isError` 为 `false` 或省略 | 读取 `result.structuredContent` 或 `result.content`。提交成功的异步任务仍需按 `task_id` 查终态 |
+| HTTP 403，`error="forbidden"` | 进程接入检查拒绝，工具未执行。按响应的 `request_id` 或 `X-Request-ID` 到服务日志确认，并使用获准客户端 |
+| HTTP 405 | 确认工具请求用了 POST。服务的 GET 不提供独立 SSE 流 |
+| HTTP 406 / 415 | 核对 `Accept` 是否包含两种媒体类型，以及 POST 的 `Content-Type` 是否为 JSON |
+| HTTP 421 | 核对目标地址和有效 Host 配置，见[远程访问机制](IMPLEMENTATION.md#remote-access) |
+
+`/ready` 的 `mcp_ready` 表示服务已完成初始化，`/health` 的 `eda_grpc_ready` 表示 EDI 端口连通。能否调用工具以 `/mcp` 实际响应为准。Postman 访问本机部署时仍受已有进程接入策略约束。
 
 ---
 

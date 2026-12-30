@@ -2,7 +2,8 @@
 
 > 本文档覆盖底层通信、公用设置、远程访问、产物传输、123 个工具的逐类实现，以及 13 个 Resource 和 8 个 Prompt。
 
-> 相关文档：[TOOLS_API.md](./TOOLS_API.md)（工具参数和返回值）、[HTTP_API.md](./HTTP_API.md)（HTTP 路由请求和响应体）。
+> 调用方入口：[工具契约与 HTTP 参数表](TOOLS_API.md)、
+> [HTTP 路由与 Postman 调试](HTTP_API.md#postman-and-mcp)。
 
 ---
 

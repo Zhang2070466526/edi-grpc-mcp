@@ -48,7 +48,8 @@ def check_pytest() -> None:
     else:
         print("FAIL")
         print("      " + "\n      ".join(out.strip().splitlines()[-12:]))
-        print("      修法：改了 docstring 首行/增删工具 → 跑 `python scripts/gen_tool_index.py`")
+        print("      工具清单变更时运行 `uv run python scripts/gen_tool_index.py`")
+        print("      HTTP 工具参数变更时运行 `uv run python scripts/gen_http_tool_params.py`")
         FAILS.append("pytest 索引/注册表")
 
 

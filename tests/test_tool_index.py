@@ -3,12 +3,15 @@ import re
 import sys
 from pathlib import Path
 
+from jsonschema import Draft202012Validator
+
 sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
 
 from servers import mcp  # noqa: E402
 from servers.common.utils import registered_tools  # noqa: E402
 import servers.tooling.registry_server  # noqa: E402, F401 — 触发注册
 import gen_tool_index  # noqa: E402 — 复用渲染器，避免两处漂移
+import gen_http_tool_params  # noqa: E402
 
 
 def test_tool_index_in_sync():
@@ -29,12 +32,25 @@ def test_filtered_tool_index_in_sync():
     assert actual == expected, "过滤工具清单漂移，运行 scripts/gen_tool_index.py"
 
 
+def test_http_tool_parameter_tables_in_sync():
+    document = gen_http_tool_params.OUTPUT.read_text(encoding="utf-8")
+    tools = registered_tools(mcp)
+    assert document == gen_http_tool_params.render_document(document, tools), (
+        "工具参数表漂移，运行 uv run python scripts/gen_http_tool_params.py"
+    )
+    for tool in tools:
+        arguments = gen_http_tool_params.EXAMPLES[tool.name]
+        errors = list(Draft202012Validator(tool.parameters).iter_errors(arguments))
+        assert not errors, (tool.name, [error.message for error in errors])
+
+
 def test_tool_index_links_have_targets():
     docs = Path(__file__).resolve().parents[1] / "docs"
     implementation = (docs / "IMPLEMENTATION.md").read_text(encoding="utf-8")
     headings = re.findall(r"^#{2,6} (.+)$", implementation, re.MULTILINE)
-    reference = (docs / "TOOLS_API.md").read_text(encoding="utf-8")
-    parameter_headings = re.findall(r"^### `([a-z][a-z_0-9]*)`$", reference, re.MULTILINE)
+    parameter_headings = gen_http_tool_params.HEADING.findall(
+        (docs / "TOOLS_API.md").read_text(encoding="utf-8")
+    )
     index = (docs / "TOOL_INDEX.md").read_text(encoding="utf-8")
     links = dict(re.findall(
         r"^- \[`([a-z_0-9]+)`\]\(TOOLS_API\.md#\1\) · "

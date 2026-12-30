@@ -1,0 +1,380 @@
+{
+  "info": {
+    "name": "EDI gRPC MCP HTTP 调试",
+    "description": "填写集合变量 baseUrl，按顺序执行目录与 MCP 握手。所有工具调用示例均为本地计算或只读查询。",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:50026",
+      "type": "string"
+    },
+    {
+      "key": "mcpProtocolVersion",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "mcpSessionId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.request.method === 'POST') {",
+          "    const request = JSON.parse(pm.request.body.raw);",
+          "    if (request.method === 'initialize') {",
+          "        pm.collectionVariables.unset('mcpProtocolVersion');",
+          "        pm.collectionVariables.unset('mcpSessionId');",
+          "    } else {",
+          "        const headers = {",
+          "            'MCP-Protocol-Version': pm.collectionVariables.get('mcpProtocolVersion'),",
+          "            'Mcp-Session-Id': pm.collectionVariables.get('mcpSessionId')",
+          "        };",
+          "        Object.keys(headers).forEach(function (key) {",
+          "            if (headers[key]) pm.request.headers.upsert({key: key, value: headers[key]});",
+          "        });",
+          "    }",
+          "}"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.request.method === 'GET') {",
+          "    pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+          "} else {",
+          "    const request = JSON.parse(pm.request.body.raw);",
+          "    if (request.method === 'notifications/initialized') {",
+          "        pm.test('初始化通知已接收', function () { pm.response.to.have.status(202); });",
+          "    } else {",
+          "        pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+          "        if (pm.response.code === 200) {",
+          "            const contentType = pm.response.headers.get('Content-Type') || '';",
+          "            const payloads = contentType.includes('text/event-stream')",
+          "                ? pm.response.text().split(/\\r?\\n\\r?\\n/).map(function (event) {",
+          "                    const lines = event.split(/\\r?\\n/).filter(function (line) { return line.startsWith('data:'); });",
+          "                    return lines.length ? JSON.parse(lines.map(function (line) { return line.slice(5).trimStart(); }).join('\\n')) : null;",
+          "                }).filter(Boolean)",
+          "                : [pm.response.json()];",
+          "            const reply = payloads.find(function (payload) { return payload.id === request.id; });",
+          "            pm.test('JSON-RPC 返回对应的 result', function () {",
+          "                pm.expect(reply && reply.result).to.be.an('object');",
+          "            });",
+          "            if (reply && reply.result) {",
+          "                const result = reply.result;",
+          "                if (request.method === 'initialize') {",
+          "                    pm.collectionVariables.set('mcpProtocolVersion', result.protocolVersion);",
+          "                    const sessionId = pm.response.headers.get('Mcp-Session-Id');",
+          "                    if (sessionId) pm.collectionVariables.set('mcpSessionId', sessionId);",
+          "                } else if (request.method === 'tools/list') {",
+          "                    pm.test('返回工具清单', function () { pm.expect(result.tools).to.be.an('array').that.is.not.empty; });",
+          "                } else if (request.method === 'tools/call') {",
+          "                    const invalid = request.params.name === 'check_tool_readiness'",
+          "                        && !('tool_name' in request.params.arguments);",
+          "                    pm.test(invalid ? '报告缺少必填参数' : '工具调用成功', function () {",
+          "                        if (invalid) {",
+          "                            pm.expect(result.isError).to.equal(true);",
+          "                            pm.expect(result.structuredContent.error_code).to.equal('MISSING_REQUIRED_ARGUMENT');",
+          "                        } else {",
+          "                            pm.expect(Boolean(result.isError)).to.equal(false);",
+          "                        }",
+          "                    });",
+          "                }",
+          "            }",
+          "        }",
+          "    }",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "01 服务与工具目录",
+      "item": [
+        {
+          "name": "就绪检查",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/ready"
+          }
+        },
+        {
+          "name": "健康检查",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health"
+          }
+        },
+        {
+          "name": "按组列出工具",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/tools/grouped?include_usage=false"
+          }
+        },
+        {
+          "name": "获取混频状态工具说明",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/tools/detail?name=get_mixer_simulation_status"
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 MCP 握手与发现",
+      "item": [
+        {
+          "name": "初始化",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"initialize\",\n  \"params\": {\n    \"protocolVersion\": \"2025-06-18\",\n    \"capabilities\": {},\n    \"clientInfo\": {\n      \"name\": \"Postman\",\n      \"version\": \"1.0\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/mcp"
+          }
+        },
+        {
+          "name": "发送初始化通知",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"method\": \"notifications/initialized\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/mcp"
+          }
+        },
+        {
+          "name": "读取工具输入 Schema",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 2,\n  \"method\": \"tools/list\",\n  \"params\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/mcp"
+          }
+        },
+        {
+          "name": "列出 Resources",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 3,\n  \"method\": \"resources/list\",\n  \"params\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/mcp"
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 工具调用示例",
+      "item": [
+        {
+          "name": "查询混频参数",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 4,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"describe_tool\",\n    \"arguments\": {\n      \"name\": \"run_mixer_simulation\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/mcp"
+          }
+        },
+        {
+          "name": "微带线计算",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 5,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"calculate_transline\",\n    \"arguments\": {\n      \"transline_type\": \"microstrip\",\n      \"er\": 4.4,\n      \"freq\": 2.45,\n      \"z0\": 50,\n      \"h\": 0.8\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/mcp"
+          }
+        },
+        {
+          "name": "查询混频运行条件",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 6,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"check_tool_readiness\",\n    \"arguments\": {\n      \"tool_name\": \"run_mixer_simulation\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/mcp"
+          }
+        },
+        {
+          "name": "查询混频任务历史",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 7,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_simulation_history\",\n    \"arguments\": {\n      \"engine\": \"mixer\",\n      \"limit\": 5\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/mcp"
+          }
+        },
+        {
+          "name": "负例：缺少 tool_name",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 8,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"check_tool_readiness\",\n    \"arguments\": {}\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/mcp"
+          }
+        }
+      ]
+    }
+  ]
+}

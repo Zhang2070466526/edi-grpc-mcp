@@ -4,6 +4,21 @@
 >
 > 相关文档：[HTTP_API.md](./HTTP_API.md)（HTTP 路由）、[IMPLEMENTATION.md](./IMPLEMENTATION.md)（实现原理）。
 
+每个工具章节开头可展开 **HTTP 参数表与请求示例**。将完整 JSON 作为 `POST /mcp` 的请求体，
+初始化和请求头见 [Postman 调试步骤](HTTP_API.md#postman-and-mcp)。示例中的工程及文件路径
+应替换为服务所在机器可访问的路径，实例名、UUID、任务 ID 按实际数据填写。会写入工程、
+调用求解器或终止进程的示例请在测试环境逐条执行。
+
+参数填入 `tools/call.params.arguments`，
+必填、默认值与 JSON 类型来自公开的 `inputSchema`。嵌套字段的必填标记适用于所在对象。
+跨字段条件、动态参数和业务校验见表内说明及下方工具契约。部署模式会影响工具可见性，
+联调时以目标服务 `tools/list` 返回的工具和 `inputSchema` 为准。
+维护时运行 `uv run python scripts/gen_http_tool_params.py` 更新自动生成的表。
+
+维护或排障时可直接查[参数校验分层](IMPLEMENTATION.md#parameter-validation)、
+[异步任务模型](IMPLEMENTATION.md#async-task-queues)及
+[重启后的任务恢复](IMPLEMENTATION.md#task-recovery)。
+
 ```python
 # 安装
 pip install edi-grpc-mcp
@@ -46,6 +61,33 @@ from servers.eda.project_manage import list_epp_projects
 
 ### `list_epp_projects`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `folder_path` | `string` | 是 | — | 要扫描的文件夹绝对路径。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "list_epp_projects",
+    "arguments": {
+      "folder_path": "D:/MCP-Sandbox/edi"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.project_manage import list_epp_projects
 
@@ -74,6 +116,37 @@ list_epp_projects(folder_path: str) -> dict
 
 ### `create_project`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `name` | `string` | 是 | — | 工程名（必填，合法的 Windows 文件名）。 |
+| `author` | `string` | 否 | `""` | 作者（可选，空则默认 bm）。 |
+| `path` | `string` | 否 | `""` | 工程父目录（可选，空则用工作区 projects 目录；**必须已存在**）。 |
+| `timeout_seconds` | `integer` | 否 | `60` | 最长等待时间，默认 60。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "create_project",
+    "arguments": {
+      "name": "PostmanDemo",
+      "path": "D:/MCP-Sandbox/edi"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.project_manage import create_project
 
@@ -97,6 +170,34 @@ create_project(name: str, author: str = "", path: str = "", timeout_seconds: int
 ---
 
 ### `open_edi_project`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | EDA 服务所在机器上的 .epp 工程文件绝对路径。 |
+| `timeout_seconds` | `integer` | 否 | `60` | 最长等待时间，默认 60 秒。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "open_edi_project",
+    "arguments": {
+      "project_path": "C:/Users/<user>/EDI-Workspace/projects/11/11.epp"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.eda.project_manage import open_edi_project
@@ -127,6 +228,38 @@ open_edi_project(project_path: str, timeout_seconds: int = 60) -> dict
 
 ### `close_edi_project`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | EDA 服务所在机器上的 .epp 工程文件绝对路径。 |
+| `need_save` | `boolean` | 否 | `false` | 关闭前是否保存工程，默认 False。 |
+| `timeout_seconds` | `integer` | 否 | `60` | 最长等待时间，默认 60 秒。 |
+
+**请求体示例**
+
+> 此工具可能修改或关闭工程、终止任务或清理进程。请先核对目标和测试环境。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "close_edi_project",
+    "arguments": {
+      "project_path": "D:/MCP-Sandbox/edi/demo/demo.epp",
+      "need_save": false
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.project_manage import close_edi_project
 
@@ -144,6 +277,40 @@ close_edi_project(project_path: str, need_save: bool = False, timeout_seconds: i
 ---
 
 ### `list_schematic_components`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | .epp 工程文件绝对路径。 |
+| `timeout_seconds` | `integer` | 否 | `60` | 单次调用的最长等待秒数，默认 60。 |
+| `summary_only` | `boolean` | 否 | `false` | True 时每项只保留标量字段（instance_name/component_type/active_state/state 以及 rotation_deg/mirrored_*），裁掉 parameters 与 position/pins（dict/list），省上下文； 需要坐标或引脚时不要用它，改用 limit 分页。 |
+| `limit` | `integer` | 否 | `50` | 只返回前 N 个器件，默认 50；0 = 全部。截断时顶层 truncated=true。 |
+| `offset` | `integer` | 否 | `0` | 从第几个器件开始返回，默认 0；配合 limit 翻页（顶层 total 是总数）。 例：limit=50, offset=50 取第二页。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "list_schematic_components",
+    "arguments": {
+      "project_path": "D:/MCP-Sandbox/edi/demo/demo.epp",
+      "summary_only": true,
+      "limit": 20,
+      "offset": 0
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.eda.project_manage import list_schematic_components
@@ -188,6 +355,39 @@ list_schematic_components(project_path: str, timeout_seconds: int = 60, summary_
 
 ### `get_schematic_component_info`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | .epp 工程文件绝对路径。 |
+| `instance_name` | `string / string[]` | 是 | — | 器件实例名（如 "R1"）或实例名列表，取自 list_schematic_components 返回。 |
+| `timeout_seconds` | `integer` | 否 | `60` | 最长等待秒数，默认 60。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "get_schematic_component_info",
+    "arguments": {
+      "project_path": "D:/MCP-Sandbox/edi/demo/demo.epp",
+      "instance_name": [
+        "R1",
+        "R2"
+      ]
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.project_manage import get_schematic_component_info
 
@@ -222,6 +422,38 @@ get_schematic_component_info(project_path: str, instance_name: str | list[str], 
 ---
 
 ### `get_components_static_params`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `component_uuids` | `string[]` | 是 | — | 器件 UUID 数组（从 get_schematic_component_info 返回的 component_uuid 获得）。 |
+| `timeout_seconds` | `integer` | 否 | `60` | 最长等待秒数，默认 60。 |
+
+**请求体示例**
+
+> 将示例 UUID 换成 get_schematic_component_info 返回的 component_uuid。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "get_components_static_params",
+    "arguments": {
+      "component_uuids": [
+        "11111111-1111-4111-8111-111111111111"
+      ]
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.eda.project_manage import get_components_static_params
@@ -258,6 +490,36 @@ get_components_static_params(
 ---
 
 ### `batch_query_component_rf_params`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `model_name_list` | `string[]` | 是 | — | 器件型号字符串数组（如 "MAAD_008866"，非空，每个元素非空字符串，顺序和重复项保留）。 |
+| `timeout_seconds` | `integer` | 否 | `60` | 最长等待秒数，默认 60。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "batch_query_component_rf_params",
+    "arguments": {
+      "model_name_list": [
+        "MAAD_008866"
+      ]
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.eda.project_manage import batch_query_component_rf_params
@@ -301,6 +563,35 @@ batch_query_component_rf_params(
 
 ### `get_project_summary`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | .epp 工程文件绝对路径。 |
+| `include_latest_result` | `boolean` | 否 | `true` | 是否包含最近仿真结果信息（False 时 latest_result 为 null）。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "get_project_summary",
+    "arguments": {
+      "project_path": "D:/MCP-Sandbox/edi/demo/demo.epp",
+      "include_latest_result": true
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.project_manage import get_project_summary
 
@@ -337,6 +628,33 @@ get_project_summary(
 
 ### `analyze_variables`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | .epp 工程文件绝对路径。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "analyze_variables",
+    "arguments": {
+      "project_path": "D:/MCP-Sandbox/edi/demo/demo.epp"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.project_manage import analyze_variables
 
@@ -367,6 +685,36 @@ analyze_variables(project_path: str) -> dict
 
 ### `start_simulation_async`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | EDA 服务所在机器上的 .epp 工程文件绝对路径。 |
+| `log_source` | `string` | 否 | `"mcp_client"` | 调用方日志标识。 |
+| `timeout_seconds` | `integer` | 否 | `600` | 最长等待秒数，默认 600。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "start_simulation_async",
+    "arguments": {
+      "project_path": "D:/MCP-Sandbox/edi/demo/demo.epp",
+      "log_source": "postman"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.simulation import start_simulation_async
 
@@ -395,6 +743,39 @@ start_simulation_async(project_path: str, log_source: str = "mcp_client", timeou
 ---
 
 ### `get_simulation_async_status`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `task_id` | `string` | 是 | — | 异步仿真任务 ID（由异步启动接口返回）。 |
+| `wait_seconds` | `integer` | 否 | `0` | 阻塞等待上限（秒），默认 0 = 立即返回；会被 clamp 到 [0, 120]。 短仿真可以用它一次拿到终态；长仿真仍应轮询。 |
+| `log_mode` | `string` | 否 | `"full"` | full 返回累计日志（默认），none 仅查状态，tail 返回最后 2000 个字符， delta 从游标读取最多 16000 个字符。只查进度推荐 none。；可选 `"full"`、`"none"`、`"tail"`、`"delta"` |
+| `log_cursor` | `string / null` | 否 | `null` | delta 模式下沿用上一次响应的 next_log_cursor。首次读取省略该参数。 |
+
+**请求体示例**
+
+> `task_id` 取自对应的异步提交接口，示例中的值需替换。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "get_simulation_async_status",
+    "arguments": {
+      "task_id": "<task_id>",
+      "log_mode": "none"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.eda.simulation import get_simulation_async_status
@@ -434,6 +815,35 @@ get_simulation_async_status(task_id: str, wait_seconds: int = 0, *,
 
 ### `get_simulation_async_result`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `task_id` | `string` | 是 | — | 异步仿真任务 ID（由异步启动接口返回）。 |
+
+**请求体示例**
+
+> `task_id` 取自对应的异步提交接口，示例中的值需替换。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "get_simulation_async_result",
+    "arguments": {
+      "task_id": "<EDI 仿真 task_id>"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.simulation import get_simulation_async_result
 
@@ -472,6 +882,34 @@ get_simulation_async_result(task_id: str) -> dict
 
 ### `simulate_netlist`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `netlist_path` | `string` | 是 | — | 网表文件路径（如 C:/test/netlist.log）。 |
+| `timeout_seconds` | `integer` | 否 | `600` | 最长等待秒数，默认 600。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "simulate_netlist",
+    "arguments": {
+      "netlist_path": "D:/MCP-Sandbox/edi/demo/netlist.log"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.simulation import simulate_netlist
 
@@ -500,6 +938,33 @@ simulate_netlist(netlist_path: str, timeout_seconds: int = 600) -> dict
 
 ### `list_eda_tasks`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `status` | `string` | 否 | `""` | 按状态过滤，为空返回全部。 可选：QUEUED / QUEUE_TIMEOUT / ACCEPTED / RUNNING / SUCCEEDED / FAILED / TIMEOUT / STREAM_DISCONNECTED / REJECTED / PROTOCOL_MISMATCH / GRPC_UNAVAILABLE。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "list_eda_tasks",
+    "arguments": {
+      "status": "RUNNING"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.simulation import list_eda_tasks
 
@@ -525,6 +990,34 @@ list_eda_tasks(status: str = "") -> dict
 
 ### `export_project_netlist`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | EDA 服务所在机器上的 .epp 工程文件绝对路径。 |
+| `timeout_seconds` | `integer` | 否 | `60` | 最长等待时间，默认 60 秒。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "export_project_netlist",
+    "arguments": {
+      "project_path": "D:/MCP-Sandbox/edi/demo/demo.epp"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.design_export import export_project_netlist
 
@@ -541,6 +1034,35 @@ export_project_netlist(project_path: str, timeout_seconds: int = 60) -> dict
 ---
 
 ### `capture_schematic`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | EDI 服务所在机器上的 .epp 工程文件绝对路径。 |
+| `output_path` | `string` | 否 | `""` | 输出图片路径，支持 PNG/JPG 等；留空则落到默认产物目录（<result_dir>/capture_schematic_<时间戳>.png）。 |
+| `timeout_seconds` | `integer` | 否 | `60` | 最长等待时间，默认 60 秒。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "capture_schematic",
+    "arguments": {
+      "project_path": "D:/MCP-Sandbox/edi/demo/demo.epp"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.eda.design_export import capture_schematic
@@ -560,6 +1082,35 @@ capture_schematic(project_path: str, output_path: str = "", timeout_seconds: int
 
 ### `export_schematic_components_to_csv`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | .epp 工程文件绝对路径。 |
+| `csv_path` | `string` | 否 | `""` | CSV 输出文件路径；留空则落到默认产物目录（<result_dir>/export_schematic_components_to_csv_<时间戳>.csv）。父目录必须已存在。 |
+| `timeout_seconds` | `integer` | 否 | `60` | 最长等待秒数，默认 60。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "export_schematic_components_to_csv",
+    "arguments": {
+      "project_path": "D:/MCP-Sandbox/edi/demo/demo.epp"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.design_export import export_schematic_components_to_csv
 
@@ -577,6 +1128,36 @@ export_schematic_components_to_csv(project_path: str, csv_path: str = "", timeou
 ---
 
 ### `get_signal_chain`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | .epp 工程文件绝对路径。 |
+| `start_component` | `string` | 否 | `""` | 起始器件实例名，留空自动找激励源（无激励源则取第一个端口）。 |
+| `max_depth` | `integer` | 否 | `40` | 最大追踪深度，默认 40（防环路死循环）。 |
+| `timeout_seconds` | `integer` | 否 | `60` | gRPC 网表导出超时，默认 60。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "get_signal_chain",
+    "arguments": {
+      "project_path": "D:/MCP-Sandbox/edi/demo/demo.epp"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.eda.signal_chain import get_signal_chain
@@ -617,6 +1198,38 @@ get_signal_chain(project_path: str, start_component: str = "",
 
 ### `replace_schematic_components_from_csv`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | EDA 服务所在机器上的 .epp 工程文件绝对路径。 |
+| `input_csv_path` | `string` | 是 | — | 模型替换 CSV 文件绝对路径（输入，读取此 CSV）。 |
+| `timeout_seconds` | `integer` | 否 | `60` | 最长等待时间，默认 60 秒。 |
+
+**请求体示例**
+
+> 此工具可能修改或关闭工程、终止任务或清理进程。请先核对目标和测试环境。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "replace_schematic_components_from_csv",
+    "arguments": {
+      "project_path": "D:/MCP-Sandbox/edi/demo/demo.epp",
+      "input_csv_path": "D:/MCP-Sandbox/edi/model-replacements.csv"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.model_replace import replace_schematic_components_from_csv
 
@@ -635,6 +1248,34 @@ replace_schematic_components_from_csv(project_path: str, input_csv_path: str, ti
 
 ### `get_model_category_params`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `timeout_seconds` | `integer` | 否 | `60` | 最长等待秒数，默认 60。 |
+| `categories_only` | `boolean` | 否 | `true` | 默认 True——每个子类只保留标量字段（子类id/子类名称/总类id/总类名称）， 裁掉容器字段（参数列表，约 42KB 大头）。需要完整参数列表时显式传 False。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "get_model_category_params",
+    "arguments": {
+      "categories_only": false
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.model_library import get_model_category_params
 
@@ -651,6 +1292,46 @@ get_model_category_params(timeout_seconds: int = 60, categories_only: bool = Tru
 ---
 
 ### `search_public_models`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `sub_type` | `string` | 是 | — | 模型子类 ID（非空字符串，如 "61"）。 |
+| `filters` | `object[]` | 否 | — | 过滤条件数组。每个元素为 {"key": "<参数id>", "min": 数值, "max": 数值}，key 取 get_model_category_params 返回的参数 id（如增益的 id 是 "gain"），min/max 二选一或都用（闭区间，单位见参数定义）。 示例：筛选增益≥20dB → [{"key": "gain", "min": 20}]； 叠加频段 → [{"key": "gain", "min": 20}, {"key": "min_freq", "min": 27000}] |
+| `filters[].key` | `string / null` | 否 | `null` | 参数 id（get_model_category_params 返回，如 gain / min_freq） |
+| `filters[].min` | `number / null` | 否 | `null` | 下限（闭区间，含边界；与 max 二选一或都用） |
+| `filters[].max` | `number / null` | 否 | `null` | 上限（闭区间，含边界） |
+| `timeout_seconds` | `integer` | 否 | `60` | 最长等待秒数，默认 60。 |
+| `limit` | `integer` | 否 | `50` | 只返回前 N 条结果，默认 50；0 = 不限制（可能数百条 / MB 级响应）。截断时 details.truncated=true，details.count 为命中总数。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "search_public_models",
+    "arguments": {
+      "sub_type": "62",
+      "filters": [
+        {
+          "key": "gain",
+          "min": 20
+        }
+      ],
+      "limit": 10
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.eda.model_library import search_public_models
@@ -671,6 +1352,40 @@ search_public_models(sub_type: str, filters: list | None = None, timeout_seconds
 
 ### `search_personal_models`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `sub_type` | `string` | 是 | — | 模型子类 ID（非空字符串，如 "61"）。 |
+| `filters` | `object[]` | 否 | — | 过滤条件数组。每个元素为 {"key": "<参数id>", "min": 数值, "max": 数值}，key 取 get_model_category_params 返回的参数 id（如增益的 id 是 "gain"），min/max 二选一或都用（闭区间，单位见参数定义）。 示例：筛选增益≥20dB → [{"key": "gain", "min": 20}]； 叠加频段 → [{"key": "gain", "min": 20}, {"key": "min_freq", "min": 27000}] |
+| `filters[].key` | `string / null` | 否 | `null` | 参数 id（get_model_category_params 返回，如 gain / min_freq） |
+| `filters[].min` | `number / null` | 否 | `null` | 下限（闭区间，含边界；与 max 二选一或都用） |
+| `filters[].max` | `number / null` | 否 | `null` | 上限（闭区间，含边界） |
+| `timeout_seconds` | `integer` | 否 | `60` | 最长等待秒数，默认 60。 |
+| `limit` | `integer` | 否 | `50` | 只返回前 N 条结果，默认 50；0 = 不限制（可能数百条 / MB 级响应）。截断时 details.truncated=true，details.count 为命中总数。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "search_personal_models",
+    "arguments": {
+      "sub_type": "62",
+      "limit": 5
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.model_library import search_personal_models
 
@@ -690,6 +1405,45 @@ search_personal_models(sub_type: str, filters: list | None = None, timeout_secon
 
 ### `add_performance_component`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | .epp 工程文件绝对路径。 |
+| `component_uuid` | `string` | 是 | — | 性能模型 UUID（非空字符串，从 get_current_workspace_summary 返回获取）。 |
+| `position` | `object` | 是 | — | 原理图场景坐标（不是毫米、不是截图像素）。 |
+| `position.x` | `number / null` | 否 | `null` | X 坐标（数值，场景值） |
+| `position.y` | `number / null` | 否 | `null` | Y 坐标（数值，场景值） |
+| `timeout_seconds` | `integer` | 否 | `120` | 最长等待秒数，默认 120。 |
+
+**请求体示例**
+
+> 将示例 UUID 换成当前工作区摘要中的性能模型 UUID。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "add_performance_component",
+    "arguments": {
+      "project_path": "D:/MCP-Sandbox/edi/demo/demo.epp",
+      "component_uuid": "11111111-1111-4111-8111-111111111111",
+      "position": {
+        "x": 200,
+        "y": 100
+      }
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.model_library import add_performance_component
 
@@ -708,6 +1462,35 @@ add_performance_component(project_path: str, component_uuid: str, position: dict
 ---
 
 ### `design_schematic_topology`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `requirement` | `string` | 是 | — | 自然语言需求描述（非空字符串）。 |
+| `project_name` | `string` | 否 | `""` | 可选的工程名（不传则由服务端按需求自动命名）。 |
+| `timeout_seconds` | `integer` | 否 | `600` | 最长等待秒数，默认 600（含拓扑生成 + 下载 + 模型库扫描）。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "design_schematic_topology",
+    "arguments": {
+      "requirement": "设计一个 Ka 波段八通道 TR 组件的收发链路"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.eda.model_library import design_schematic_topology
@@ -750,6 +1533,35 @@ design_schematic_topology(requirement: str, project_name: str = "", timeout_seco
 
 ### `modeling_capabilities`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `include_parameter_schema` | `boolean` | 否 | `false` | 是否返回 parameter_schema（按总类名的属性/单位表），默认 False。 |
+| `general_type` | `integer / null` | 否 | `null` | 只看某个总类（如 29）；只影响 sub_type_map/schema 的裁剪，不影响都返回的 actions。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "modeling_capabilities",
+    "arguments": {
+      "general_type": 29,
+      "include_parameter_schema": true
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.modeling import modeling_capabilities
 
@@ -780,6 +1592,37 @@ modeling_capabilities(include_parameter_schema: bool = False, general_type: int 
 
 ### `modeling_get`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `general_type` | `integer` | 是 | — | 器件总类 ID（来自 modeling_capabilities，如 29=放大器）。 |
+| `sub_type` | `integer` | 是 | — | 器件子类 ID（如 62=低噪声放大器）。 |
+| `model_type` | `string` | 否 | `"fitting"` | fitting 或 parametric，默认 fitting。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "modeling_get",
+    "arguments": {
+      "general_type": 29,
+      "sub_type": 62,
+      "model_type": "fitting"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 modeling_get(general_type: int, sub_type: int, model_type: str = "fitting") -> dict
 ```
@@ -789,6 +1632,35 @@ modeling_get(general_type: int, sub_type: int, model_type: str = "fitting") -> d
 
 ### `modeling_get_input_spec`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `general_type` | `integer` | 是 | — | 器件总类 ID。 |
+| `sub_type` | `integer` | 是 | — | 器件子类 ID。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "modeling_get_input_spec",
+    "arguments": {
+      "general_type": 29,
+      "sub_type": 62
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 modeling_get_input_spec(general_type: int, sub_type: int) -> dict
 ```
@@ -797,6 +1669,138 @@ modeling_get_input_spec(general_type: int, sub_type: int) -> dict
 实测 29/62 → `S-Param`(.sNp)、`P1dB`(.csv)、`NF`(.csv) 三项全必填；总类 44 的 `S-Param` / `IMT` 必须用 `Files` 对象。
 
 ### `modeling_run`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `model_type` | `string` | 是 | — | fitting（拟合，必须给 modeling_config）或 parametric；按 modeling_get 的结果填。 |
+| `library_path` | `string` | 是 | — | 目标模型库的绝对目录（必须已存在，如 .../libraries/local/Example.V.1.0.lib）。 |
+| `name` | `string` | 是 | — | 模型名（字母开头，只含字母/数字/下划线；不能与库中同名同版本重复）。 |
+| `version` | `string` | 是 | — | 版本号，如 "1.0.0"。 |
+| `general_type` | `integer` | 是 | — | 器件总类 ID。 |
+| `sub_type` | `integer` | 是 | — | 器件子类 ID（必须属于该总类）。 |
+| `modeling_config` | `object / null` | 否 | `null` | 拟合配置，形如 {"Type": "nonlinear", "Algorithm": {"name": "IAPEO", "pop-size": 5, "max-iter": 10, "num-process": 1}, "Datas": [{"ID": "product0", "productName": "批次1", "S-Param": ["C:/.../x.s2p"], "P1dB": ["C:/.../x.csv"], "NF": ["C:/.../x.csv"], "Temp": [25], "Bits": [], "Power": []}]}。 fitting 必填；参数化/理想件可省略。 |
+| `symbol_uuid` | `string` | 否 | `""` | 图标 UUID，省略时 EDI 用 default_symbol_uuid。 |
+| `parameters` | `object / null` | 否 | `null` | 模型属性值，形如 {"min_freq": {"Value": "1", "Unit": "GHz"}, ...}。 |
+| `snp_networks` | `object[] / null` | 否 | `null` | 仅参数化支持的可选 SNP 子网络列表。 |
+| `timeout_seconds` | `integer` | 否 | `3600` | 建模最长秒数（1-86400），默认 3600。 |
+| `project_name` | `string` | 否 | `""` | 可选的工程名（可以为空）。 |
+
+**请求体示例**
+
+> 先用 modeling_get_input_spec 核对实际型号需要的数据与算法配置，并确认目标库已存在。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "modeling_run",
+    "arguments": {
+      "model_type": "fitting",
+      "library_path": "D:/MCP-Sandbox/eda-models/Postman.V.1.0.lib",
+      "name": "PostmanLna",
+      "version": "1.0.0",
+      "general_type": 29,
+      "sub_type": 62,
+      "modeling_config": {
+        "Type": "nonlinear",
+        "Algorithm": {
+          "name": "IAPEO",
+          "pop-size": 5,
+          "max-iter": 10,
+          "num-process": 1
+        },
+        "Datas": [
+          {
+            "ID": "product0",
+            "productName": "LNA demo",
+            "S-Param": [
+              "D:/MCP-Sandbox/measurements/lna.s2p"
+            ],
+            "P1dB": [
+              "D:/MCP-Sandbox/measurements/lna_p1db.csv"
+            ],
+            "NF": [
+              "D:/MCP-Sandbox/measurements/lna_nf.csv"
+            ],
+            "Temp": [
+              25
+            ],
+            "Bits": [],
+            "Power": []
+          }
+        ]
+      }
+    }
+  }
+}
+```
+
+**补充说明**（含公开 schema 未展开的业务字段）
+
+````text
+提交建模任务（异步），立即返回 task_id，用 modeling_status 查进度、modeling_cancel 取消。
+
+    用法："把这些测量数据拟合成 LNA 模型"、"建模，超时 1 小时"
+
+    防抖（30s 窗口）：同一请求（model_type/library_path/name/version/general_type/sub_type/
+    modeling_config/symbol_uuid/parameters/snp_networks 全一致）在「排队/运行中」时一律复用原
+    task_id；「已成功」的只在提交后 30s 内复用（挡超时重发与连点），超过 30s 再提按新任务处理。
+    命中防抖时返回 deduplicated=true，不会跑第二次拟合。已 FAILED / CANCELLED 的允许重新提交。
+
+    建模第四步：把 modeling_get 拿到的 symbol_uuid/parameters、modeling_get_input_spec 要求的
+    modeling_config（Type/Algorithm/Datas[]，Datas 每项带 S-Param/P1dB/NF 等文件绝对路径）填进来。
+    成功后 modeling_status 返回 component_path / component_uuid / model_json 和拟合误差 `fitness_error`。
+
+    Args:
+        model_type: fitting（拟合，必须给 modeling_config）或 parametric；按 modeling_get 的结果填。
+        library_path: 目标模型库的绝对目录（必须已存在，如 .../libraries/local/Example.V.1.0.lib）。
+        name: 模型名（字母开头，只含字母/数字/下划线；不能与库中同名同版本重复）。
+        version: 版本号，如 "1.0.0"。
+        general_type: 器件总类 ID。
+        sub_type: 器件子类 ID（必须属于该总类）。
+        modeling_config: 拟合配置，形如 {"Type": "nonlinear", "Algorithm": {"name": "IAPEO",
+            "pop-size": 5, "max-iter": 10, "num-process": 1}, "Datas": [{"ID": "product0",
+            "productName": "批次1", "S-Param": ["C:/.../x.s2p"], "P1dB": ["C:/.../x.csv"],
+            "NF": ["C:/.../x.csv"], "Temp": [25], "Bits": [], "Power": []}]}。
+            fitting 必填；参数化/理想件可省略。
+        symbol_uuid: 图标 UUID，省略时 EDI 用 default_symbol_uuid。
+        parameters: 模型属性值，形如 {"min_freq": {"Value": "1", "Unit": "GHz"}, ...}。
+        snp_networks: 仅参数化支持的可选 SNP 子网络列表。
+        timeout_seconds: 建模最长秒数（1-86400），默认 3600。
+        project_name: 可选的工程名（可以为空）。
+
+    Returns:
+        {"success": True, "task_id": "abc123...", "status": "QUEUED", "hint": "poll",
+         "deduplicated": False}
+        命中防抖时：{"success": True, "deduplicated": True, "task_id": "<原 task_id>",
+                    "status": "RUNNING", "hint": "poll"}
+
+    示例（官方案例数据，1 批次 3 温度 LNA 拟合）：
+
+        modeling_run(
+            model_type="fitting",
+            library_path="D:/EDI/data/EDI-Workspace/data/libraries/local/Example.V.1.0.lib",
+            name="LNA_Fit_1", version="1.0.0", general_type=29, sub_type=62,
+            parameters={"min_freq": {"Value": "0.5", "Unit": "GHz"},
+                        "max_freq": {"Value": "18", "Unit": "GHz"}},
+            modeling_config={
+                "Type": "nonlinear",
+                "Algorithm": {"name": "IAPEO", "pop-size": 5, "max-iter": 10, "num-process": 1},
+                "Datas": [{"ID": "ID01", "productName": "批次1",
+                           "S-Param": ["D:/.../ID01_Temp25.s2p"],
+                           "P1dB": ["D:/.../ID01_Temp25_P1dB.csv"],
+                           "NF": ["D:/.../ID01_Temp25_NF.csv"],
+                           "Temp": [25], "Bits": [], "Power": []}]})
+````
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 modeling_run(model_type: str, library_path: str, name: str, version: str,
@@ -828,6 +1832,37 @@ modeling_run(model_type: str, library_path: str, name: str, version: str,
 
 ### `modeling_status`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `task_id` | `string` | 是 | — | modeling_run 返回的 task_id（也是 EDI 侧的 job_id）。 |
+| `wait_seconds` | `integer` | 否 | `0` | 阻塞等待上限（秒），默认 0 = 立即返回；clamp 到 [0, 120]。 |
+
+**请求体示例**
+
+> `task_id` 取自对应的异步提交接口，示例中的值需替换。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "modeling_status",
+    "arguments": {
+      "task_id": "<建模 task_id>",
+      "wait_seconds": 0
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 modeling_status(task_id: str, wait_seconds: int = 0) -> dict
 ```
@@ -850,6 +1885,33 @@ modeling_status(task_id: str, wait_seconds: int = 0) -> dict
 
 ### `modeling_list_tasks`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `status` | `string` | 否 | `""` | 按状态过滤，为空返回全部。可选 QUEUED / ACCEPTED / RUNNING / SUCCEEDED / FAILED / CANCELLED / TIMEOUT / REJECTED 等。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "modeling_list_tasks",
+    "arguments": {
+      "status": "RUNNING"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 modeling_list_tasks(status: str = "") -> dict
 ```
@@ -857,6 +1919,37 @@ modeling_list_tasks(status: str = "") -> dict
 列出本进程的建模任务（`task_id` / `status` / `progress` / `name` / `general_type` / `sub_type` / 时间戳），可按状态过滤；服务重启即清空。
 
 ### `modeling_cancel`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `task_id` | `string` | 是 | — | modeling_run 返回的 task_id（即 EDI 侧的 job_id）。 |
+
+**请求体示例**
+
+> 此工具可能修改或关闭工程、终止任务或清理进程。请先核对目标和测试环境。
+
+> `task_id` 取自对应的异步提交接口，示例中的值需替换。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "modeling_cancel",
+    "arguments": {
+      "task_id": "<建模 task_id>"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 modeling_cancel(task_id: str) -> dict
@@ -877,6 +1970,39 @@ modeling_cancel(task_id: str) -> dict
 ## 软 IP（1 个）
 
 ### `design_chip`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `description` | `string` | 是 | — | 模型设计需求（非空字符串），写清电路类型（带通/低通滤波器、天线、负载…）与指标（中心频率、相对带宽、截止频率）。 |
+| `save_path` | `string` | 否 | `""` | 目标文件完整路径（如 D:/soft-ip/PCB.aedt）；留空则落到默认产物目录（<result_dir>/design_chip_<时间戳>.aedt）。 |
+| `freq` | `number / null` | 否 | `null` | 可选中心频率（大于 0 的有限数值，按 GHz 理解）；未提供时服务端按该软 IP 插值范围中点补齐。 |
+| `bandwidth` | `number / null` | 否 | `null` | 可选相对带宽，单位 %（如 5 = 5%）；未提供时同上。注意：部分软 IP 该参数必填（不给会 FAILED「缺少相对带宽」）；超出有效范围也会 FAILED。 |
+| `timeout_seconds` | `integer` | 否 | `600` | 最长等待秒数，默认 600。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "design_chip",
+    "arguments": {
+      "description": "2阶PCB带通",
+      "save_path": "C:/Users/<user>/edi_tmp/chip.aedt",
+      "freq": 16.675535
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.eda.soft_ip import design_chip
@@ -905,6 +2031,34 @@ design_chip(description: str, save_path: str = "", freq: float | None = None,
 
 ### `create_workspace`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `path` | `string` | 是 | — | 工作区目录绝对路径（非空字符串，不是 .epp 文件）。 |
+| `timeout_seconds` | `integer` | 否 | `60` | 最长等待秒数，默认 60。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "create_workspace",
+    "arguments": {
+      "path": "D:/MCP-Sandbox/edi-workspace"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.workspace_ops import create_workspace
 
@@ -921,6 +2075,36 @@ create_workspace(path: str, timeout_seconds: int = 60) -> dict
 ---
 
 ### `switch_workspace`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `path` | `string` | 是 | — | 工作区目录绝对路径（非空字符串）。 |
+| `timeout_seconds` | `integer` | 否 | `60` | 最长等待秒数，默认 60。 |
+
+**请求体示例**
+
+> 此工具可能修改或关闭工程、终止任务或清理进程。请先核对目标和测试环境。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "switch_workspace",
+    "arguments": {
+      "path": "D:/MCP-Sandbox/edi-workspace"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.eda.workspace_ops import switch_workspace
@@ -939,6 +2123,31 @@ switch_workspace(path: str, timeout_seconds: int = 60) -> dict
 
 ### `get_current_workspace_path`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `timeout_seconds` | `integer` | 否 | `60` | 最长等待秒数，默认 60。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "get_current_workspace_path",
+    "arguments": {}
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.workspace_ops import get_current_workspace_path
 
@@ -954,6 +2163,31 @@ get_current_workspace_path(timeout_seconds: int = 60) -> dict
 ---
 
 ### `get_current_workspace_summary`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `timeout_seconds` | `integer` | 否 | `60` | 最长等待秒数，默认 60。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "get_current_workspace_summary",
+    "arguments": {}
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.eda.workspace_ops import get_current_workspace_summary
@@ -983,6 +2217,31 @@ get_current_workspace_summary(timeout_seconds: int = 60) -> dict
 
 ### `list_ideal_components`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `timeout_seconds` | `integer` | 否 | `60` | 最长等待秒数，默认 60。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "list_ideal_components",
+    "arguments": {}
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.schematic_ops import list_ideal_components
 
@@ -998,6 +2257,43 @@ list_ideal_components(timeout_seconds: int = 60) -> dict
 ---
 
 ### `add_ideal_component`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | .epp 工程文件绝对路径。 |
+| `component_type` | `string` | 是 | — | 内置器件类型名，必须来自 list_ideal_components 返回（非空、区分大小写，如 "R"）。 |
+| `position` | `object` | 是 | — | 原理图场景坐标（不是毫米、不是截图像素）。 |
+| `position.x` | `number / null` | 否 | `null` | X 坐标（数值，场景值） |
+| `position.y` | `number / null` | 否 | `null` | Y 坐标（数值，场景值） |
+| `timeout_seconds` | `integer` | 否 | `120` | 最长等待秒数，默认 120。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "add_ideal_component",
+    "arguments": {
+      "project_path": "C:/Users/<user>/EDA-PMDS-Workspace/projects/11/11.epp",
+      "component_type": "P_nToneG",
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.eda.schematic_ops import add_ideal_component
@@ -1018,6 +2314,40 @@ add_ideal_component(project_path: str, component_type: str, position: dict, time
 
 ### `clear_schematic`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | .epp 工程文件绝对路径。 |
+| `confirm_clear` | `boolean` | 否 | `false` | 必须显式传 True 才会执行（双重确认）。 |
+| `timeout_seconds` | `integer` | 否 | `300` | 最长等待秒数，默认 300。 |
+
+**请求体示例**
+
+> 此工具可能修改或关闭工程、终止任务或清理进程。请先核对目标和测试环境。
+
+> 会清空指定工程的原理图。仅对已备份的测试工程使用确认参数。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "clear_schematic",
+    "arguments": {
+      "project_path": "D:/MCP-Sandbox/edi/demo/demo.epp",
+      "confirm_clear": true
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.schematic_ops import clear_schematic
 
@@ -1035,6 +2365,42 @@ clear_schematic(project_path: str, confirm_clear: bool = False, timeout_seconds:
 ---
 
 ### `add_wire`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | .epp 工程文件绝对路径。 |
+| `first_instance_name` | `string` | 是 | — | 第一个器件的实例名（非空字符串）。 |
+| `first_pin_index` | `integer` | 是 | — | 第一个器件的引脚编号（0 开始的整数）。 |
+| `second_instance_name` | `string` | 是 | — | 第二个器件的实例名（非空字符串）。 |
+| `second_pin_index` | `integer` | 是 | — | 第二个器件的引脚编号（0 开始的整数）。 |
+| `timeout_seconds` | `integer` | 否 | `120` | 最长等待秒数，默认 120。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "add_wire",
+    "arguments": {
+      "project_path": "C:/path/11.epp",
+      "first_instance_name": "PORT1",
+      "first_pin_index": 0,
+      "second_instance_name": "AMP1",
+      "second_pin_index": 0
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.eda.schematic_ops import add_wire
@@ -1055,6 +2421,44 @@ add_wire(project_path: str, first_instance_name: str, first_pin_index: int, seco
 
 ### `delete_wire`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | .epp 工程文件绝对路径。 |
+| `first_instance_name` | `string` | 是 | — | 第一个器件的实例名（非空字符串）。 |
+| `first_pin_index` | `integer` | 是 | — | 第一个器件的引脚编号（0 开始的整数）。 |
+| `second_instance_name` | `string` | 是 | — | 第二个器件的实例名（非空字符串）。 |
+| `second_pin_index` | `integer` | 是 | — | 第二个器件的引脚编号（0 开始的整数）。 |
+| `timeout_seconds` | `integer` | 否 | `120` | 最长等待秒数，默认 120。 |
+
+**请求体示例**
+
+> 此工具可能修改或关闭工程、终止任务或清理进程。请先核对目标和测试环境。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "delete_wire",
+    "arguments": {
+      "project_path": "D:/MCP-Sandbox/edi/demo/demo.epp",
+      "first_instance_name": "R1",
+      "first_pin_index": 0,
+      "second_instance_name": "R2",
+      "second_pin_index": 0
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.schematic_ops import delete_wire
 
@@ -1074,6 +2478,61 @@ delete_wire(project_path: str, first_instance_name: str, first_pin_index: int, s
 
 ### `update_schematic_components_transform`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | .epp 工程文件绝对路径。 |
+| `components` | `object[]` | 是 | — | 非空数组，每项 {uuid?, instance_name?, position?, rotation_deg?, mirrored_horizontal?, mirrored_vertical?}。 每项至少提供 uuid 或 instance_name，且至少一个变换字段。 |
+| `components[].uuid` | `string / null` | 否 | `null` | 器件 uuid（与 instance_name 至少给一个） |
+| `components[].instance_name` | `string / null` | 否 | `null` | 器件实例名（如 "R1"）；与 uuid 至少给一个 |
+| `components[].position` | `object / null` | 否 | `null` | 目标绝对坐标 {x, y}；按 12.5 网格吸附 |
+| `components[].position.x` | `number / null` | 否 | `null` | X 坐标（数值，场景值） |
+| `components[].position.y` | `number / null` | 否 | `null` | Y 坐标（数值，场景值） |
+| `components[].rotation_deg` | `integer / number / null` | 否 | `null` | 目标绝对旋转角（度），归一化到 [0, 360)；450 等效 90，-90 等效 270 |
+| `components[].mirrored_horizontal` | `boolean / null` | 否 | `null` | 目标绝对状态：水平镜像 |
+| `components[].mirrored_vertical` | `boolean / null` | 否 | `null` | 目标绝对状态：垂直镜像 |
+| `timeout_seconds` | `integer` | 否 | `120` | 最长等待秒数，默认 120。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "update_schematic_components_transform",
+    "arguments": {
+      "project_path": "C:/Users/<user>/EDI-Workspace/projects/11/11.epp",
+      "components": [
+        {
+          "instance_name": "TermG2",
+          "position": {
+            "x": 1400,
+            "y": 125
+          },
+          "rotation_deg": 90
+        },
+        {
+          "uuid": "11111111-1111-4111-8111-111111111111",
+          "mirrored_horizontal": true
+        },
+        {
+          "instance_name": "SP1",
+          "rotation_deg": 180
+        }
+      ]
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.schematic_ops import update_schematic_components_transform
 
@@ -1092,6 +2551,34 @@ update_schematic_components_transform(project_path: str, components: list[dict],
 
 ### `get_schematic_layout_endpoints`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | .epp 工程文件绝对路径。 |
+| `timeout_seconds` | `integer` | 否 | `120` | 最长等待秒数，默认 120。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "get_schematic_layout_endpoints",
+    "arguments": {
+      "project_path": "D:/MCP-Sandbox/edi/demo/demo.epp"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.schematic_ops import get_schematic_layout_endpoints
 
@@ -1108,6 +2595,67 @@ get_schematic_layout_endpoints(project_path: str, timeout_seconds: int = 120) ->
 返回：`{"success": true, "action": "get", "chains": [{"chain_index": 1, "endpoint_instance_names": [...]}], "total": N, "runnable": true}`。`total` 等于服务端的 `chain_count`，`action` 原样回传，`runnable` 表示「存在可布局链路且每条链路都有端点候选」。`runnable=false` 时一定带 `warning`：有链路缺端点时另带 `chains_without_endpoints`（无候选的 `chain_index` 列表）；`chain_count=0`（原理图没有可布局链路）时 `chains` 为空数组并给出「无法执行 run」的提示。
 
 ### `run_schematic_layout`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | .epp 工程文件绝对路径。 |
+| `chains` | `object[]` | 是 | — | 非空数组，每项 {chain_index: 整数≥1, endpoint_instance_name: 非空字符串}； 必须覆盖全部链路、chain_index 不重复。 |
+| `timeout_seconds` | `integer` | 否 | `300` | 最长等待秒数，默认 300，上限 1800（布局可能较慢）。 |
+
+**请求体示例**
+
+> 此工具可能修改或关闭工程、终止任务或清理进程。请先核对目标和测试环境。
+
+> 示例为单链路工程。多链路时以 get_schematic_layout_endpoints 的结果填全 chains。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "run_schematic_layout",
+    "arguments": {
+      "project_path": "D:/MCP-Sandbox/edi/demo/demo.epp",
+      "chains": [
+        {
+          "chain_index": 1,
+          "endpoint_instance_name": "TermG2"
+        }
+      ]
+    }
+  }
+}
+```
+
+**补充说明**（含公开 schema 未展开的业务字段）
+
+````text
+按指定端点执行原理图优化布局（器件重排布 + 网络重布线 + 保存工程）。
+
+    用法："按这几条链路的端点把原理图布局优化一下"
+
+    先调 get_schematic_layout_endpoints 拿到每条链路的端点候选，再为每条链路指定一个端点，
+    把 {chain_index, endpoint_instance_name} 传进来。chains 必须覆盖原理图全部链路，
+    chain_index 不能重复；端点名称匹配不区分大小写，返回规范实例名。
+
+    Args:
+        project_path: .epp 工程文件绝对路径。
+        chains: 非空数组，每项 {chain_index: 整数≥1, endpoint_instance_name: 非空字符串}；
+            必须覆盖全部链路、chain_index 不重复。
+        timeout_seconds: 最长等待秒数，默认 300，上限 1800（布局可能较慢）。
+
+    Returns:
+        成功时顶层含 chains（每条 {chain_index, endpoint_instance_name} 为实际采用的规范实例名）、
+        total（=chain_count）与 action。gRPC 统一返回结构。
+````
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.eda.schematic_ops import run_schematic_layout
@@ -1131,6 +2679,36 @@ run_schematic_layout(project_path: str, chains: list[dict], timeout_seconds: int
 
 ### `launch_edi`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `edi_path` | `string` | 否 | `""` | EDI.exe 路径，默认使用配置的 EDI_PATH。 |
+| `wait_for_grpc` | `boolean` | 否 | `true` | 是否等待 gRPC 服务端口就绪，默认 True。 |
+| `timeout_seconds` | `integer` | 否 | `30` | 等待 gRPC 就绪的超时秒数，默认 30 秒。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "launch_edi",
+    "arguments": {
+      "wait_for_grpc": true,
+      "timeout_seconds": 30
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.edi_launcher import launch_edi
 
@@ -1148,6 +2726,31 @@ launch_edi(edi_path: str = "", wait_for_grpc: bool = True, timeout_seconds: int 
 ---
 
 ### `get_service_status`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `tool_name` | `string` | 否 | `""` | 留空查询 EDI gRPC 状态。填写已注册工具名时返回 check_tool_readiness 的检查结果。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "get_service_status",
+    "arguments": {}
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.eda.edi_launcher import get_service_status
@@ -1168,6 +2771,33 @@ get_service_status(tool_name: str = "") -> dict
 
 ### `check_tool_readiness`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `tool_name` | `string` | 是 | — | 当前服务注册的准确工具名，例如 run_mixer_simulation 或 cst_solve_async。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "check_tool_readiness",
+    "arguments": {
+      "tool_name": "run_mixer_simulation"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 `check_tool_readiness(tool_name="start_mixer_simulation_async")` 检查当前已注册工具的默认运行条件。混频仿真会检查 EDI gRPC、混频程序、ADS 安装候选和许可是否待确认。异步入口还返回队列占用和上限。HFSS、CST、LASPCEM 和其他工具按照各自的运行依赖检查。
 
 | 顶层 `status` | `ready` | 含义 |
@@ -1180,6 +2810,38 @@ get_service_status(tool_name: str = "") -> dict
 `checks[]` 的单项状态另有 `ok` 和 `info`，并返回原因，适用时带 `path`、`target`、`active`、`limit` 或 `hint`。查询只检查选定工具，读取现场状态并按需探测 EDI 通道，不启动 EDA 软件或求解，不占用求解许可。`run_mixer_simulation` 的工程级检查可继续用 `preflight_mixer_simulation`。
 
 ### `list_simulation_history`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `engine` | `string` | 否 | `""` | 引擎名称，留空返回当前可见的全部引擎：edi、hfss、cst、laspcem、mixer。；可选 `""`、`"edi"`、`"hfss"`、`"cst"`、`"laspcem"`、`"mixer"` |
+| `status` | `string` | 否 | `""` | 留空不限。支持 QUEUED、SUBMITTING、ACCEPTED、RUNNING、SUCCEEDED、FAILED、CANCELLED、TIMEOUT、UNKNOWN、QUEUE_INTERRUPTED、TRACKING_INTERRUPTED。 |
+| `task_id` | `string` | 否 | `""` | 可选，只查与此 ID 精确匹配的任务。 |
+| `limit` | `integer` | 否 | `20` | 每页条数，1–100，默认 20。 |
+| `offset` | `integer` | 否 | `0` | 跳过的条数，默认 0，从最近提交的任务开始。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "list_simulation_history",
+    "arguments": {
+      "engine": "mixer",
+      "limit": 10
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 list_simulation_history(engine="", status="", task_id="", limit=20, offset=0)
@@ -1203,6 +2865,38 @@ list_simulation_history(engine="", status="", task_id="", limit=20, offset=0)
 ---
 
 ### `get_service_logs`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `lines` | `integer` | 否 | `50` | 返回最后 N 行（默认 50，范围 1-500）。 |
+| `keyword` | `string` | 否 | `""` | 关键词过滤（空则不过滤，大小写不敏感）。 |
+| `level` | `string` | 否 | `""` | 日志级别过滤（DEBUG / INFO / WARN / ERROR，空则不过滤）。 |
+| `source` | `string` | 否 | `"edi"` | `edi`（EDI 客户端日志，默认）或 `mcp`（MCP 服务日志）。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "get_service_logs",
+    "arguments": {
+      "source": "mcp",
+      "lines": 30,
+      "level": "WARN"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.eda.edi_launcher import get_service_logs
@@ -1246,6 +2940,35 @@ get_service_logs(lines: int = 50, keyword: str = "", level: str = "", source: st
 
 ### `open_hfss_project`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | .aedt 项目文件绝对路径。 |
+| `aedt_path` | `string` | 否 | `""` | AEDT（ansysedt.exe）路径，默认自动检测。 |
+| `timeout_seconds` | `integer` | 否 | `30` | 等待工程打开的超时秒数，默认 30（1-300）。到点后还会再核 3 次（间隔 2s）， 期间打开则回 `status="opened_after_timeout"`。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "open_hfss_project",
+    "arguments": {
+      "project_path": "C:/Users/<user>/Desktop/demo.aedt"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.ansys.project_manage import open_hfss_project
 
@@ -1263,6 +2986,41 @@ open_hfss_project(project_path: str, aedt_path: str = "", timeout_seconds: int =
 返回：`{"success": true, "status": "opened/already_open", "project_opened": true, "method": "com/subprocess", "duration_s": 1.2}`；失败 `{"success": false, "status": "invalid_path"/"aedt_not_found"/"project_locked"/"com_open_failed", "message": "..."}`
 
 ### `close_hfss_project`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_name` | `string` | 否 | `""` | 项目名，为空关闭活动项目。 |
+| `project_path` | `string` | 否 | `""` | 项目路径，用于只读检测与锁清理（为空时从 COM 的 `GetPath()` 回填）。 |
+| `save_before_close` | `boolean` | 否 | `false` | 关闭前保存（只读工程会跳过并告警）。 |
+
+**请求体示例**
+
+> 此工具可能修改或关闭工程、终止任务或清理进程。请先核对目标和测试环境。
+
+> 示例关闭指定测试工程且不保存。执行前确认未保存改动已妥善处理。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "close_hfss_project",
+    "arguments": {
+      "project_name": "demo",
+      "project_path": "D:/MCP-Sandbox/hfss/demo.aedt",
+      "save_before_close": false
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.ansys.project_manage import close_hfss_project
@@ -1291,6 +3049,40 @@ close_hfss_project(project_name: str = "", project_path: str = "", save_before_c
 
 ### `quit_aedt`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `force` | `boolean` | 否 | `false` | True = 直接 `taskkill /F`（丢未保存改动、关掉该实例所有工程）；需配合 `confirm`。 |
+| `confirm` | `boolean` | 否 | `false` | 二次确认闸门；`force=True` 或「目标 AEDT 不是本服务启动的」时必须为 True。 |
+| `timeout_seconds` | `integer` | 否 | `10` | 等待 AEDT 退出的秒数，默认 10（5–120）。被 COM 挡住时 AEDT 不会自己退， 等满即自动强杀；嫌慢可再调小。 |
+
+**请求体示例**
+
+> 此工具可能修改或关闭工程、终止任务或清理进程。请先核对目标和测试环境。
+
+> 此示例适用于由服务启动的 AEDT。退出影响该 AEDT 实例中的所有工程。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "quit_aedt",
+    "arguments": {
+      "force": false,
+      "confirm": false
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.ansys.project_manage import quit_aedt
 
@@ -1317,6 +3109,34 @@ quit_aedt(force: bool = False, confirm: bool = False, timeout_seconds: int = 10)
 
 ### `launch_aedt`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `aedt_path` | `string` | 否 | `""` | AEDT（ansysedt.exe）路径，默认自动检测（注册表/默认目录）。 |
+| `timeout_seconds` | `integer` | 否 | `30` | 等待 COM 就绪的超时秒数，默认 30（1-120）。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "launch_aedt",
+    "arguments": {
+      "timeout_seconds": 30
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.ansys.project_manage import launch_aedt
 
@@ -1338,6 +3158,29 @@ launch_aedt(aedt_path: str = "", timeout_seconds: int = 30) -> dict
 
 ### `get_hfss_project_info`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+无工具参数，发送 `"arguments": {}` 即可。
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "get_hfss_project_info",
+    "arguments": {}
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.ansys.project_manage import get_hfss_project_info
 
@@ -1357,6 +3200,42 @@ get_hfss_project_info() -> dict
 （错误响应里 `com_reason` / `modal_dialogs` / `curver_version` 等附加字段统一在 `details` 下）。
 
 ### `export_hfss_snp`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | .aedt 项目文件绝对路径。 |
+| `design_name` | `string` | 是 | — | HFSS 设计名（如 "HFSSDesign1"）。 |
+| `setup_name` | `string` | 是 | — | Analysis Setup 名（如 "Setup1"）。 |
+| `sweep_name` | `string` | 否 | `"Sweep"` | 扫频名（如 "Sweep"）。必填：AEDT 2020 的自适应解 （"Setup : LastAdaptive"）导出不稳定，传空会直接报错。 |
+| `output_path` | `string` | 否 | `""` | 输出路径；留空则落到默认产物目录（<result_dir>/export_hfss_snp_<时间戳>.sNp， 与 export_laspcem_snp / cst_export_snp 口径一致）。 |
+| `port_count` | `integer` | 否 | `0` | 端口数（决定 .sNp 后缀）；0 = 自动探测，探测失败按 2。 |
+| `overwrite` | `boolean` | 否 | `false` | 显式给定的 output_path 已存在时是否允许覆盖，默认 False （返回 `OUTPUT_ALREADY_EXISTS`；之前是静默覆盖）。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "export_hfss_snp",
+    "arguments": {
+      "project_path": "D:/MCP-Sandbox/hfss/demo.aedt",
+      "design_name": "HFSSDesign1",
+      "setup_name": "Setup1",
+      "sweep_name": "Sweep"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.ansys.run_analysis import export_hfss_snp
@@ -1392,6 +3271,41 @@ export_hfss_snp(project_path, design_name, setup_name, sweep_name="Sweep",
 
 ### `start_hfss_analysis_async`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | .aedt 项目文件绝对路径。 |
+| `design_name` | `string` | 是 | — | HFSS 设计名（如 "HFSSDesign1"）。 |
+| `setup_name` | `string` | 是 | — | 该设计下的 Analysis Setup 名（如 "Setup1"）。 |
+| `save_before_run` | `boolean` | 否 | `true` | 求解前是否保存工程，默认 True。 |
+| `close_aedt_when_done` | `boolean` | 否 | `true` | 求解结束后是否退出 AEDT 进程，默认 True。连续跑多个 setup 时传 False 可以复用同一个 AEDT（省掉每次 ~27s 冷启动）。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "start_hfss_analysis_async",
+    "arguments": {
+      "project_path": "D:/MCP-Sandbox/hfss/demo.aedt",
+      "design_name": "HFSSDesign1",
+      "setup_name": "Setup1",
+      "save_before_run": false,
+      "close_aedt_when_done": false
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.ansys.run_analysis import start_hfss_analysis_async
 
@@ -1424,6 +3338,38 @@ start_hfss_analysis_async(project_path: str, design_name: str, setup_name: str,
 返回：`{"success": true, "task_id": "hfss-xxx", "status": "QUEUED", ...}`；失败 `{"success": false, "status": "aedt_not_running"/"project_not_open"/"design_not_found"/"setup_not_found"/"analysis_busy"}`
 
 ### `get_hfss_analysis_status`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `task_id` | `string` | 是 | — | start_hfss_analysis_async 返回的 task_id。 |
+| `refresh_from_aedt` | `boolean` | 否 | `false` | 是否实时访问 AEDT 刷新仿真运行状态，默认 False。 |
+| `wait_seconds` | `integer` | 否 | `0` | 阻塞等待上限（秒），默认 0 = 立即返回；会被 clamp 到 [0, 120]。 短任务（已完成的仿真）可以一次拿到终态；长仿真仍应轮询。 |
+
+**请求体示例**
+
+> `task_id` 取自对应的异步提交接口，示例中的值需替换。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "get_hfss_analysis_status",
+    "arguments": {
+      "task_id": "<HFSS 求解 task_id>",
+      "wait_seconds": 0
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.ansys.run_analysis import get_hfss_analysis_status
@@ -1467,6 +3413,38 @@ get_hfss_analysis_status(task_id: str, refresh_from_aedt: bool = False,
 - 任务不存在：`{"success": false, "error_code": "TASK_NOT_FOUND", "status": "UNKNOWN"}`。
 
 ### `get_hfss_solve_logs`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `task_id` | `string` | 是 | — | start_hfss_analysis_async 返回的 task_id。 |
+| `wait_seconds` | `integer` | 否 | `0` | 阻塞等待上限（秒），默认 0 = 立即返回；clamp 到 [0, 120]。 仅当任务仍在 RUNNING 且还没有任何消息时才等；一旦有内容、或任务结束就提前返回。 |
+| `max_messages` | `integer` | 否 | `200` | 返回最近多少条，默认 200；0 = 全部（`message_total` 是总数， 截断时 `messages_truncated=true`）。 |
+
+**请求体示例**
+
+> `task_id` 取自对应的异步提交接口，示例中的值需替换。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "get_hfss_solve_logs",
+    "arguments": {
+      "task_id": "<HFSS 求解 task_id>",
+      "max_messages": 50
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.ansys.run_analysis import get_hfss_solve_logs
@@ -1512,6 +3490,29 @@ get_hfss_solve_logs(task_id: str, wait_seconds: int = 0, max_messages: int = 200
 
 ### `hfss_task_list`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+无工具参数，发送 `"arguments": {}` 即可。
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "hfss_task_list",
+    "arguments": {}
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.ansys.tasks import hfss_task_list
 
@@ -1525,6 +3526,35 @@ hfss_task_list() -> dict
 ---
 
 ### `hfss_task_cancel`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `task_id` | `string` | 是 | — | hfss_task_list 或 start_hfss_analysis_async 返回的 task_id。 |
+
+**请求体示例**
+
+> `task_id` 取自对应的异步提交接口，示例中的值需替换。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "hfss_task_cancel",
+    "arguments": {
+      "task_id": "<HFSS 求解 task_id>"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.ansys.tasks import hfss_task_cancel
@@ -1560,6 +3590,33 @@ hfss_task_cancel(task_id: str) -> dict
 
 ### `cst_solve_async`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `model_path` | `string` | 是 | — | .cst 模型文件绝对路径。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "cst_solve_async",
+    "arguments": {
+      "model_path": "C:/Users/<user>/Desktop/CST/demo_horn_24GHz.cst"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.cst import cst_solve_async
 
@@ -1575,6 +3632,37 @@ cst_solve_async(model_path: str) -> dict
 返回：`{"success": true, "task_id": "cst-a1b2...", "status": "QUEUED"}`；队列满 `{"success": false, "error_code": "CST_QUEUE_FULL"}`。
 
 ### `cst_solve_query`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `task_id` | `string` | 是 | — | cst_solve_async 返回的 task_id。 |
+| `wait_seconds` | `integer` | 否 | `0` | 阻塞等待上限（秒），默认 0 = 立即返回；会被 clamp 到 [0, 120]。 短任务（导出、已完成的求解）可以用它一次拿到终态；长求解仍应轮询。 |
+
+**请求体示例**
+
+> `task_id` 取自对应的异步提交接口，示例中的值需替换。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "cst_solve_query",
+    "arguments": {
+      "task_id": "<CST 求解 task_id>",
+      "wait_seconds": 0
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.cst import cst_solve_query
@@ -1592,6 +3680,37 @@ cst_solve_query(task_id: str, wait_seconds: int = 0) -> dict
 返回（完成）：`{"success": true, "completed": true, "status": "SUCCEEDED", "model_path": "C:/.../xxx.cst"}`；运行中 `{"success": true, "completed": false, "status": "RUNNING"}`；失败 `{"success": false, "error_code": "CST_SOLVE_FAILED"}`。
 
 ### `cst_export_snp`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `model_path` | `string` | 是 | — | .cst 模型文件绝对路径（需已求解，存在 S 参数结果）。 |
+| `output_dir` | `string` | 否 | `""` | 导出目录；空则落到默认产物目录（<result_dir>/cst_export_snp_<时间戳>/）。 |
+| `port_count` | `integer / null` | 否 | `null` | 端口数（None 则自动从结果推断）。 |
+| `ref_z` | `number` | 否 | `50.0` | 端口参考阻抗 Ω，写入 Touchstone 文件头 R 行；模型端口非 50Ω 时传对应值，默认 50。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "cst_export_snp",
+    "arguments": {
+      "model_path": "D:/MCP-Sandbox/cst/demo.cst",
+      "ref_z": 50
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.cst import cst_export_snp
@@ -1612,6 +3731,34 @@ cst_export_snp(model_path: str, output_dir: str = "", port_count: int | None = N
 
 ### `cst_export_farfield`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `model_path` | `string` | 是 | — | .cst 模型文件绝对路径（模型需配置 farfield 监视器）。 |
+| `output_dir` | `string` | 否 | `""` | 导出目录；空则落到默认产物目录（<result_dir>/cst_export_farfield_<时间戳>/）。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "cst_export_farfield",
+    "arguments": {
+      "model_path": "D:/MCP-Sandbox/cst/demo.cst"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.cst import cst_export_farfield
 
@@ -1628,6 +3775,37 @@ cst_export_farfield(model_path: str, output_dir: str = "") -> dict
 返回：`{"success": true, "task_id": "cst-a1b2...", "status": "QUEUED"}`；队列满 `{"success": false, "error_code": "CST_QUEUE_FULL"}`。
 
 ### `cst_export_farfield_query`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `task_id` | `string` | 是 | — | cst_export_farfield 返回的 task_id。 |
+| `wait_seconds` | `integer` | 否 | `0` | 阻塞等待上限（秒），默认 0 = 立即返回；会被 clamp 到 [0, 120]。 短任务（导出）可以一次拿到终态。 |
+
+**请求体示例**
+
+> `task_id` 取自对应的异步提交接口，示例中的值需替换。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "cst_export_farfield_query",
+    "arguments": {
+      "task_id": "<CST 远场导出 task_id>",
+      "wait_seconds": 0
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.cst import cst_export_farfield_query
@@ -1648,6 +3826,33 @@ cst_export_farfield_query(task_id: str, wait_seconds: int = 0) -> dict
 
 ### `cst_open_project`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `model_path` | `string` | 是 | — | .cst 模型文件绝对路径（归档文件也行）。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "cst_open_project",
+    "arguments": {
+      "model_path": "D:/MCP-Sandbox/cst/demo.cst"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 打开并保存 CST 模型（= 解包归档文件），不求解。
 
 ```python
@@ -1662,6 +3867,33 @@ example: `{"model_path": "<string>"}`
 
 ### `cst_get_model_info`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `model_path` | `string` | 是 | — | .cst 模型文件绝对路径。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "cst_get_model_info",
+    "arguments": {
+      "model_path": "D:/MCP-Sandbox/cst/demo.cst"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 只读查看 CST 模型状态：是否已解、是否解包、端口数、远场监视器有无。
 
 ```python
@@ -1675,6 +3907,34 @@ cst_get_model_info(model_path: string) -> dict
 example: `{"model_path": "<string>"}`
 
 ### `cst_scan_folder`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `folder_path` | `string` | 是 | — | 要扫描的目录绝对路径，或单个 .cst 文件绝对路径。 |
+| `timeout_seconds` | `integer` | 否 | `120` | 单模型体检超时（秒），默认 120。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "cst_scan_folder",
+    "arguments": {
+      "folder_path": "D:/MCP-Sandbox/cst"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 批量体检 .cst 模型（传目录扫全部，或传单个文件只扫那一个；只读、不解算、不开会话），一次返回求解/端口/监视器状态。
 
@@ -1691,6 +3951,33 @@ example: `{"folder_path": "<string>"}`
 
 ### `cst_list_results`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `model_path` | `string` | 是 | — | .cst 模型文件绝对路径。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "cst_list_results",
+    "arguments": {
+      "model_path": "D:/MCP-Sandbox/cst/demo.cst"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 列出 CST 模型结果树里的全部条目（S 参数 / 远场等）与监视器。
 
 ```python
@@ -1704,6 +3991,36 @@ cst_list_results(model_path: string) -> dict
 example: `{"model_path": "<string>"}`
 
 ### `cst_plot_farfield`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `txt_path` | `string` | 是 | — | 远场 txt 绝对路径（cst_export_farfield 返回的 farfield_txts 之一）。 |
+| `cut` | `string` | 否 | `"phi=0"` | 切面，格式 phi=0 或 theta=0（默认 phi=0）。 |
+| `output_dir` | `string` | 否 | `""` | 图片输出目录；空则落到默认产物目录（<result_dir>/cst_plot_farfield_<时间戳>/）。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "cst_plot_farfield",
+    "arguments": {
+      "txt_path": "D:/MCP-Sandbox/artifacts/farfield.txt",
+      "cut": "phi=0"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 把 CST 远场 ASCII .txt 画成方向图（极坐标切面 + 直角曲线各一张 PNG）。
 
@@ -1721,6 +4038,29 @@ example: `{"txt_path": "<string>"}`
 
 ### `cst_task_list`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+无工具参数，发送 `"arguments": {}` 即可。
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "cst_task_list",
+    "arguments": {}
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 列出当前所有 CST 异步任务（求解 / 导出）及状态。
 
 ```python
@@ -1728,6 +4068,37 @@ cst_task_list() -> dict
 ```
 
 ### `cst_task_cancel`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `task_id` | `string` | 是 | — | cst_task_list 或各 cst_*_async 返回的 task_id。 |
+
+**请求体示例**
+
+> 此工具可能修改或关闭工程、终止任务或清理进程。请先核对目标和测试环境。
+
+> `task_id` 取自对应的异步提交接口，示例中的值需替换。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "cst_task_cancel",
+    "arguments": {
+      "task_id": "<CST 任务 task_id>"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ⚠️ 取消一个 CST 异步任务（会终止运行中的求解）。
 
@@ -1768,6 +4139,31 @@ example: `{"task_id": "<string>"}`
 
 ### `launch_laspcem`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `laspcem_path` | `string` | 否 | `""` | laspcem.exe 路径，默认自动检测（LASPCEM_PATH → 注册表卸载项 → 注册表 .sem 关联）。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "launch_laspcem",
+    "arguments": {}
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.laspcem.launcher import launch_laspcem
 
@@ -1783,6 +4179,36 @@ launch_laspcem(laspcem_path: str = "") -> dict
 返回：`{"success": true, "started": bool, "already_running": bool, "exe": "...", "message": "..."}`。
 
 ### `open_laspcem_project`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `sem_path` | `string` | 是 | — | .sem 工程文件绝对路径。 |
+| `laspcem_path` | `string` | 否 | `""` | laspcem.exe 路径，默认自动检测。 |
+| `force_new_instance` | `boolean` | 否 | `false` | 该工程已在某实例中打开时也强制再起一个新实例（默认 False）。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "open_laspcem_project",
+    "arguments": {
+      "sem_path": "D:/MCP-Sandbox/laspcem/demo.sem",
+      "force_new_instance": false
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.laspcem.launcher import open_laspcem_project
@@ -1803,6 +4229,39 @@ open_laspcem_project(sem_path: str, laspcem_path: str = "", force_new_instance: 
 > 新起实例后会等 **3 s** 复查存活：进程已退出 ⇒ `LAUNCH_EXITED`（带 `pid`/`exit_code`），不再"起了就当打开了"。这个校验只覆盖 3 s，之后自退仍无感知。
 
 ### `close_laspcem_project`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `sem_path` | `string` | 是 | — | .sem 工程文件绝对路径。**不要求文件仍然存在** —— 工程被删/改名后 LASPCEM 实例的 cmdline 仍可能指向原路径，这种残留更要能关掉。 |
+| `force` | `boolean` | 否 | `false` | True 时 terminate 超时后再 kill；默认只 terminate 并等 5 s。 |
+| `include_script_sessions` | `boolean` | 否 | `false` | True 时把 `laspcem.exe /session <脚本>` 起的实例也算进来。 这类实例 cmdline 里只有脚本路径、没有 .sem（服务端求解/导出就是这么起的）， 按工程路径匹配不到，实测只能强杀。默认 False = 不动它们（避免误关 别人手工开的窗口）。 |
+
+**请求体示例**
+
+> 此工具可能修改或关闭工程、终止任务或清理进程。请先核对目标和测试环境。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "close_laspcem_project",
+    "arguments": {
+      "sem_path": "D:/MCP-Sandbox/laspcem/demo.sem",
+      "force": false,
+      "include_script_sessions": false
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 关闭在 LASPCEM 中打开某个 `.sem` 的 GUI 实例（等价于关窗口）。
 
@@ -1922,6 +4381,39 @@ laspcem_task_list() -> dict
 
 ### `laspcem_cleanup_orphans`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `sem_path` | `string` | 否 | `""` | 只清理这个工程的残留；留空 = 清理所有「能判定归属、且不属于在跑任务」的进程。 |
+| `dry_run` | `boolean` | 否 | `false` | True 只报告要杀谁、不动手（建议先跑一次看清）。 |
+| `include_unattributed` | `boolean` | 否 | `false` | True 时连**判定不出归属**的 `laspcem.exe` 也清（cmdline 里没有 工程路径的实例，例如 `open_laspcem_project` 起的、LASPCEM re-exec 后丢掉参数的）。 默认 False：用户自己 File→Open 打开的窗口 cmdline 同样是纯 `laspcem.exe`， 默认保守跳过；确认没有人工窗口时再开这个开关。 |
+
+**请求体示例**
+
+> 此请求只预览该测试工程的残留进程，dry_run=true 不终止进程。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "laspcem_cleanup_orphans",
+    "arguments": {
+      "sem_path": "D:/MCP-Sandbox/laspcem/demo.sem",
+      "dry_run": true,
+      "include_unattributed": false
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 服务重启/强杀后内存任务表已丢失（`laspcem_task_cancel` 拿不到 task_id），残留的 GUI / `mpiexec` /
 `phofem` / `hydra_pmi_proxy` 会一直占 CPU 和结果目录句柄。本工具按**工程归属**定位并终止它们。
 
@@ -1954,6 +4446,69 @@ laspcem_cleanup_orphans(sem_path: str = "", dry_run: bool = False,
 **不会误杀活任务**：属于 `active_sems`（有未结束后台任务）的工程一律跳过，要停走 `laspcem_task_cancel`。
 
 ### `export_laspcem_snp`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `sem_path` | `string` | 是 | — | .sem 工程文件绝对路径。 |
+| `output_path` | `string` | 否 | `""` | 输出路径（可写 .s2p/.sNp）；空则落到默认产物目录。实际后缀由端口数决定。 |
+| `setup_name` | `string` | 否 | `""` | setup 名；默认从 .sem 探测（求解过的是 Setup1(FEM) 这种，带算法后缀）。 |
+| `solution_name` | `string` | 否 | `""` | 解名称；默认 = 算法_<setup 基名>（如 FEM_Setup1）。 |
+| `sweeping_parameters` | `object<string, any[]>` | 否 | — | 扫参变量，形如 {"L1": ["nominal", 140, 150]}；不传则按工程变量取标称值 |
+| `timeout_seconds` | `integer` | 否 | `120` | 导出阶段最长等待秒数，默认 120（正常 8–11 s；旧默认 600 与 MCP 客户端 超时同值，会让调用方先超时、拿不到工具自己的错误码）。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "export_laspcem_snp",
+    "arguments": {
+      "sem_path": "D:/MCP-Sandbox/laspcem/demo.sem"
+    }
+  }
+}
+```
+
+**补充说明**（含公开 schema 未展开的业务字段）
+
+````text
+导出 .sem 工程的 S 参数为 Touchstone 文件（后缀按端口数落成标准 .s<S>p）。
+
+    **只导已求解的工程**：没求解就立刻返回 `SOLVE_REQUIRED`（不起 GUI、不阻塞），
+    提示调用方提交 `run_laspcem_solve_async(then_export=True)` —— 求解与导出由服务端串起来。
+    产物按端口数命名（2 端口 → `.s2p`）。LASPCEM 自己会把请求名里的 "snp" 替成 "s2p"、
+    扩展名却留 `.sNp`，所以导出成功后工具会把它改名成标准 `.s2p/.s4p`（原路径记在 `renamed_from`）。
+
+    ⚠️ 不做「强制重解」：LASPCEM 对模型未变化的工程会跳过重算，这是正常行为。
+    需要重算就让模型真的变化（改变量/几何）。
+
+    用法：导出这个工程的 S 参数；把 C:/demo.sem 的 S 参数导成 Touchstone
+
+    Args:
+        sem_path: .sem 工程文件绝对路径。
+        output_path: 输出路径（可写 .s2p/.sNp）；空则落到默认产物目录。实际后缀由端口数决定。
+        setup_name: setup 名；默认从 .sem 探测（求解过的是 Setup1(FEM) 这种，带算法后缀）。
+        solution_name: 解名称；默认 = 算法_<setup 基名>（如 FEM_Setup1）。
+        sweeping_parameters: 扫参变量 {变量名: ['nominal',...]}，默认按工程变量取标称值。
+        timeout_seconds: 导出阶段最长等待秒数，默认 120（正常 8–11 s；旧默认 600 与 MCP 客户端
+            超时同值，会让调用方先超时、拿不到工具自己的错误码）。
+
+    Returns:
+        {"success": True, "output_path": "...s2p", "requested_output_path": "...",
+         "exported": True, "setup_name": "Setup1(FEM)", "solution_name": "FEM_Setup1",
+         "solved_first": bool, "attempts": ["export-only"], "script_exit_code": int,
+         "warning"/"note": str, "message": "..."}
+````
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 > **只导已求解的工程**：没求解就立刻返回 `SOLVE_REQUIRED`（0.1 s，不起 GUI、不阻塞）。
 > 要"先求解再导出"，用 `run_laspcem_solve_async(…, then_export=True)`，服务端会自动串起来。
@@ -2001,6 +4556,39 @@ export_laspcem_snp(sem_path: str, output_path: str = "", setup_name: str = "", s
 
 ### `build_laspcem_report`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `sem_path` | `string` | 是 | — | .sem 工程文件绝对路径。 |
+| `setup_name` | `string` | 否 | `""` | setup 名；默认从 .sem 自动探测（求解过的是 Setup1(FEM) 这种）。 |
+| `report_name` | `string` | 否 | `"Sparameter_1"` | 报告名，默认 "Sparameter_1"。 |
+| `solution_name` | `string` | 否 | `""` | 解名称；默认 = 算法_<setup 基名>（如 FEM_Setup1）。 |
+| `timeout_seconds` | `integer` | 否 | `600` | 建报告阶段最长等待秒数，默认 600。 |
+| `port_count` | `integer` | 否 | `0` | 端口数（决定画哪些 S(i,j)）；0 = 自动（看同目录 Touchstone 后缀，兜底 2）。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "build_laspcem_report",
+    "arguments": {
+      "sem_path": "D:/MCP-Sandbox/laspcem/demo.sem",
+      "report_name": "PostmanSParameters"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 > 同导出：**只对已求解工程生效**，未求解立刻 `SOLVE_REQUIRED`；
 > 要"先求解再建报告"，用 `run_laspcem_solve_async(…, then_report=True)`。
 
@@ -2040,6 +4628,47 @@ build_laspcem_report(sem_path: str, setup_name: str = "", report_name: str = "Sp
 仍未见改写）、`SOLVE_REQUIRED`（工程未求解）、`PROJECT_IN_USE`、`SETUP_NOT_FOUND`。
 
 ### `import_aedt_as_sem`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `aedt_path` | `string` | 是 | — | 源 `.aedt` 文件绝对路径。 |
+| `output_dir` | `string` | 否 | `""` | `.sem` 输出目录，默认与 `.aedt` 同目录。 |
+| `ansys_version` | `string` | 否 | `"2020.2"` | 源文件 ANSYS 版本，默认 "2020.2"。 |
+| `with_geometry_parameters` | `boolean` | 否 | `true` | 是否带上几何参数（默认 True）。 |
+| `delete_operand_parts` | `boolean` | 否 | `true` | 是否删除布尔运算的 operand 体（默认 True）。 |
+| `delete_coordinate_systems` | `boolean` | 否 | `false` | 是否删除坐标系（默认 False）。 |
+| `background` | `boolean` | 否 | `true` | 后台导入（异步，默认 True）。 |
+| `compatible` | `boolean` | 否 | `true` | 兼容模式（默认 True）。 |
+| `timeout_seconds` | `integer` | 否 | `900` | 等 `.sem` 出现的最长秒数，默认 900。 |
+| `settle_seconds` | `integer` | 否 | `8` | 多设计导出的收尾窗口：出现过 .sem 后连续这么多秒没有新 design 落地才算导完 （默认 8 s；单个 design 的 aedt 也可以传 0 求最快返回）。 |
+| `expected_designs` | `integer` | 否 | `0` | 该 `.aedt` 有几个 design；0 = 自动从 `.aedt` 里扫（启发式，二进制文件靠 ASCII 串数 `DesignName`，可能数错）。确认过个数就直接传，返回体 `design_count_source` 会标明用的是 `caller` 还是 `aedt_scan`。 **多设计**：一次 Import 会把 aedt 里**所有 design** 都导成各自的 `.sem` （实测 5 个 design 8 秒内连出 5 份），全部产物在 `sem_paths` 里，`sem_path` 是第一个。 |
+
+**请求体示例**
+
+> 将 ansys_version 改为源 AEDT 文件对应的版本。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "import_aedt_as_sem",
+    "arguments": {
+      "aedt_path": "D:/MCP-Sandbox/hfss/demo.aedt",
+      "output_dir": "D:/MCP-Sandbox/laspcem",
+      "ansys_version": "2020.2"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.laspcem.launcher import import_aedt_as_sem
@@ -2084,6 +4713,33 @@ import_aedt_as_sem(aedt_path: str, output_dir: str = "", ansys_version: str = "2
 - 失败码：`IMPORT_NO_OUTPUT`（没产出 `.sem`）、`INVALID_PATH`、`IMPORT_FAILED`。
 
 ### `get_laspcem_setup`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `sem_path` | `string` | 是 | — | .sem 工程文件绝对路径。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "get_laspcem_setup",
+    "arguments": {
+      "sem_path": "D:/MCP-Sandbox/laspcem/demo.sem"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 > 除求解设置外，还回传**工程状态三态**与结果目录审计（只读）：
 > `state` = `solved_ok`（解记录+结果都在，可直接导出）/ `results_missing`（有解记录但结果被删，
@@ -2165,6 +4821,45 @@ LASPCEM `D:\LASPCEM_2026\bin\laspcem.exe`。
 
 ### `run_laspcem_solve_async`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `sem_path` | `string` | 是 | — | `.sem` 工程绝对路径。 |
+| `setup_name` | `string` | 否 | `""` | 求解 setup 名；留空自动探测。传错名字会**立刻**返回 SETUP_NOT_FOUND（不进队列）。 |
+| `timeout_seconds` | `integer` | 否 | `7200` | 求解超时（后台线程内生效）。 |
+| `stall_seconds` | `integer` | 否 | `900` | 卡死判定：求解器还在、但日志/工程文件这么久没写入 ⇒ SOLVE_STALLED；0 = 关闭。 CPU 满烧但零 I/O（自旋/MPI 死等）也算卡死，判据见 file_quiet_seconds。 |
+| `file_quiet_seconds` | `integer` | 否 | `300` | CPU 在涨但文件这么久（默认 300 s）没写 ⇒ 开始怀疑自旋，累计到 stall_seconds 判 `cpu_spin_no_io`。调小更早发现卡死，调大更宽容（长模态/超大网格）。 |
+| `then_export` | `boolean` | 否 | `false` | 求解完成后自动导出 sNp（服务端执行，结果在 `export_result`）。 |
+| `then_report` | `boolean` | 否 | `false` | 求解完成后自动建报告（结果在 `report_result`）。 |
+| `export_path` | `string` | 否 | `""` | 指定 sNp 输出路径；留空落到默认产物目录（<result_dir>/export_laspcem_snp_<时间戳>.sNp，实际后缀按端口数 .s2p/.s4p）。 |
+| `report_name` | `string` | 否 | `"Sparameter_1"` | 报告名，默认 Sparameter_1。 |
+| `port_count` | `integer` | 否 | `0` | 报告曲线端口数；0 = 自动（按 sNp 后缀推断，兜底 2）。 |
+| `retry_on_early_exit` | `boolean` | 否 | `true` | 求解器在自适应阶段被提前终止（`SOLVER_EXITED_EARLY`）时自动重跑 （默认 True）。实测这类中断模型/设置都没有报错，重跑通常能过。 |
+| `retry_attempts` | `integer` | 否 | `2` | 最多重跑几次（默认 2，合计最多 3 次）。实测同一工程可能连续失败两次， 所以别设成 1。返回体 `solve_attempts` 是实际次数，`solve_result.attempts_history` 是触发重试的每次失败摘要（阶段/轮数/产物数/当时命令行；不含最终一次，最终结果见 `solve_result` 本身）。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "run_laspcem_solve_async",
+    "arguments": {
+      "sem_path": "D:/MCP-Sandbox/laspcem/demo.sem",
+      "then_export": true
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 提交 LASPCEM 求解任务（异步，立即返回 task_id）
 
 ```python
@@ -2189,6 +4884,45 @@ run_laspcem_solve_async(sem_path: string, setup_name: string = "", timeout_secon
 example: `{"sem_path": "<string>", "then_export": true}`
 
 ### `run_laspcem_solve_batch_async`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `sem_paths` | `string[]` | 是 | — | `.sem` 绝对路径列表（≥1，重复项自动去重）。 |
+| `setup_name` | `string` | 否 | `""` | setup 名；留空各自自动探测。显式传时**每个**工程都必须有这个 setup，否则立刻报错。 |
+| `then_export` | `boolean` | 否 | `true` | 每个工程求解完成后自动导出 sNp（默认 True）。 |
+| `export_dir` | `string` | 否 | `""` | sNp 输出目录；空 = 默认产物目录。非空时文件名取 `<sem 文件名>.s<N>p`。 |
+| `timeout_seconds` | `integer` | 否 | `7200` | 单个工程求解超时。 |
+| `stall_seconds` | `integer` | 否 | `900` | 单个工程卡死判定（0 = 关闭）。 |
+| `file_quiet_seconds` | `integer` | 否 | `300` | CPU 在涨但文件这么久没写 ⇒ 开始算自旋，累计到 stall_seconds 判卡死。 |
+| `retry_on_early_exit` | `boolean` | 否 | `true` | 求解器在自适应阶段被提前终止（SOLVER_EXITED_EARLY）时自动重跑。 |
+| `retry_attempts` | `integer` | 否 | `2` | 最多重跑几次（默认 2，合计最多 3 次），策略同 run_laspcem_solve_async。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "run_laspcem_solve_batch_async",
+    "arguments": {
+      "sem_paths": [
+        "D:/MCP-Sandbox/laspcem/demo.sem",
+        "D:/MCP-Sandbox/laspcem/demo2.sem"
+      ],
+      "then_export": true
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 批量求解 + 导出：一次提交多个 `.sem`（典型来源是 `import_aedt_as_sem` 对多 design 的 `.aedt` 返回的 `sem_paths`），串行跑完逐个出 sNp。
 
@@ -2227,6 +4961,37 @@ run_laspcem_solve_batch_async(sem_paths: list[string], setup_name: string = "", 
 
 ### `laspcem_solve_query`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `task_id` | `string` | 是 | — | run_laspcem_solve_async 返回的 task_id。 |
+| `wait_seconds` | `integer` | 否 | `0` | 阻塞等待上限（秒），默认 0 = 立即返回快照；会被 clamp 到 [0, 120]。 短求解（导出、已完成的求解）可以用它一次拿到终态；超过 120 s 的求解仍应轮询。 |
+
+**请求体示例**
+
+> `task_id` 取自对应的异步提交接口，示例中的值需替换。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "laspcem_solve_query",
+    "arguments": {
+      "task_id": "<LASPCEM 求解 task_id>",
+      "wait_seconds": 0
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 查询 LASPCEM 求解任务（配合 run_laspcem_solve_async 的 task_id）。
 
 ```python
@@ -2253,6 +5018,29 @@ example: `{"task_id": "<string>", "wait_seconds": 60}`
 
 ### `laspcem_task_list`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+无工具参数，发送 `"arguments": {}` 即可。
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "laspcem_task_list",
+    "arguments": {}
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 列出 LASPCEM 后台任务（含 operation=solve、phase、steps、状态与耗时）。
 
 ```python
@@ -2266,6 +5054,37 @@ laspcem_task_list() -> dict
 `error_code` / `message` / `retryable` 是**固定字段**（未失败时为 `None`），扫表不用判空。
 
 ### `laspcem_task_cancel`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `task_id` | `string` | 是 | — | run_laspcem_solve_async 返回的 task_id。 |
+
+**请求体示例**
+
+> 此工具可能修改或关闭工程、终止任务或清理进程。请先核对目标和测试环境。
+
+> `task_id` 取自对应的异步提交接口，示例中的值需替换。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "laspcem_task_cancel",
+    "arguments": {
+      "task_id": "<LASPCEM 求解 task_id>"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 取消 LASPCEM 求解任务（求解/导出/建报告 任一阶段都能取消）。
 
@@ -2286,6 +5105,47 @@ example: `{"task_id": "<string>"}`
 > 本地纯计算。业务字段在顶层。数值问题见[审查报告第三节](./审查报告.md#三数值崩溃--静默错值p1已实测复现)。
 
 ### `calculate_transline`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `transline_type` | `string` | 是 | — | 传输线类型 microstrip / stripline / gcpw / coax。 |
+| `er` | `number` | 是 | — | 相对介电常数（>0）。 |
+| `freq` | `number` | 是 | — | 工作频率 GHz（>0）。 |
+| `width` | `number / null` | 否 | `null` | 线宽 mm（算阻抗时提供，与 z0 二选一）。 |
+| `z0` | `number / null` | 否 | `null` | 特性阻抗 ohm（算线宽时提供，与 width 二选一）。 |
+| `h` | `number / null` | 否 | `null` | 基板厚度 mm（microstrip/stripline/gcpw 必填；coax 忽略）。 |
+| `t` | `number` | 否 | `0.035` | 导体厚度 mm，默认 0.035。 |
+| `gap` | `number / null` | 否 | `null` | 接地共面波导槽宽 mm（仅 gcpw）。 |
+| `d_in` | `number / null` | 否 | `null` | 同轴内导体直径 mm（仅 coax）。 |
+| `d_out` | `number / null` | 否 | `null` | 同轴外导体内径 mm（仅 coax）。 |
+| `tand` | `number` | 否 | `0.0` | 损耗角正切，默认 0。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "calculate_transline",
+    "arguments": {
+      "transline_type": "microstrip",
+      "er": 4.4,
+      "freq": 2.45,
+      "z0": 50,
+      "h": 0.8
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.microwave.tools import calculate_transline
@@ -2313,6 +5173,43 @@ calculate_transline(transline_type: str, er: float, freq: float, width=None, z0=
 ---
 
 ### `design_wilkinson`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `h_mm` | `number` | 是 | — | 基板厚度 mm（>0）。 |
+| `er` | `number` | 是 | — | 相对介电常数（>0）。 |
+| `f0_ghz` | `number` | 是 | — | 中心频率 GHz（>0）。 |
+| `n_sections` | `integer` | 是 | — | 级数（每臂四分之一波长节数，>=1）。 |
+| `z0` | `number` | 否 | `50.0` | 端口阻抗 ohm，默认 50。 |
+| `fbw` | `number / null` | 否 | `null` | 相对带宽（如 1.0=100%），与 ripple_db 二选一；都不传则按默认回波损耗 20dB。 |
+| `ripple_db` | `number / null` | 否 | `null` | 通带最小回波损耗 dB（Chebyshev 等波纹）；与 fbw 同时给时以 fbw 为准。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "design_wilkinson",
+    "arguments": {
+      "h_mm": 0.8,
+      "er": 4.4,
+      "f0_ghz": 2.45,
+      "n_sections": 2,
+      "ripple_db": 20
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.microwave.tools import design_wilkinson
@@ -2351,6 +5248,49 @@ design_wilkinson(h_mm: float, er: float, f0_ghz: float, n_sections: int,
 
 ### `filter_order_lowpass`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `f_p_ghz` | `number` | 是 | — | 通带截止频率 GHz（>0）。 |
+| `stopband_specs` | `number[][]` | 是 | — | 阻带规范列表，每项 [f, A]（抑制点）或 [f_lo, f_hi, A]（抑制频段），频率 GHz、抑制 dB |
+| `rl_db` | `number` | 否 | `-20.0` | 通带回波损耗 dB（负值），默认 -20。 |
+| `q_unloaded` | `number / null` | 否 | `null` | 谐振器无载 Q 值（None=无损），默认 None。 |
+| `max_notches` | `integer` | 否 | `4` | 最大有限传输零点对数，默认 4。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "filter_order_lowpass",
+    "arguments": {
+      "f_p_ghz": 1.0,
+      "stopband_specs": [
+        [
+          2.0,
+          40
+        ],
+        [
+          3.0,
+          40
+        ]
+      ],
+      "rl_db": -20.0,
+      "max_notches": 4
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.microwave.filter_order.tools import filter_order_lowpass
 
@@ -2376,6 +5316,45 @@ filter_order_lowpass(f_p_ghz: float, stopband_specs: list, rl_db: float = -20.0,
 
 ### `filter_order_highpass`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `f_p_ghz` | `number` | 是 | — | 通带截止频率 GHz（阻带位于其下侧，>0）。 |
+| `stopband_specs` | `number[][]` | 是 | — | 阻带规范列表，每项 [f, A]（抑制点）或 [f_lo, f_hi, A]（抑制频段），频率 GHz、抑制 dB |
+| `rl_db` | `number` | 否 | `-20.0` | 通带回波损耗 dB（负值），默认 -20。 |
+| `q_unloaded` | `number / null` | 否 | `null` | 谐振器无载 Q 值（None=无损），默认 None。 |
+| `max_notches` | `integer` | 否 | `4` | 最大有限传输零点对数，默认 4。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "filter_order_highpass",
+    "arguments": {
+      "f_p_ghz": 1.0,
+      "stopband_specs": [
+        [
+          0.3,
+          0.5,
+          40
+        ]
+      ],
+      "rl_db": -20.0
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.microwave.filter_order.tools import filter_order_highpass
 
@@ -2390,6 +5369,48 @@ filter_order_highpass(f_p_ghz: float, stopband_specs: list, rl_db: float = -20.0
 ---
 
 ### `filter_order_bandstop`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `f_s1_ghz` | `number` | 是 | — | 阻带下边频率 GHz（>0）。 |
+| `f_s2_ghz` | `number` | 是 | — | 阻带上边频率 GHz（> f_s1_ghz）。 |
+| `stopband_specs` | `number / number[][]` | 是 | — | 阻带抑制要求——浮点数 A（整个阻带抑制 ≥A dB）， 或列表 [[f, A]] / [[f_lo, f_hi, A]]（抑制点/子带，频率 GHz）。 |
+| `passband_specs` | `number / number[][]` | 是 | — | 两侧通带要求：4 数值 [f_p1, A_p1, f_p2, A_p2]（下通带边 GHz/衰减 dB/上通带边 GHz/衰减 dB），或 2 对 [[f_p1, A_p1], [f_p2, A_p2]] |
+| `rl_db` | `number` | 否 | `-20.0` | 通带回波损耗 dB（负值），默认 -20。 |
+| `q_unloaded` | `number / null` | 否 | `null` | 谐振器无载 Q 值（None=无损），默认 None。 |
+| `max_notches` | `integer` | 否 | `4` | 最大有限传输零点对数，默认 4。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "filter_order_bandstop",
+    "arguments": {
+      "f_s1_ghz": 2.1,
+      "f_s2_ghz": 2.2,
+      "stopband_specs": 20,
+      "passband_specs": [
+        2.0,
+        1,
+        2.3,
+        1
+      ],
+      "q_unloaded": 500
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.microwave.filter_order.tools import filter_order_bandstop
@@ -2416,6 +5437,50 @@ filter_order_bandstop(f_s1_ghz: float, f_s2_ghz: float, stopband_specs: float | 
 
 ### `filter_order_bandpass`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `f_p1_ghz` | `number` | 是 | — | 通带下边频率 GHz（>0）。 |
+| `f_p2_ghz` | `number` | 是 | — | 通带上边频率 GHz（> f_p1_ghz）。 |
+| `stopband_specs` | `number[][]` | 是 | — | 阻带规范列表，每项 [f, A]（抑制点）或 [f_lo, f_hi, A]（抑制频段），频率 GHz、抑制 dB |
+| `rl_db` | `number` | 否 | `-20.0` | 通带回波损耗 dB（负值），默认 -20。 |
+| `q_unloaded` | `number / null` | 否 | `null` | 谐振器无载 Q 值（None=无损），默认 None。传值时按根左移模型计损耗 （d_loss=1/(q_unloaded*fbw)，通带中心插损约 4.343*N*d_loss）， pass_max_db 为通带内最大衰减（含该插损），阶数选择不受插损影响。 |
+| `max_zeros` | `integer` | 否 | `4` | 最大有限传输零点数（**个数**，非对数）。注意别与低通/高通/带阻的 max_notches （零点**对**数）混用。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "filter_order_bandpass",
+    "arguments": {
+      "f_p1_ghz": 1.95,
+      "f_p2_ghz": 2.05,
+      "stopband_specs": [
+        [
+          1.85,
+          35
+        ],
+        [
+          2.2,
+          25
+        ]
+      ],
+      "q_unloaded": 500
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.microwave.filter_order.tools import filter_order_bandpass
 
@@ -2441,6 +5506,35 @@ filter_order_bandpass(f_p1_ghz: float, f_p2_ghz: float, stopband_specs: list,
 
 ### `wilkinson_marchand_order`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `ratio` | `number` | 是 | — | 频率比（高/低），>1。 |
+| `rl_db` | `number` | 否 | `15.0` | 带边隔离度指标 dB，默认 15。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "wilkinson_marchand_order",
+    "arguments": {
+      "ratio": 6,
+      "rl_db": 15
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.microwave.filter_order.tools import wilkinson_marchand_order
 
@@ -2459,6 +5553,37 @@ wilkinson_marchand_order(ratio: float, rl_db: float = 15.0) -> dict
 ---
 
 ### `design_matching_network`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `source_impedance_ohm` | `number` | 是 | — | 源阻抗实部（Ω，>0）。 |
+| `load_impedance_ohm` | `number` | 是 | — | 负载阻抗实部（Ω，>0，≠ 源阻抗）。 |
+| `freq_ghz` | `number` | 是 | — | 工作频率（GHz，>0）。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "design_matching_network",
+    "arguments": {
+      "source_impedance_ohm": 50,
+      "load_impedance_ohm": 100,
+      "freq_ghz": 2.45
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.microwave.matching_network import design_matching_network
@@ -2486,6 +5611,78 @@ L 型匹配网络合成：已知源/负载**实阻抗**与频率，给出两元�
 算法层是 `servers/c++demo/` 下 C++ 原版（`mixerspuranalyzer.cpp`、`rfdynamicrangecalculator.cpp`）的逐行 Python 移植，**语义以 C++ 为准**。
 
 ### `analyze_mixer_spur`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `mixers` | `object[]` | 是 | — | Mixer 数组（至少一个 enabled），每项 {name, enabled, relation, rf_center_mhz, rf_bandwidth_mhz, if_bandwidth_mhz, rf_power_dbm, lo_power_dbm}； relation 取 low_side/high_side（接收）或 sum/diff_lo/diff_if（发射）， 缺省随 direction 走（接收=low_side、发射=sum，与 C++ GUI 切方向后的默认项一致）。 其余缺省字段按说明文档补全（rf_center_mhz 1000、rf_bandwidth_mhz 0、 if_bandwidth_mhz 1、rf_power_dbm -10、lo_power_dbm 7）；补了哪些字段会写进 返回的 warnings。`rf_center_mhz` 必须 > 0、`enabled` 必须是布尔值； relation 显式传了与 direction 不匹配的值才报错。 |
+| `mixers[].name` | `string / null` | 否 | `null` | 这路混频器的名字（结果里按它回显） |
+| `mixers[].enabled` | `boolean / null` | 否 | `null` | 是否参与分析（至少一路 true） |
+| `mixers[].relation` | `string / null` | 否 | `null` | 接收：low_side / high_side（缺省 low_side）；发射：sum / diff_lo / diff_if（缺省 sum） |
+| `mixers[].rf_center_mhz` | `number / null` | 否 | `null` | RF 中心频率 MHz（>0，缺省 1000） |
+| `mixers[].rf_bandwidth_mhz` | `number / null` | 否 | `null` | RF 带宽 MHz（缺省 0） |
+| `mixers[].if_bandwidth_mhz` | `number / null` | 否 | `null` | IF 带宽 MHz（缺省 1） |
+| `mixers[].rf_power_dbm` | `number / null` | 否 | `null` | RF 功率 dBm（缺省 -10） |
+| `mixers[].lo_power_dbm` | `number / null` | 否 | `null` | LO 功率 dBm（缺省 7） |
+| `if_candidates_mhz` | `number[]` | 是 | — | 主 IF 候选点数组（MHz，非空、严格升序，重复或乱序报错）。 |
+| `max_order` | `integer` | 否 | `1` | 最大杂散阶次（m+n≤max_order），默认 1。 |
+| `direction` | `string` | 否 | `"receive"` | receive（杂散源=RF、输出=IF）或 transmit（杂散源=IF、输出=RF）。 |
+| `require_all_mixers` | `boolean` | 否 | `true` | 多 Mixer 判定规则，True=全部通过才通过、False=任一通过即通过。 |
+| `chart_if_candidates_mhz` | `number[] / null` | 否 | `null` | 图表扫描点（可选，只收集通过点与范围、不存逐点明细）。 |
+| `if_candidate_step_mhz` | `number` | 否 | `1.0` | 合并主通过范围用的步长（MHz），默认 1。 |
+| `chart_candidate_step_mhz` | `number` | 否 | `1.0` | 合并图表范围用的步长（MHz），默认 1。 |
+| `maximum_detail_count` | `integer` | 否 | `12` | 保留明细的候选点数量，默认 12（<0=全部、0=不保留）。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "analyze_mixer_spur",
+    "arguments": {
+      "mixers": [
+        {
+          "name": "MIX1",
+          "enabled": true,
+          "relation": "low_side",
+          "rf_center_mhz": 5000.0,
+          "rf_bandwidth_mhz": 200.0,
+          "if_bandwidth_mhz": 2.0,
+          "rf_power_dbm": -10.0,
+          "lo_power_dbm": 7.0
+        }
+      ],
+      "if_candidates_mhz": [
+        100.0,
+        150.0,
+        200.0
+      ],
+      "max_order": 3,
+      "direction": "receive",
+      "require_all_mixers": true,
+      "chart_if_candidates_mhz": [
+        100.0,
+        110.0,
+        120.0,
+        130.0,
+        140.0
+      ],
+      "if_candidate_step_mhz": 1.0,
+      "chart_candidate_step_mhz": 10.0,
+      "maximum_detail_count": 12
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.rf_analysis.mixer_spur import analyze_mixer_spur
@@ -2553,6 +5750,43 @@ analyze_mixer_spur(mixers: list, if_candidates_mhz: list, max_order: int = 1,
 
 ### `calculate_rf_dynamic_range`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `noise_figure_db` | `number` | 是 | — | 链路等效总噪声系数（dB，≥0）。 |
+| `input_p1dbm` | `number` | 是 | — | 输入 1dB 压缩点（dBm，可为负）。 |
+| `bandwidth` | `number` | 是 | — | 等效噪声带宽数值（>0）。 |
+| `bandwidth_unit` | `string` | 否 | `"mhz"` | 带宽单位 hz/khz/mhz/ghz（大小写不敏感、忽略两侧空格），省略或空串按 mhz。 |
+| `required_snr_db` | `number` | 否 | `0.0` | 最低所需信噪比（dB，可为负），默认 0。 |
+| `target_dynamic_range_db` | `number / null` | 否 | `null` | 目标动态范围（dB，可选），给了就输出 meets_target/margin_db/required_sensitivity_dbm。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "calculate_rf_dynamic_range",
+    "arguments": {
+      "noise_figure_db": 3.0,
+      "input_p1dbm": -10.0,
+      "bandwidth": 1.0,
+      "bandwidth_unit": "mhz",
+      "required_snr_db": 10.0,
+      "target_dynamic_range_db": 60.0
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.rf_analysis.rf_dynamic_range import calculate_rf_dynamic_range
 
@@ -2579,6 +5813,50 @@ calculate_rf_dynamic_range(noise_figure_db: float, input_p1dbm: float, bandwidth
 ---
 
 ### `compare_snp`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `paths` | `string[]` | 是 | — | Touchstone 文件绝对路径列表（≥2 个）。 |
+| `labels` | `string[] / null` | 否 | `null` | 图例名，与 paths 一一对应；缺省用文件名。 |
+| `renormalize_to` | `number` | 否 | `0.0` | 目标参考阻抗（Ω）。>0 时先把每个文件从 ref_impedance（缺省用文件头 R 值） 重归一化到该值；0 = 不改口径（原样对比，残差里会包含口径差）。 |
+| `ref_impedance` | `number[][] / null` | 否 | `null` | 各文件的原始参考阻抗，与 paths 一一对应；每项是标量、每端口一个值的列表， 或 None（该文件按文件头 R 处理，便于只覆盖其中一个）。 例如 LASPCEM 侧传 [[52.66, 45.05]]（取自 Design_POST/S_result.csv 的 Z0）。 |
+| `z0_csv` | `string / null` | 否 | `null` | LASPCEM 的 S_result.csv 路径（可选）。提供后自动读端口阻抗，并把它作为「文件名含 laspcem」的文件的原始参考阻抗（重归一化用），省得手动从 CSV 抄 Z0。混比 HFSS 时， HFSS 文件头已带 50 不受影响；仍可用 ref_impedance 逐文件覆盖。 |
+| `output_dir` | `string` | 否 | `""` | 输出目录；留空落到 <result_dir>/compare_snp_<时间戳>/。 |
+| `title` | `string` | 否 | `""` | 图标题，缺省自动生成。 |
+| `show_phase` | `boolean` | 否 | `false` | 是否额外输出相位对比图（compare_snp_phase.png），默认 False。 差异图（compare_snp_diff.png）总是输出：每个 Sij 一条 \|ΔS\|，基准是第一个文件。 |
+| `ylim_db` | `number[] / null` | 否 | `null` | 幅值纵轴范围 [下限, 上限]（dB），同时作用于对比图与差值图；给定时优先于自动裁剪。 混用不同量级的面板（如 S21 挤在 −4…0、S11 到 −60）时建议不传，靠 auto_ylim 逐面板裁。 |
+| `auto_ylim` | `boolean` | 否 | `true` | 默认 True —— 每个面板按 0.5%/99.5% 分位自动裁掉离群点（实测 1 MHz 首点 −160 dB 会把 S21 面板压成一条直线）。设 False 回到 matplotlib 自动缩放的老行为。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "compare_snp",
+    "arguments": {
+      "paths": [
+        "D:/MCP-Sandbox/artifacts/hfss.s2p",
+        "D:/MCP-Sandbox/artifacts/laspcem.s2p"
+      ],
+      "labels": [
+        "HFSS",
+        "LASPCEM"
+      ],
+      "renormalize_to": 50
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.rf_analysis.snp_compare_tool import compare_snp
@@ -2610,6 +5888,50 @@ compare_snp(paths: list, labels: list | None = None, renormalize_to: float = 0.0
 
 ### `check_snp_spec`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `path` | `string` | 是 | — | S 参数 Touchstone 文件的绝对路径，例如 .s1p、.s2p 或 .s4p。 |
+| `rules` | `object[]` | 是 | — | 1 到 100 条限值。每条包含 output_port、input_port、start_ghz、stop_ghz、operator 和 limit_db。 |
+| `rules[].output_port` | `integer` | 是 | — | S(i,j) 的 i，输出端口号，从 1 开始；≥ `1` |
+| `rules[].input_port` | `integer` | 是 | — | S(i,j) 的 j，输入端口号，从 1 开始；≥ `1` |
+| `rules[].start_ghz` | `number` | 是 | — | 频段起点，单位 GHz；≥ `0` |
+| `rules[].stop_ghz` | `number` | 是 | — | 频段终点，单位 GHz；≥ `0` |
+| `rules[].operator` | `string` | 是 | — | 上限用 <=，下限用 >=，含等号；可选 `"<="`、`">="` |
+| `rules[].limit_db` | `number` | 是 | — | S 参数幅度门限，单位 dB，最低 −300 dB；≥ `-300` |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "check_snp_spec",
+    "arguments": {
+      "path": "C:/Users/<user>/edi_tmp/filter.s2p",
+      "rules": [
+        {
+          "output_port": 1,
+          "input_port": 1,
+          "start_ghz": 8,
+          "stop_ghz": 12,
+          "operator": "<=",
+          "limit_db": -15
+        }
+      ]
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 对一份 Touchstone 1.0 全矩阵 S 参数文件按频段和幅度门限验收。复用 `compare_snp` 的 Touchstone 读取，采用文件的参考阻抗。端口号从 1 开始，`output_port=2, input_port=1` 表示 `S21`。幅度和门限下限为 −300 dB。
 
 ```python
@@ -2628,6 +5950,46 @@ check_snp_spec(path="D:/results/filter.s2p", rules=[
 ---
 
 ### `calculate_cascade`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `stages` | `object[]` | 是 | — | 各级器件列表（非空）。每项 {"gain_db": 增益 dB（可为负）, "nf_db": 噪声系数 dB（≥0）, "op1db_dbm": 输出 1dB 压缩点 dBm（可选）, "iip3_dbm": 输入 IP3 dBm（可选）}。 |
+| `stages[].gain_db` | `number / null` | 否 | `null` | 增益 dB（可为负） |
+| `stages[].nf_db` | `number / null` | 否 | `null` | 噪声系数 dB（≥0） |
+| `stages[].op1db_dbm` | `number / null` | 否 | `null` | 输出 1dB 压缩点 dBm（可选） |
+| `stages[].iip3_dbm` | `number / null` | 否 | `null` | 输入 IP3 dBm（可选） |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "calculate_cascade",
+    "arguments": {
+      "stages": [
+        {
+          "gain_db": 15,
+          "nf_db": 2
+        },
+        {
+          "gain_db": -3,
+          "nf_db": 3
+        }
+      ]
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.rf_analysis.cascade import calculate_cascade
@@ -2650,6 +6012,33 @@ calculate_cascade(stages: list) -> dict
 ## 图表（3 个）
 
 ### `list_result_curves`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `raw_path` | `string` | 是 | — | RAW 结果文件路径（必须已存在）。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "list_result_curves",
+    "arguments": {
+      "raw_path": "C:/path/history/result.raw"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.turbocharts.convert_raw import list_result_curves
@@ -2689,6 +6078,42 @@ list_result_curves(raw_path: str) -> dict
 ---
 
 ### `turbocharts_convert`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `raw_path` | `string` | 是 | — | 输入的 ADS RAW 文件路径（必填）。 |
+| `output_path` | `string` | 否 | `""` | 输出的图像文件路径，支持 PNG/JPG/BMP/SVG；留空则落到默认产物目录 （<result_dir>/turbocharts_convert_<时间戳>.png）。父目录会自动创建。 |
+| `chart_type` | `string` | 否 | `""` | 转换类型，如 "SP"、"HB"、"XDB"；留空则调 list_result_curves 解析 RAW 自动推断（引擎 --curve-info + Plotname），识别不出再退 "SP"。 |
+| `csv_path` | `string` | 否 | `""` | 可选，同时导出的 CSV 文件路径（多曲线拆分时在其文件名后加曲线后缀）。 |
+| `linename` | `string` | 否 | `""` | 可选，绘制线段名，格式 单位_线段名（如说明里的 "db_s[1,1]"、"real_delayS[1,1]"）， 多条用 & 分隔。 |
+| `dependency` | `string` | 否 | `""` | 可选，依赖轴名称，通常为 "freq"（说明中的 --dependcy）。 |
+| `ac_config` | `string` | 否 | `""` | 可选，精度计算，格式 act_type#bit#data#nv_type#nv_value（说明中的 --ac）。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "turbocharts_convert",
+    "arguments": {
+      "raw_path": "C:/path/history/result.raw",
+      "output_path": "C:/Users/<user>/edi_tmp/curve.png",
+      "chart_type": "SP",
+      "linename": "DB_S[2,1]"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.turbocharts.convert_raw import turbocharts_convert
@@ -2755,6 +6180,46 @@ CSV 行为：SP 多条曲线一次导出多列；**HB 多条曲线引擎只导�
 
 ### `compare_simulation_results`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `raw_paths` | `string[]` | 是 | — | RAW 文件路径列表（2-8 个）。 |
+| `curve` | `string` | 是 | — | 曲线名，如 "DB_S[2,1]"。 |
+| `output_path` | `string` | 否 | `""` | 对比图输出路径；留空则落到默认产物目录（<result_dir>/compare_simulation_results_<时间戳>.png）。 |
+| `chart_type` | `string` | 否 | `""` | 图表类型 SP / HB / XDB；默认空 = 自动从 RAW 的 Plotname 推断 （必须与数据一致：HB 数据传 "SP" 会白跑）。 |
+| `labels` | `string[] / null` | 否 | `null` | 每个结果文件的标签，默认使用文件名。 |
+| `dependency` | `string` | 否 | `"freq"` | 依赖轴名称，默认 "freq"。 |
+| `csv_path` | `string` | 否 | `""` | 可选，对比数据 CSV 输出路径。 |
+| `alignment` | `string` | 否 | `"intersection"` | 对齐方式，"intersection"(交集) 或 "interpolation"(插值)。 |
+| `reference_index` | `integer` | 否 | `0` | interpolation 模式下的参考文件索引。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "compare_simulation_results",
+    "arguments": {
+      "raw_paths": [
+        "C:/a/result.raw",
+        "C:/b/result.raw"
+      ],
+      "curve": "DB_S[2,1]",
+      "output_path": "C:/Users/<user>/edi_tmp/compare.png"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.turbocharts.compare_results import compare_simulation_results
 
@@ -2803,6 +6268,33 @@ compare_simulation_results(
 
 ### `show_image`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `image_path` | `string` | 是 | — | 图片文件绝对路径。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "show_image",
+    "arguments": {
+      "image_path": "D:/MCP-Sandbox/artifacts/schematic.png"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.multimodal_vision import show_image
 
@@ -2821,6 +6313,39 @@ show_image(image_path: str) -> list
 ---
 
 ### `analyze_image`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `image_path` | `string` | 是 | — | 本地图片绝对路径（PNG/JPEG/WebP）。 |
+| `prompt` | `string` | 否 | `"请详细描述这张图片中的全部内容：文字、数据、图表、曲线、数值、错误信息等。不要遗漏任何细节。"` | 分析需求。 |
+| `detail` | `string` | 否 | `"auto"` | auto / low / high。 |
+| `max_tokens` | `integer` | 否 | `2048` | 分析结果最大长度（128-4096）。 |
+
+**请求体示例**
+
+> 需配置视觉模型。调用会向该模型服务发送图片，只使用可共享的测试图片。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "analyze_image",
+    "arguments": {
+      "image_path": "D:/MCP-Sandbox/artifacts/gain.png",
+      "prompt": "请说明坐标轴、峰值和曲线变化。"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.multimodal_vision import analyze_image
@@ -2861,6 +6386,34 @@ analyze_image(image_path: str,
 
 ### `get_simulation_component_schema`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `component_type` | `string` | 是 | — | "SParameter" / "HarmonicBalance" / "XDB"/ "ParameterSweep"/ "Var"。 |
+| `parameter_name` | `string` | 否 | `""` | 指定参数名时只返回该参数，为空返回全部。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "get_simulation_component_schema",
+    "arguments": {
+      "component_type": "SParameter"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.simulation_components import get_simulation_component_schema
 
@@ -2870,6 +6423,71 @@ get_simulation_component_schema(component_type: str, parameter_name: str = "") -
 查询仿真控件支持的参数名、值类型、单位、创建/更新权限和动态参数模式。返回 `parameter_patterns`。创建或修改器件前优先调用。
 
 ### `update_components_from_schematic`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | .epp 工程文件绝对路径。 |
+| `instance_name` | `string` | 是 | — | 器件实例名（如 "HB1"、"SP2"）。 |
+| `parameters` | `object<string, object>` | 是 | — | 要更新的参数（非空对象）。 |
+| `component_type` | `string` | 否 | `""` | 器件类型（可选），用于参数校验。 |
+| `timeout_seconds` | `integer` | 否 | `120` | 最长等待秒数。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "update_components_from_schematic",
+    "arguments": {
+      "project_path": "C:/path/11.epp",
+      "instance_name": "SP1",
+      "parameters": {
+        "Start": {
+          "value": "29",
+          "unit": "GHz"
+        }
+      }
+    }
+  }
+}
+```
+
+**补充说明**（含公开 schema 未展开的业务字段）
+
+````text
+按实例名更新器件参数，SParameter/HarmonicBalance/XDB 器件调用 get_simulation_component_schema 指导修改，其他器件参数修改需在 get_schematic_component_info 列表中。
+
+    SParameter/HarmonicBalance/XDB：执行 MCP 参数校验和 wire 转换。
+    其他器件类型：基本格式检查后透传给 EDI 校验。
+    建议先调用 list_schematic_components 确认实例名和类型。
+
+    示例：
+      {"project_path": "...", "instance_name": "HB1",
+       "component_type": "HarmonicBalance",
+       "parameters": {"Freq": {"value": "2", "unit": "GHz"}, "Order": {"value": "7"}}}
+
+    Args:
+        project_path: .epp 工程文件绝对路径。
+        instance_name: 器件实例名（如 "HB1"、"SP2"）。
+        parameters: 要更新的参数（非空对象）。
+        component_type: 器件类型（可选），用于参数校验。
+        timeout_seconds: 最长等待秒数。
+
+    Returns:
+        {"success": True, "project_path": "...", "components": [...], "total": N}
+
+        业务数据在**顶层**，`details` 不再承载（不做旧键兼容）。
+````
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.eda.simulation_components import update_components_from_schematic
@@ -2881,6 +6499,38 @@ update_components_from_schematic(project_path: str, instance_name: str, paramete
 
 ### `delete_component_from_schematic`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | .epp 工程文件绝对路径。 |
+| `instance_name` | `string` | 是 | — | 要删除的器件实例名（如 "R1"、"SP2"）。 |
+| `timeout_seconds` | `integer` | 否 | `120` | 最长等待秒数。 |
+
+**请求体示例**
+
+> 此工具可能修改或关闭工程、终止任务或清理进程。请先核对目标和测试环境。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "delete_component_from_schematic",
+    "arguments": {
+      "project_path": "D:/MCP-Sandbox/edi/demo/demo.epp",
+      "instance_name": "R1"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.simulation_components import delete_component_from_schematic
 
@@ -2891,6 +6541,38 @@ delete_component_from_schematic(project_path: str, instance_name: str, timeout_s
 
 ### `set_component_active_state`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | .epp 工程文件绝对路径。 |
+| `instance_name` | `string` | 是 | — | 器件实例名。 |
+| `state` | `string` | 是 | — | 目标状态，只接受 "NORMAL" / "DISABLED" / "SHORTED"（大小写不敏感）。 |
+| `timeout_seconds` | `integer` | 否 | `120` | 最长等待秒数。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "set_component_active_state",
+    "arguments": {
+      "project_path": "D:/MCP-Sandbox/edi/demo/demo.epp",
+      "instance_name": "R1",
+      "state": "DISABLED"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.simulation_components import set_component_active_state
 
@@ -2900,6 +6582,58 @@ set_component_active_state(project_path: str, instance_name: str, state: str, ti
 确定性设置器件状态为 NORMAL(激活状态)、DISABLED(禁用状态) 或 SHORTED(短路状态)。state 接受 NORMAL / DISABLED / SHORTED（大小写不敏感）。不是状态切换，重复调用具有幂等性。
 
 ### `replace_port_component`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | .epp 工程文件绝对路径。 |
+| `target_instance_name` | `string` | 是 | — | 要替换的端口实例名（如 "TermG1"）。 |
+| `replacement_component_type` | `string` | 是 | — | 目标器件类型（TermG / P_nToneG）。 |
+| `parameters` | `object<string, object>` | 否 | — | 可选参数字典。 |
+| `timeout_seconds` | `integer` | 否 | `300` | 最长等待秒数（默认 300）。 |
+
+**请求体示例**
+
+> 此工具可能修改或关闭工程、终止任务或清理进程。请先核对目标和测试环境。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "replace_port_component",
+    "arguments": {
+      "project_path": "D:/MCP-Sandbox/edi/demo/demo.epp",
+      "target_instance_name": "TermG1",
+      "replacement_component_type": "P_nToneG"
+    }
+  }
+}
+```
+
+**补充说明**（含公开 schema 未展开的业务字段）
+
+````text
+将原理图中的端口器件替换为另一种类型（TermG↔P_nToneG，会改变端口定义与连线）。
+
+    如果有多个端口需要替换，应逐一替换，禁止一次同时替换多个端口。
+    端口器件仅有 TermG 和 P_nToneG 两种类型。目前仅支持 TermG ↔ P_nToneG 之间的替换。
+    服务端保留位置、状态和外部连线，生成新实例名。
+
+    Args:
+        project_path: .epp 工程文件绝对路径。
+        target_instance_name: 要替换的端口实例名（如 "TermG1"）。
+        replacement_component_type: 目标器件类型（TermG / P_nToneG）。
+        parameters: 可选参数字典。
+        timeout_seconds: 最长等待秒数（默认 300）。
+````
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.eda.simulation_components import replace_port_component
@@ -2919,6 +6653,38 @@ replace_port_component(project_path: str, target_instance_name: str, replacement
 
 ### `attach_out_component`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | .epp 工程文件绝对路径。 |
+| `target_instance_name` | `string` | 是 | — | 要挂载 Out 的目标器件实例名（如 "U1"）。 |
+| `pin_index` | `integer / null` | 否 | `null` | 0 开始的目标引脚编号。单引脚器件可省略。 |
+| `timeout_seconds` | `integer` | 否 | `120` | 最长等待秒数（默认 120）。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "attach_out_component",
+    "arguments": {
+      "project_path": "D:/MCP-Sandbox/edi/demo/demo.epp",
+      "target_instance_name": "R1",
+      "pin_index": 0
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.eda.simulation_components import attach_out_component
 
@@ -2937,6 +6703,38 @@ attach_out_component(project_path: str, target_instance_name: str, pin_index: in
 ---
 
 ### `load_schematic_from_file`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project_path` | `string` | 是 | — | .epp 工程文件绝对路径。 |
+| `schematic_path` | `string` | 是 | — | .ep 原理图文件路径（本地文件、必须已存在、内容为完整 S-Expression 且不能为空； 建议传绝对路径，Windows 下路径用 / 或 \ 分隔）。 注意：应传 schematics/main/schematic.ep（原理图本体）， 不是 schematics/schematics.ep（那是索引文件，会被 EDI 报 invalid schematic document）。 |
+| `timeout_seconds` | `integer` | 否 | `300` | 最长等待秒数，默认 300。 |
+
+**请求体示例**
+
+> 此工具可能修改或关闭工程、终止任务或清理进程。请先核对目标和测试环境。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "load_schematic_from_file",
+    "arguments": {
+      "project_path": "D:/MCP-Sandbox/edi/demo/demo.epp",
+      "schematic_path": "D:/MCP-Sandbox/edi/source/schematics/main/schematic.ep"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.eda.simulation_components import load_schematic_from_file
@@ -3003,6 +6801,36 @@ load_schematic_from_file(project_path: str, schematic_path: str, timeout_seconds
 
 ### `open_document`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `file_path` | `string` | 是 | — | 本地文档绝对路径（支持 10 种格式）。 |
+| `mode` | `string` | 否 | `"link"` | "link"（生成 HTTP 链接，默认）或 "local"（系统默认程序打开）。 |
+| `disposition` | `string / null` | 否 | `null` | 可选，inline（预览）或 attachment（下载）；不传按扩展名默认（.pdf→inline，其余→attachment）。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "open_document",
+    "arguments": {
+      "file_path": "D:/MCP-Sandbox/artifacts/report.pdf",
+      "mode": "link"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.multimodal_vision import open_document
 
@@ -3022,6 +6850,33 @@ open_document(file_path: str, mode: str = "link", disposition: str | None = None
 返回（local 模式）：`{"success": True, "status": "OPEN_REQUESTED", "file_path": "...", "file_type": ".pdf"}`
 
 ### `fetch_artifact`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `file_path` | `string` | 是 | — | 产物文件绝对路径（任意扩展名）。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "fetch_artifact",
+    "arguments": {
+      "file_path": "D:/MCP-Sandbox/artifacts/hfss.s2p"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.multimodal_vision import fetch_artifact
@@ -3044,6 +6899,78 @@ fetch_artifact(file_path: str) -> dict
 > 工具调用 EDI 安装目录下的本地 exe。`settings.simulation_tool_dir` 留空时，从 exe 或源码目录向上查找 EDI 根目录并定位 `simulation_tool`，回退根目录为 `C:\Program Files (x86)\EDI`。TR 和混频工具的前置步骤还可能访问 EDI。子进程的退出码与 JSON 响应用于判断结果。
 
 ### `export_simulation_report`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `report` | `object` | 否 | — | `export_simulation_report(report=...)` 的报告数据（透传 Report_Exporter 原生 JSON）。 |
+| `report.model_name` | `string / null` | 否 | `null` | 封面型号 |
+| `report.description` | `string / null` | 否 | `null` | 简介 |
+| `report.conclusion` | `string / null` | 否 | `null` | 结论 |
+| `report.components` | `object[] / null` | 否 | `null` | 器件清单 |
+| `report.components[].type` | `string / null` | 否 | `null` | 器件类型/功能，如 LNA / 混频器 |
+| `report.components[].model` | `string / null` | 否 | `null` | 型号 |
+| `report.components[].manufacturer` | `string / null` | 否 | `null` | 厂商 |
+| `report.components[].specs` | `any` | 否 | `null` | 关键规格（自由结构：dict 或字符串） |
+| `report.links` | `object[] / null` | 否 | `null` | 各链路的指标表 |
+| `report.links[].name` | `string / null` | 否 | `null` | 链路名 |
+| `report.links[].electrical_parameters` | `object[] / null` | 否 | `null` | 该链路的电性能指标数组（与 run_tr_simulation 的 results 同构） |
+| `report.links[].electrical_parameters[].indicator` | `string / null` | 否 | `null` | 指标名（如 增益 / 噪声系数 / 输出 P1dB） |
+| `report.links[].electrical_parameters[].minimum` | `number / string / null` | 否 | `null` | 下限（数值，或 "—" 之类的占位文字） |
+| `report.links[].electrical_parameters[].typical` | `number / string / null` | 否 | `null` | 典型值 |
+| `report.links[].electrical_parameters[].maximum` | `number / string / null` | 否 | `null` | 上限 |
+| `report.links[].electrical_parameters[].unit` | `string / null` | 否 | `null` | 单位，如 "dB" / "dBm" |
+| `report.links[].electrical_parameters[].requirement` | `string / null` | 否 | `null` | 指标要求（自由文本） |
+| `report.links[].electrical_parameters[].result` | `number / string / null` | 否 | `null` | 仿真/实测结果 |
+| `report.charts` | `object[] / null` | 否 | `null` | 插入报告的图 |
+| `report.charts[].link` | `string / null` | 否 | `null` | 归属的链路名 |
+| `report.charts[].indicator` | `string / null` | 否 | `null` | 图对应的指标名 |
+| `report.charts[].image_path` | `string / null` | 否 | `null` | 图片**绝对**路径（相对路径会解析错） |
+| `report.schematic_path` | `string / null` | 否 | `null` | 拓扑图**绝对**路径（可被 schematic 参数覆盖） |
+| `output_dir` | `string` | 否 | `""` | 输出目录；留空则落到默认产物目录下的子目录（<result_dir>/export_simulation_report_<时间戳>/）。自动创建，产出 document.pdf / document.docx / report.json。 |
+| `schematic` | `string` | 否 | `""` | 可选，原理图图片路径（覆盖 report 里的 schematic_path）。 |
+| `timeout_seconds` | `integer` | 否 | `300` | 最长等待秒数，默认 300。 |
+| `overwrite` | `boolean` | 否 | `false` | True 时输出目录里已存在的三个目标文件先删再导出（默认 False 会拒绝）。 |
+| `report_path` | `string` | 否 | `""` | 报告 JSON 文件路径（与 report 二选一，适合大 JSON 落盘后传路径）。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "export_simulation_report",
+    "arguments": {
+      "report": {
+        "title": "混频链路仿真报告",
+        "links": [
+          {
+            "name": "下变频链路",
+            "electrical_parameters": [
+              {
+                "indicator": "变频增益",
+                "minimum": "25.19",
+                "typical": "26.45",
+                "maximum": "27.10",
+                "unit": "dB"
+              }
+            ]
+          }
+        ]
+      },
+      "output_dir": "C:/Users/<user>/edi_tmp/report_out"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.simulation_tool import export_simulation_report
@@ -3079,6 +7006,74 @@ export_simulation_report(report: dict | None = None, output_dir: str = "", schem
 
 ### `run_tr_simulation`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `epp_path` | `string` | 是 | — | .epp 工程文件绝对路径（必填，同目录需存在 schematics/main/schematic.ep）。 |
+| `links` | `object[]` | 是 | — | 链路数组（至少一条）。每条链路只能写这 13 个字段：name（必填）、min_freq、max_freq、input_port、output_port、phase_step、atten_step、phase_devices、atten_devices、freq_rx、pwr_rx、freq_pout、pwr_pout；表外字段直接拒绝（exe 同样不接受）。字段类型/单位/默认值见 inputSchema 或 describe_tool。 |
+| `links[].name` | `string` | 是 | — | 必填。唯一非空字符串，合法 Windows 目录名 |
+| `links[].min_freq` | `number` | 否 | `0` | GHz，有限数值，须 < max_freq；默认 0 |
+| `links[].max_freq` | `number` | 否 | `100` | GHz，有限数值，须 > min_freq；默认 100 |
+| `links[].input_port` | `integer` | 否 | `1` | 正整数端口号，须与 output_port 不同且在工程中连通；默认 1 |
+| `links[].output_port` | `integer` | 否 | `2` | 正整数端口号，须与 input_port 不同；默认 2 |
+| `links[].phase_step` | `number` | 否 | `5.0` | 度，有限正数；移相扫描指标使用；默认 5.0 |
+| `links[].atten_step` | `number` | 否 | `0.5` | dB，有限正数；衰减扫描指标使用；默认 0.5 |
+| `links[].phase_devices` | `string[]` | 否 | — | 移相器实例名数组；移相类指标必须提供；默认 [] |
+| `links[].atten_devices` | `string[]` | 否 | — | 衰减器实例名数组；衰减类指标必须提供；默认 [] |
+| `links[].freq_rx` | `number / null` | 否 | `null` | GHz，须在频段内；杂散抑制/OP1dB/IP1dB/Psat 使用 |
+| `links[].pwr_rx` | `number` | 否 | `-20` | dBm，大信号输入功率；默认 -20 |
+| `links[].freq_pout` | `number / null` | 否 | `null` | GHz，须在频段内；输出功率使用 |
+| `links[].pwr_pout` | `number` | 否 | `-20` | dBm，输出功率的输入功率；默认 -20 |
+| `indicators` | `string` | 否 | `"工作频率,输出增益,噪声系数"` | 逗号分隔的精确指标名，默认 "工作频率,输出增益,噪声系数"。23 个合法名：工作频率, 反向增益, 输出增益, 增益平坦度, 噪声系数, 输入回波损耗, 输出回波损耗, 输入驻波, 输出驻波, 移相步进, 衰减步进, 移相误差RMS, 衰减误差RMS, 衰减附加相移, 移相幅度波动, 移相态, 衰减态, 延时步进, 杂散抑制, 输出功率, OP1dB, IP1dB, Psat。单位与实现方式见 edi://reference/tr-simulation-guide。简称/别名不自动转换（"输入P1dB"要传"IP1dB"）；移相类指标必须在对应链路给 phase_devices，衰减类必须给 atten_devices。 |
+| `threads` | `integer` | 否 | `5` | 指标并发线程数（正整数），默认 5。 |
+| `edi_path` | `string` | 否 | `""` | EDI 安装目录，默认用固定目录（simulation_tool 的上一级）。 |
+| `ads_path` | `string` | 否 | `""` | ADS 安装目录；为空时按「EDI_ADS_PATH 环境变量 → EDI config.ini [ads] hpeesof_dir → 自动探测（C:/Program Files/Keysight/ADS*，多版本取最高）」取值。 |
+| `timeout_seconds` | `integer` | 否 | `1800` | 最长等待秒数，默认 1800（多链路 × 多指标跑 ADS 可能超过 10 分钟；上限 3600）。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "run_tr_simulation",
+    "arguments": {
+      "epp_path": "C:/Users/<user>/EDA-PMDS-Workspace/projects/11/11.epp",
+      "links": [
+        {
+          "name": "接收链路",
+          "min_freq": 29,
+          "max_freq": 31,
+          "input_port": 1,
+          "output_port": 2,
+          "phase_step": 5.625,
+          "atten_step": 0.5,
+          "phase_devices": [
+            "<移相器实例名>"
+          ],
+          "atten_devices": [
+            "<衰减器实例名>"
+          ],
+          "freq_rx": 30,
+          "pwr_rx": -20,
+          "freq_pout": 30,
+          "pwr_pout": -20
+        }
+      ],
+      "indicators": "输出增益,噪声系数,IP1dB,移相误差RMS,衰减误差RMS"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 ```python
 from servers.simulation_tool import run_tr_simulation
 
@@ -3111,6 +7106,227 @@ run_tr_simulation(epp_path: str, links: list, indicators: str = "工作频率,�
 ---
 
 ### `run_mixer_simulation`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project` | `object` | 是 | — | `run_mixer_simulation` 的 project 参数。 |
+| `project.name` | `string / null` | 否 | `null` | 工程名 |
+| `project.epp` | `string / null` | 否 | `null` | .epp 工程绝对路径（同目录需有 netlist.log；component.json 可选） |
+| `project.links` | `object[] / null` | 否 | `null` | 链路数组（≥1） |
+| `project.links[].in_port` | `integer / null` | 否 | `null` | 输入端口号（≥1，不能等于 out_port） |
+| `project.links[].out_port` | `integer / null` | 否 | `null` | 输出端口号（必须连到具名网络，如 Out1） |
+| `project.links[].input_freq_ghz` | `number[] / null` | 否 | `null` | 输入频率范围 [start, stop, step] GHz（start>0、start<=stop、step>0）。独立扫 LO 时 start==stop |
+| `project.links[].input_power_dbm` | `number / null` | 否 | `null` | 默认输入功率 dBm |
+| `project.links[].lo` | `object[] / null` | 否 | `null` | 本振数组（非空，按信号路径混频器顺序一一配对） |
+| `project.links[].lo[].instance` | `string / null` | 否 | `null` | 混频器网表实例名（如 MIX1） |
+| `project.links[].lo[].switch_controls` | `object[] / null` | 否 | `null` | 该级 LO 通路的开关控制项 |
+| `project.links[].lo[].switch_controls[].instance` | `string / null` | 否 | `null` | 器件实例名（如 SW1 / ATT1 / PS1） |
+| `project.links[].lo[].switch_controls[].control` | `integer / null` | 否 | `null` | 非负十进制整数挡位；`integer` 分支 ≥ `0` |
+| `project.links[].lo[].freq_ghz` | `number[] / null` | 否 | `null` | 本振频率范围 [min, max] GHz；sweep_mode=fixed 时 min==max |
+| `project.links[].lo[].power_dbm` | `number / null` | 否 | `null` | 本振功率 dBm |
+| `project.links[].lo[].direction` | `string / null` | 否 | `null` | 变频方向：`up`（上变频）或 `down`（下变频） |
+| `project.links[].lo[].mode` | `string / null` | 否 | `null` | 下变频 `low`(IF=RF-LO)/`high`(IF=LO-RF)；上变频 `sum`(RF=IF+LO)/`difference`(RF=LO-IF) |
+| `project.links[].lo[].sweep_mode` | `string / null` | 否 | `null` | fixed 固定本振，tracking 跟踪扫频，sweep 独立扫 LO。每条链路最多一个 sweep LO；`string` 分支 可选 `"fixed"`、`"tracking"`、`"sweep"` |
+| `project.links[].lo[].step_freq_ghz` | `number / null` | 否 | `null` | 独立扫 LO 的步长（GHz），仅 sweep 模式填写且必填；`number` 分支 > `0` |
+| `project.links[].lo[].output_bw_ghz` | `number / null` | 否 | `null` | 末级输出带宽 GHz，用于单通道线性动态范围 |
+| `project.links[].orders` | `object<string, integer> / null` | 否 | `null` | HB 阶数（链路级，全部 HB 指标共用）：单级 {"FREQ":5,"LO":5}；多级按该链路 lo[] 的级数逐个给 {"FREQ":5,"LO1":5,"LO2":5}（多通道工程网表混频器更多，但每条路径仍按自己的 lo[] 算） |
+| `project.links[].switch_controls` | `object[] / null` | 否 | `null` | 信号链路多掷开关控制项（省略则用网表默认值） |
+| `project.links[].switch_controls[].instance` | `string / null` | 否 | `null` | 器件实例名（如 SW1 / ATT1 / PS1） |
+| `project.links[].switch_controls[].control` | `integer / null` | 否 | `null` | 非负十进制整数挡位；`integer` 分支 ≥ `0` |
+| `project.links[].attenuator_controls` | `object[] / null` | 否 | `null` | 信号链路衰减器控制项 |
+| `project.links[].attenuator_controls[].instance` | `string / null` | 否 | `null` | 器件实例名（如 SW1 / ATT1 / PS1） |
+| `project.links[].attenuator_controls[].control` | `integer / null` | 否 | `null` | 非负十进制整数挡位；`integer` 分支 ≥ `0` |
+| `project.links[].phase_shifter_controls` | `object[] / null` | 否 | `null` | 信号链路数控移相器控制项 |
+| `project.links[].phase_shifter_controls[].instance` | `string / null` | 否 | `null` | 器件实例名（如 SW1 / ATT1 / PS1） |
+| `project.links[].phase_shifter_controls[].control` | `integer / null` | 否 | `null` | 非负十进制整数挡位；`integer` 分支 ≥ `0` |
+| `project.links[].indicators` | `object[] / null` | 否 | `null` | 指标列表（≥1），name 取 14 个标准名之一 |
+| `project.links[].indicators[].name` | `string / null` | 否 | `null` | 14 个标准指标名之一（变频增益 / 噪声 / 镜像抑制 / 输入P1dB 等；P1dB 不带空格） |
+| `project.links[].indicators[].input_freq_ghz` | `number / null` | 否 | `null` | **标量 GHz**（输入/输出 P1dB、Psat 必填，须在链路输入频率范围内） |
+| `project.links[].indicators[].input_power_sweep_dbm` | `object<string, number> / null` | 否 | `null` | 功率扫描 {"start","stop","step"} dBm（输入/输出 P1dB、Psat 必填） |
+| `project.links[].indicators[].output_freq_ghz` | `number[] / null` | 否 | `null` | 最终输出频带 [min,max] GHz（带内/带外杂散必填） |
+| `project.links[].indicators[].victim` | `object / null` | 否 | `null` | 受害链路（通道间隔离度必填，且只能写在指标里） |
+| `project.links[].indicators[].victim.in_port` | `integer / null` | 否 | `null` | 受害输入端口号 |
+| `project.links[].indicators[].victim.out_port` | `integer / null` | 否 | `null` | 受害输出端口号 |
+| `project.links[].indicators[].victim.switch_controls` | `object[] / null` | 否 | `null` | 受害链路信号开关控制项 |
+| `project.links[].indicators[].victim.switch_controls[].instance` | `string / null` | 否 | `null` | 器件实例名（如 SW1 / ATT1 / PS1） |
+| `project.links[].indicators[].victim.switch_controls[].control` | `integer / null` | 否 | `null` | 非负十进制整数挡位；`integer` 分支 ≥ `0` |
+| `project.links[].indicators[].victim.attenuator_controls` | `object[] / null` | 否 | `null` | 受害链路衰减器控制项 |
+| `project.links[].indicators[].victim.attenuator_controls[].instance` | `string / null` | 否 | `null` | 器件实例名（如 SW1 / ATT1 / PS1） |
+| `project.links[].indicators[].victim.attenuator_controls[].control` | `integer / null` | 否 | `null` | 非负十进制整数挡位；`integer` 分支 ≥ `0` |
+| `project.links[].indicators[].victim.lo` | `object[] / null` | 否 | `null` | 受害链路各级本振，与源链路逐级对应，共用同一级外部 LO 端口 |
+| `project.links[].indicators[].victim.lo[].instance` | `string / null` | 否 | `null` | 混频器网表实例名（如 MIX1） |
+| `project.links[].indicators[].victim.lo[].switch_controls` | `object[] / null` | 否 | `null` | 该级 LO 通路的开关控制项 |
+| `project.links[].indicators[].victim.lo[].switch_controls[].instance` | `string / null` | 否 | `null` | 器件实例名（如 SW1 / ATT1 / PS1） |
+| `project.links[].indicators[].victim.lo[].switch_controls[].control` | `integer / null` | 否 | `null` | 非负十进制整数挡位；`integer` 分支 ≥ `0` |
+| `project.links[].indicators[].snr_min_db` | `number / null` | 否 | `null` | 最小信噪比 dB（单通道线性动态范围必填） |
+| `out_dir` | `string` | 否 | `""` | 结果目录。留空时创建默认产物子目录；指定目录已存在时，在同一级创建独立的 <目录名>_run_<时间戳>。以返回的 out_dir 为准。 |
+| `workers` | `integer` | 否 | `10` | 并发进程数（正整数），默认 10；EDI 不稳定时降到 5。 |
+| `timeout_seconds` | `integer` | 否 | `1800` | 最长等待秒数，默认 1800（上限 3600）。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "run_mixer_simulation",
+    "arguments": {
+      "project": {
+        "name": "68",
+        "epp": "C:/Users/<user>/EDI-Workspace/projects/68/68.epp",
+        "links": [
+          {
+            "in_port": 1,
+            "out_port": 2,
+            "input_freq_ghz": [
+              1.1,
+              1.1,
+              1.0
+            ],
+            "input_power_dbm": -30,
+            "orders": {
+              "FREQ": 5,
+              "LO": 5
+            },
+            "lo": [
+              {
+                "instance": "<混频器实例名>",
+                "freq_ghz": [
+                  4.8,
+                  5.6
+                ],
+                "power_dbm": 2.2,
+                "direction": "up",
+                "mode": "difference",
+                "sweep_mode": "sweep",
+                "step_freq_ghz": 0.2
+              }
+            ],
+            "switch_controls": [
+              {
+                "instance": "<开关实例名>",
+                "control": 1
+              }
+            ],
+            "attenuator_controls": [
+              {
+                "instance": "<衰减器实例名>",
+                "control": 0
+              }
+            ],
+            "phase_shifter_controls": [
+              {
+                "instance": "<移相器实例名>",
+                "control": 0
+              }
+            ],
+            "indicators": [
+              {
+                "name": "变频增益"
+              },
+              {
+                "name": "增益平坦度"
+              },
+              {
+                "name": "带外杂散",
+                "output_freq_ghz": [
+                  3.7,
+                  4.5
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "out_dir": "C:/Users/<user>/edi_tmp/mixer_out",
+      "workers": 10
+    }
+  }
+}
+```
+
+**补充说明**（含公开 schema 未展开的业务字段）
+
+````text
+执行混频链路仿真（上下变频、多通道、独立扫 LO，14 个指标）。纯射频链路使用 run_tr_simulation。
+
+    用法："仿真这个混频工程的下变频链路，提取变频增益、镜像抑制、本振泄漏、噪声"
+
+    运行前确认 Windows 上的 EDI gRPC 可用，且 .epp 同目录已有 netlist.log。
+    component.json 可选，用于完善控制器件的报错提示。
+
+    project 是混频工程参数表（{name, epp, links}）：
+      links[i] = {
+        in_port,
+        out_port,
+        input_freq_ghz:[start,stop,step],
+        input_power_dbm,
+        orders,
+        lo:[{instance, freq_ghz:[min,max], power_dbm, direction, mode, sweep_mode,
+             step_freq_ghz?, output_bw_ghz?, switch_controls?}],
+        switch_controls?,
+        attenuator_controls?,
+        phase_shifter_controls?,
+        indicators
+      }。
+      上面字段名后的 ? 标记可省略或按条件填写。JSON 键名直接写 step_freq_ghz 等字段名。
+      控制项为 {instance, control}，control 是非负十进制整数。
+      orders 是**链路级** HB 阶数（全部 HB 指标共用）：单级 {"FREQ":5,"LO":5}、多级 {"FREQ":5,"LO1":5,"LO2":5}
+      （级数按该链路 `lo[]` 长度算，不按网表混频器总数 —— 多通道工程网表可能有多个混频器，但每条路径仍只 1 级，这时仍写 {"FREQ":5,"LO":5}）；
+      FREQ2 已随「交调抑制」指标废弃；direction=up/down；mode 下变频 low/high、上变频 sum/difference；
+      sweep_mode=fixed（LO 必须点频 min==max）、tracking（跟踪）或 sweep（独立扫 LO）。
+      每条链路最多一个 sweep LO，必须填写有限正数 step_freq_ghz，输入频率保持 [F,F,step]。
+      镜像抑制、输入P1dB、输出P1dB 和 Psat 使用多个固定 LO 工况。噪声扫 noisefreq。
+
+    14 个合法指标名（与 exe 内部常量逐字一致，P1dB 不带空格）：变频增益, 增益平坦度, 镜像抑制, 本振泄漏,
+    输入P1dB, 输出P1dB, Psat, 噪声, 带内杂散, 带内杂散抑制, 带外杂散, 带外杂散抑制, 通道间隔离度,
+    单通道线性动态范围。指标名做归一化（去空白 + 忽略大小写），`输入 P1dB` / `PSAT` 会自动纠正成标准名并写回参数表；同一链路的指标名不能重复。
+    必填字段：输入P1dB / 输出P1dB / Psat **各自写两项**
+      input_freq_ghz（标量 GHz，须在链路输入频率范围内）+ input_power_sweep_dbm（{start,stop,step} dBm）；
+    带内杂散 / 带外杂散需 output_freq_ghz（最终输出频带 [min,max] GHz）；
+    通道间隔离度需 victim（{in_port, out_port, lo, switch_controls?, attenuator_controls?}）。
+    受害链路 lo 各项只填 instance 和需要的 switch_controls，与源链路逐级对应。
+    单通道线性动态范围需 snr_min_db（并依赖同链路 输入P1dB + 噪声 + 末级 lo[-1].output_bw_ghz>0）。
+    指标对象里不要写 orders / frequency_sweep_ghz / tone_frequencies_ghz / peer_link（exe 报「未定义字段」）；
+    指标级字段是**逐指标校验**的。参数表在调用 exe 前就会校验（结构/必填字段/指标名/频率正负与范围/
+    控制项冲突/victim 形状），顶层 error_code/message 取第一条，另带 error_count 与 all_errors[]
+    （含 location / missing_field）。
+    结果直接读返回的 indicators / artifacts，**新版不生成 PDF/DOCX 报告**，别再去翻报告。
+
+    Args:
+        project: 参数表的结构见 tools/list 中 `MixerProject` 的 JSON Schema。
+            links[] 含端口、输入频率与功率、本振、orders、控制项和指标。
+        out_dir: 结果目录。留空时创建默认产物子目录；指定目录已存在时，在同一级创建独立的 <目录名>_run_<时间戳>。以返回的 out_dir 为准。
+        workers: 并发进程数（正整数），默认 10；EDI 不稳定时降到 5。
+        timeout_seconds: 最长等待秒数，默认 1800（上限 3600）。
+
+    Returns:
+        {"success": True, "out_dir": "...", "status": "ok|failed", "condition_count": N,
+         "indicators": [...], "non_ok_indicators": [...], "gain_points": [...],
+         "failures": [...], "artifacts": [...], "warnings"?: [...]}
+        indicators 是 exe `indicators[]` 的原样透传：
+          - 变频增益**不单独出条目**，明细在 `results[].postprocess.points[]` —— 包装层已把它提成
+            `gain_points[]`（每点包含 link_index、输入/输出频率和 gain_db，最多 2000 点）。
+            独立扫 LO 时保留 exe 提供的 sweep_freq_ghz 和 sweep_var；
+          - 本振泄漏用 `value_dbc`（+ per_lo / per_point），没有 `value`；
+          - 增益平坦度用 `min_gain_db` / `max_gain_db` / `mean_gain_db`；
+          - status 为 incomplete/failed 时原因常在**嵌套**里（`per_lo[].points[].reason` 等），
+            包装层把它压进 `non_ok_indicators[].detail`；exe 没给原因的按指标类型补一句可操作提示
+            （如「扫描范围内没出现 1 dB 压缩点：把 input_power_sweep_dbm.stop 调高」）。
+        `status` 是 exe 的整批评级：任一指标 incomplete/failed 就是 "failed"，此时 `success` 仍为 True，
+        非 ok 指标在 `warnings` 里点名 —— 别把 status=failed 当成「没结果」。`failures` 只列真正失败的工况。
+        若 incomplete 是因为**理想模型没有该效应**（无 LO 泄漏 / 无压缩点 / 无饱和 / 无杂散 / 无镜频响应 /
+        未给 NF），`warnings` 里会多一条「器件模型能力限制」的归因，别按仿真失败去查工程。
+````
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.simulation_tool import run_mixer_simulation
@@ -3146,11 +7362,330 @@ run_mixer_simulation(project: dict, out_dir: str = "", workers: int = 10,
 
 ### `preflight_mixer_simulation`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project` | `object` | 是 | — | `run_mixer_simulation` 的 project 参数。 |
+| `project.name` | `string / null` | 否 | `null` | 工程名 |
+| `project.epp` | `string / null` | 否 | `null` | .epp 工程绝对路径（同目录需有 netlist.log；component.json 可选） |
+| `project.links` | `object[] / null` | 否 | `null` | 链路数组（≥1） |
+| `project.links[].in_port` | `integer / null` | 否 | `null` | 输入端口号（≥1，不能等于 out_port） |
+| `project.links[].out_port` | `integer / null` | 否 | `null` | 输出端口号（必须连到具名网络，如 Out1） |
+| `project.links[].input_freq_ghz` | `number[] / null` | 否 | `null` | 输入频率范围 [start, stop, step] GHz（start>0、start<=stop、step>0）。独立扫 LO 时 start==stop |
+| `project.links[].input_power_dbm` | `number / null` | 否 | `null` | 默认输入功率 dBm |
+| `project.links[].lo` | `object[] / null` | 否 | `null` | 本振数组（非空，按信号路径混频器顺序一一配对） |
+| `project.links[].lo[].instance` | `string / null` | 否 | `null` | 混频器网表实例名（如 MIX1） |
+| `project.links[].lo[].switch_controls` | `object[] / null` | 否 | `null` | 该级 LO 通路的开关控制项 |
+| `project.links[].lo[].switch_controls[].instance` | `string / null` | 否 | `null` | 器件实例名（如 SW1 / ATT1 / PS1） |
+| `project.links[].lo[].switch_controls[].control` | `integer / null` | 否 | `null` | 非负十进制整数挡位；`integer` 分支 ≥ `0` |
+| `project.links[].lo[].freq_ghz` | `number[] / null` | 否 | `null` | 本振频率范围 [min, max] GHz；sweep_mode=fixed 时 min==max |
+| `project.links[].lo[].power_dbm` | `number / null` | 否 | `null` | 本振功率 dBm |
+| `project.links[].lo[].direction` | `string / null` | 否 | `null` | 变频方向：`up`（上变频）或 `down`（下变频） |
+| `project.links[].lo[].mode` | `string / null` | 否 | `null` | 下变频 `low`(IF=RF-LO)/`high`(IF=LO-RF)；上变频 `sum`(RF=IF+LO)/`difference`(RF=LO-IF) |
+| `project.links[].lo[].sweep_mode` | `string / null` | 否 | `null` | fixed 固定本振，tracking 跟踪扫频，sweep 独立扫 LO。每条链路最多一个 sweep LO；`string` 分支 可选 `"fixed"`、`"tracking"`、`"sweep"` |
+| `project.links[].lo[].step_freq_ghz` | `number / null` | 否 | `null` | 独立扫 LO 的步长（GHz），仅 sweep 模式填写且必填；`number` 分支 > `0` |
+| `project.links[].lo[].output_bw_ghz` | `number / null` | 否 | `null` | 末级输出带宽 GHz，用于单通道线性动态范围 |
+| `project.links[].orders` | `object<string, integer> / null` | 否 | `null` | HB 阶数（链路级，全部 HB 指标共用）：单级 {"FREQ":5,"LO":5}；多级按该链路 lo[] 的级数逐个给 {"FREQ":5,"LO1":5,"LO2":5}（多通道工程网表混频器更多，但每条路径仍按自己的 lo[] 算） |
+| `project.links[].switch_controls` | `object[] / null` | 否 | `null` | 信号链路多掷开关控制项（省略则用网表默认值） |
+| `project.links[].switch_controls[].instance` | `string / null` | 否 | `null` | 器件实例名（如 SW1 / ATT1 / PS1） |
+| `project.links[].switch_controls[].control` | `integer / null` | 否 | `null` | 非负十进制整数挡位；`integer` 分支 ≥ `0` |
+| `project.links[].attenuator_controls` | `object[] / null` | 否 | `null` | 信号链路衰减器控制项 |
+| `project.links[].attenuator_controls[].instance` | `string / null` | 否 | `null` | 器件实例名（如 SW1 / ATT1 / PS1） |
+| `project.links[].attenuator_controls[].control` | `integer / null` | 否 | `null` | 非负十进制整数挡位；`integer` 分支 ≥ `0` |
+| `project.links[].phase_shifter_controls` | `object[] / null` | 否 | `null` | 信号链路数控移相器控制项 |
+| `project.links[].phase_shifter_controls[].instance` | `string / null` | 否 | `null` | 器件实例名（如 SW1 / ATT1 / PS1） |
+| `project.links[].phase_shifter_controls[].control` | `integer / null` | 否 | `null` | 非负十进制整数挡位；`integer` 分支 ≥ `0` |
+| `project.links[].indicators` | `object[] / null` | 否 | `null` | 指标列表（≥1），name 取 14 个标准名之一 |
+| `project.links[].indicators[].name` | `string / null` | 否 | `null` | 14 个标准指标名之一（变频增益 / 噪声 / 镜像抑制 / 输入P1dB 等；P1dB 不带空格） |
+| `project.links[].indicators[].input_freq_ghz` | `number / null` | 否 | `null` | **标量 GHz**（输入/输出 P1dB、Psat 必填，须在链路输入频率范围内） |
+| `project.links[].indicators[].input_power_sweep_dbm` | `object<string, number> / null` | 否 | `null` | 功率扫描 {"start","stop","step"} dBm（输入/输出 P1dB、Psat 必填） |
+| `project.links[].indicators[].output_freq_ghz` | `number[] / null` | 否 | `null` | 最终输出频带 [min,max] GHz（带内/带外杂散必填） |
+| `project.links[].indicators[].victim` | `object / null` | 否 | `null` | 受害链路（通道间隔离度必填，且只能写在指标里） |
+| `project.links[].indicators[].victim.in_port` | `integer / null` | 否 | `null` | 受害输入端口号 |
+| `project.links[].indicators[].victim.out_port` | `integer / null` | 否 | `null` | 受害输出端口号 |
+| `project.links[].indicators[].victim.switch_controls` | `object[] / null` | 否 | `null` | 受害链路信号开关控制项 |
+| `project.links[].indicators[].victim.switch_controls[].instance` | `string / null` | 否 | `null` | 器件实例名（如 SW1 / ATT1 / PS1） |
+| `project.links[].indicators[].victim.switch_controls[].control` | `integer / null` | 否 | `null` | 非负十进制整数挡位；`integer` 分支 ≥ `0` |
+| `project.links[].indicators[].victim.attenuator_controls` | `object[] / null` | 否 | `null` | 受害链路衰减器控制项 |
+| `project.links[].indicators[].victim.attenuator_controls[].instance` | `string / null` | 否 | `null` | 器件实例名（如 SW1 / ATT1 / PS1） |
+| `project.links[].indicators[].victim.attenuator_controls[].control` | `integer / null` | 否 | `null` | 非负十进制整数挡位；`integer` 分支 ≥ `0` |
+| `project.links[].indicators[].victim.lo` | `object[] / null` | 否 | `null` | 受害链路各级本振，与源链路逐级对应，共用同一级外部 LO 端口 |
+| `project.links[].indicators[].victim.lo[].instance` | `string / null` | 否 | `null` | 混频器网表实例名（如 MIX1） |
+| `project.links[].indicators[].victim.lo[].switch_controls` | `object[] / null` | 否 | `null` | 该级 LO 通路的开关控制项 |
+| `project.links[].indicators[].victim.lo[].switch_controls[].instance` | `string / null` | 否 | `null` | 器件实例名（如 SW1 / ATT1 / PS1） |
+| `project.links[].indicators[].victim.lo[].switch_controls[].control` | `integer / null` | 否 | `null` | 非负十进制整数挡位；`integer` 分支 ≥ `0` |
+| `project.links[].indicators[].snr_min_db` | `number / null` | 否 | `null` | 最小信噪比 dB（单通道线性动态范围必填） |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "preflight_mixer_simulation",
+    "arguments": {
+      "project": {
+        "name": "68",
+        "epp": "C:/Users/<user>/EDI-Workspace/projects/68/68.epp",
+        "links": [
+          {
+            "in_port": 1,
+            "out_port": 2,
+            "input_freq_ghz": [
+              1.1,
+              1.1,
+              1.0
+            ],
+            "input_power_dbm": -30,
+            "orders": {
+              "FREQ": 5,
+              "LO": 5
+            },
+            "lo": [
+              {
+                "instance": "<混频器实例名>",
+                "freq_ghz": [
+                  4.8,
+                  5.6
+                ],
+                "power_dbm": 2.2,
+                "direction": "up",
+                "mode": "difference",
+                "sweep_mode": "sweep",
+                "step_freq_ghz": 0.2
+              }
+            ],
+            "switch_controls": [
+              {
+                "instance": "<开关实例名>",
+                "control": 1
+              }
+            ],
+            "attenuator_controls": [
+              {
+                "instance": "<衰减器实例名>",
+                "control": 0
+              }
+            ],
+            "phase_shifter_controls": [
+              {
+                "instance": "<移相器实例名>",
+                "control": 0
+              }
+            ],
+            "indicators": [
+              {
+                "name": "变频增益"
+              },
+              {
+                "name": "增益平坦度"
+              },
+              {
+                "name": "带外杂散",
+                "output_freq_ghz": [
+                  3.7,
+                  4.5
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}
+```
+
+**补充说明**（含公开 schema 未展开的业务字段）
+
+````text
+只读预检混频参数、网表端口和控制项，以及 EDI、仿真程序和 ADS 安装环境。
+
+    本地检查与 EDI 连通检查分开执行。返回 `ready`、`blockers`、`warnings`、
+    `checks` 和可用的网表事实。无需运行 ADS 或创建结果目录。
+
+    Args:
+        project: 与 run_mixer_simulation 相同的工程参数表（name、epp、links）。
+````
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 `preflight_mixer_simulation(project)` 接受与 `run_mixer_simulation` 相同的参数表。只读取工程、网表和安装配置，并探测 EDI 端口。工程和网表检查可在 EDI 离线时执行。调用不启动 EDI、ADS 或仿真程序，也不创建结果目录。
 
 返回 `success`（查询是否完成）、`ready`（已检查的本地及运行条件是否满足）、`checks`、`blockers`、`warnings` 和 `project`。`project` 在可用时包含网表端口、混频器和控制实例，以及归一化后的链路设置。阻断项沿用正式执行的错误码，例如 `PORT_NOT_FOUND`、`SWITCH_NOT_FOUND`、`EDA_GRPC_OFFLINE`、`EXE_NOT_FOUND`。ADS 安装目录探测仅提供线索，许可证、实际寻路和工况频率规划由执行阶段确认。
 
 ### `start_mixer_simulation_async`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `project` | `object` | 是 | — | `run_mixer_simulation` 的 project 参数。 |
+| `project.name` | `string / null` | 否 | `null` | 工程名 |
+| `project.epp` | `string / null` | 否 | `null` | .epp 工程绝对路径（同目录需有 netlist.log；component.json 可选） |
+| `project.links` | `object[] / null` | 否 | `null` | 链路数组（≥1） |
+| `project.links[].in_port` | `integer / null` | 否 | `null` | 输入端口号（≥1，不能等于 out_port） |
+| `project.links[].out_port` | `integer / null` | 否 | `null` | 输出端口号（必须连到具名网络，如 Out1） |
+| `project.links[].input_freq_ghz` | `number[] / null` | 否 | `null` | 输入频率范围 [start, stop, step] GHz（start>0、start<=stop、step>0）。独立扫 LO 时 start==stop |
+| `project.links[].input_power_dbm` | `number / null` | 否 | `null` | 默认输入功率 dBm |
+| `project.links[].lo` | `object[] / null` | 否 | `null` | 本振数组（非空，按信号路径混频器顺序一一配对） |
+| `project.links[].lo[].instance` | `string / null` | 否 | `null` | 混频器网表实例名（如 MIX1） |
+| `project.links[].lo[].switch_controls` | `object[] / null` | 否 | `null` | 该级 LO 通路的开关控制项 |
+| `project.links[].lo[].switch_controls[].instance` | `string / null` | 否 | `null` | 器件实例名（如 SW1 / ATT1 / PS1） |
+| `project.links[].lo[].switch_controls[].control` | `integer / null` | 否 | `null` | 非负十进制整数挡位；`integer` 分支 ≥ `0` |
+| `project.links[].lo[].freq_ghz` | `number[] / null` | 否 | `null` | 本振频率范围 [min, max] GHz；sweep_mode=fixed 时 min==max |
+| `project.links[].lo[].power_dbm` | `number / null` | 否 | `null` | 本振功率 dBm |
+| `project.links[].lo[].direction` | `string / null` | 否 | `null` | 变频方向：`up`（上变频）或 `down`（下变频） |
+| `project.links[].lo[].mode` | `string / null` | 否 | `null` | 下变频 `low`(IF=RF-LO)/`high`(IF=LO-RF)；上变频 `sum`(RF=IF+LO)/`difference`(RF=LO-IF) |
+| `project.links[].lo[].sweep_mode` | `string / null` | 否 | `null` | fixed 固定本振，tracking 跟踪扫频，sweep 独立扫 LO。每条链路最多一个 sweep LO；`string` 分支 可选 `"fixed"`、`"tracking"`、`"sweep"` |
+| `project.links[].lo[].step_freq_ghz` | `number / null` | 否 | `null` | 独立扫 LO 的步长（GHz），仅 sweep 模式填写且必填；`number` 分支 > `0` |
+| `project.links[].lo[].output_bw_ghz` | `number / null` | 否 | `null` | 末级输出带宽 GHz，用于单通道线性动态范围 |
+| `project.links[].orders` | `object<string, integer> / null` | 否 | `null` | HB 阶数（链路级，全部 HB 指标共用）：单级 {"FREQ":5,"LO":5}；多级按该链路 lo[] 的级数逐个给 {"FREQ":5,"LO1":5,"LO2":5}（多通道工程网表混频器更多，但每条路径仍按自己的 lo[] 算） |
+| `project.links[].switch_controls` | `object[] / null` | 否 | `null` | 信号链路多掷开关控制项（省略则用网表默认值） |
+| `project.links[].switch_controls[].instance` | `string / null` | 否 | `null` | 器件实例名（如 SW1 / ATT1 / PS1） |
+| `project.links[].switch_controls[].control` | `integer / null` | 否 | `null` | 非负十进制整数挡位；`integer` 分支 ≥ `0` |
+| `project.links[].attenuator_controls` | `object[] / null` | 否 | `null` | 信号链路衰减器控制项 |
+| `project.links[].attenuator_controls[].instance` | `string / null` | 否 | `null` | 器件实例名（如 SW1 / ATT1 / PS1） |
+| `project.links[].attenuator_controls[].control` | `integer / null` | 否 | `null` | 非负十进制整数挡位；`integer` 分支 ≥ `0` |
+| `project.links[].phase_shifter_controls` | `object[] / null` | 否 | `null` | 信号链路数控移相器控制项 |
+| `project.links[].phase_shifter_controls[].instance` | `string / null` | 否 | `null` | 器件实例名（如 SW1 / ATT1 / PS1） |
+| `project.links[].phase_shifter_controls[].control` | `integer / null` | 否 | `null` | 非负十进制整数挡位；`integer` 分支 ≥ `0` |
+| `project.links[].indicators` | `object[] / null` | 否 | `null` | 指标列表（≥1），name 取 14 个标准名之一 |
+| `project.links[].indicators[].name` | `string / null` | 否 | `null` | 14 个标准指标名之一（变频增益 / 噪声 / 镜像抑制 / 输入P1dB 等；P1dB 不带空格） |
+| `project.links[].indicators[].input_freq_ghz` | `number / null` | 否 | `null` | **标量 GHz**（输入/输出 P1dB、Psat 必填，须在链路输入频率范围内） |
+| `project.links[].indicators[].input_power_sweep_dbm` | `object<string, number> / null` | 否 | `null` | 功率扫描 {"start","stop","step"} dBm（输入/输出 P1dB、Psat 必填） |
+| `project.links[].indicators[].output_freq_ghz` | `number[] / null` | 否 | `null` | 最终输出频带 [min,max] GHz（带内/带外杂散必填） |
+| `project.links[].indicators[].victim` | `object / null` | 否 | `null` | 受害链路（通道间隔离度必填，且只能写在指标里） |
+| `project.links[].indicators[].victim.in_port` | `integer / null` | 否 | `null` | 受害输入端口号 |
+| `project.links[].indicators[].victim.out_port` | `integer / null` | 否 | `null` | 受害输出端口号 |
+| `project.links[].indicators[].victim.switch_controls` | `object[] / null` | 否 | `null` | 受害链路信号开关控制项 |
+| `project.links[].indicators[].victim.switch_controls[].instance` | `string / null` | 否 | `null` | 器件实例名（如 SW1 / ATT1 / PS1） |
+| `project.links[].indicators[].victim.switch_controls[].control` | `integer / null` | 否 | `null` | 非负十进制整数挡位；`integer` 分支 ≥ `0` |
+| `project.links[].indicators[].victim.attenuator_controls` | `object[] / null` | 否 | `null` | 受害链路衰减器控制项 |
+| `project.links[].indicators[].victim.attenuator_controls[].instance` | `string / null` | 否 | `null` | 器件实例名（如 SW1 / ATT1 / PS1） |
+| `project.links[].indicators[].victim.attenuator_controls[].control` | `integer / null` | 否 | `null` | 非负十进制整数挡位；`integer` 分支 ≥ `0` |
+| `project.links[].indicators[].victim.lo` | `object[] / null` | 否 | `null` | 受害链路各级本振，与源链路逐级对应，共用同一级外部 LO 端口 |
+| `project.links[].indicators[].victim.lo[].instance` | `string / null` | 否 | `null` | 混频器网表实例名（如 MIX1） |
+| `project.links[].indicators[].victim.lo[].switch_controls` | `object[] / null` | 否 | `null` | 该级 LO 通路的开关控制项 |
+| `project.links[].indicators[].victim.lo[].switch_controls[].instance` | `string / null` | 否 | `null` | 器件实例名（如 SW1 / ATT1 / PS1） |
+| `project.links[].indicators[].victim.lo[].switch_controls[].control` | `integer / null` | 否 | `null` | 非负十进制整数挡位；`integer` 分支 ≥ `0` |
+| `project.links[].indicators[].snr_min_db` | `number / null` | 否 | `null` | 最小信噪比 dB（单通道线性动态范围必填） |
+| `out_dir` | `string` | 否 | `""` | 结果目录，默认自动分配。指定已有目录时创建独立的同级目录。 |
+| `workers` | `integer` | 否 | `10` | 单次仿真内的并发进程数，默认 10。 |
+| `timeout_seconds` | `integer` | 否 | `1800` | 求解程序执行超时秒数，1 到 3600，等候排队时间单独计。 |
+| `idempotency_key` | `string` | 否 | `""` | 可选的客户端提交标识，最长 128 字符。断线重试时保留相同标识和参数。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "start_mixer_simulation_async",
+    "arguments": {
+      "project": {
+        "name": "68",
+        "epp": "C:/Users/<user>/EDI-Workspace/projects/68/68.epp",
+        "links": [
+          {
+            "in_port": 1,
+            "out_port": 2,
+            "input_freq_ghz": [
+              1.1,
+              1.1,
+              1.0
+            ],
+            "input_power_dbm": -30,
+            "orders": {
+              "FREQ": 5,
+              "LO": 5
+            },
+            "lo": [
+              {
+                "instance": "<混频器实例名>",
+                "freq_ghz": [
+                  4.8,
+                  5.6
+                ],
+                "power_dbm": 2.2,
+                "direction": "up",
+                "mode": "difference",
+                "sweep_mode": "sweep",
+                "step_freq_ghz": 0.2
+              }
+            ],
+            "switch_controls": [
+              {
+                "instance": "<开关实例名>",
+                "control": 1
+              }
+            ],
+            "attenuator_controls": [
+              {
+                "instance": "<衰减器实例名>",
+                "control": 0
+              }
+            ],
+            "phase_shifter_controls": [
+              {
+                "instance": "<移相器实例名>",
+                "control": 0
+              }
+            ],
+            "indicators": [
+              {
+                "name": "变频增益"
+              },
+              {
+                "name": "增益平坦度"
+              },
+              {
+                "name": "带外杂散",
+                "output_freq_ghz": [
+                  3.7,
+                  4.5
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "out_dir": "C:/Users/<user>/edi_tmp/mixer_out",
+      "workers": 10,
+      "idempotency_key": "mixer-68-first-run"
+    }
+  }
+}
+```
+
+**补充说明**（含公开 schema 未展开的业务字段）
+
+````text
+异步提交混频仿真，返回 task_id。用 get_mixer_simulation_status 查询进度和结果。
+
+    本地参数检查通过后进入串行队列，开始执行时重新检查工程和 EDI 连通性。
+    相同的提交标识和参数会复用任务。排队中的任务可用 cancel_mixer_simulation 取消。
+
+    Args:
+        project: 与 run_mixer_simulation 相同的工程参数表（name、epp、links）。
+        out_dir: 结果目录，默认自动分配。指定已有目录时创建独立的同级目录。
+        workers: 单次仿真内的并发进程数，默认 10。
+        timeout_seconds: 求解程序执行超时秒数，1 到 3600，等候排队时间单独计。
+        idempotency_key: 可选的客户端提交标识，最长 128 字符。断线重试时保留相同标识和参数。
+````
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 `start_mixer_simulation_async(project, out_dir="", workers=10, timeout_seconds=1800, idempotency_key="")`。前三项与同步入口一致。`timeout_seconds` 是求解程序的执行超时，排队时间单独计算。返回 `task_id`、`status` 和 `reused`，用 `get_mixer_simulation_status` 轮询。异步队列每次执行一个任务，最多接纳 16 个未完成任务。后台开始执行时重新验证工程和 EDI 连通性。
 
@@ -3158,17 +7693,178 @@ run_mixer_simulation(project: dict, out_dir: str = "", workers: int = 10,
 
 ### `get_mixer_simulation_status`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `task_id` | `string` | 是 | — | start_mixer_simulation_async 返回的任务 ID。 |
+| `detail` | `string` | 否 | `"summary"` | summary 返回状态、简要结果及产物数量；full 返回内存中仍可用的完整结果。；可选 `"summary"`、`"full"` |
+
+**请求体示例**
+
+> `task_id` 取自对应的异步提交接口，示例中的值需替换。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "get_mixer_simulation_status",
+    "arguments": {
+      "task_id": "<混频仿真 task_id>",
+      "detail": "summary"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 `get_mixer_simulation_status(task_id, detail="summary")` 返回 `status`、`completed`、`outcome_known`、`task_success` 和时间信息。`QUEUED` 表示等待，`RUNNING` 表示后台已接手。默认 `result` 只返回摘要，例如工况数、输出目录、增益点数和产物数量。`result_available=true` 时，用 `detail="full"` 可按需获取原有的完整 `result`，包括指标、增益点和产物路径。
 
 外层 `SUCCEEDED` 表示仿真有可用结果，内层 `result.status=failed` 时可查完整结果的 `non_ok_indicators`。求解超时时可返回终态 `UNKNOWN` 与 `outcome_known=false`。实时记录过期或服务重启时会自动查历史，命中会返回 `source="history"`、原始任务阶段及可用产物路径。此时 `result_available=false`，可根据 `next_actions` 下载已保存的 `response.json` 或查看历史详情。实时队列和历史均查不到时返回 `TASK_NOT_FOUND`。
 
 ### `cancel_mixer_simulation`
 
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `task_id` | `string` | 是 | — | start_mixer_simulation_async 返回的任务 ID。 |
+
+**请求体示例**
+
+> `task_id` 取自对应的异步提交接口，示例中的值需替换。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "cancel_mixer_simulation",
+    "arguments": {
+      "task_id": "<混频仿真 task_id>"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
+
 `cancel_mixer_simulation(task_id)` 仅能取消排队中的任务，成功返回 `CANCELLED`。已经开始或结束的任务返回 `TASK_NOT_CANCELLABLE`。
 
 ---
 
 ### `draw_chart`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `series` | `object[]` | 是 | — | 数据组数组（至少一组），每项 {name, points: [[x,y],...]}； name 缺失/为空时右侧图例框仍在但不显示文字，已提供的 name 必须唯一， points 为非空有限数值数组。 |
+| `series[].name` | `string / null` | 否 | `null` | 图例名；空/缺失时图例框仍在但不显示文字，非空时全图必须唯一 |
+| `series[].points` | `number[][] / null` | 否 | `null` | 数据点数组 [[x, y], ...]（非空、有限数值） |
+| `image_path` | `string` | 否 | `""` | 输出目录绝对路径；留空则落到默认产物目录下的子目录 （<result_dir>/draw_chart_<时间戳>/）。不存在时自动创建。 |
+| `chart_type` | `string` | 否 | `"line"` | line（折线图，默认）或 stem（红色箭头图：固定红色、不连相邻点、不显示图例）。 |
+| `chart_title` | `string` | 否 | `""` | 图表标题（空串=不显示）。 |
+| `x_axis_title` | `string` | 否 | `""` | X 轴标题（空串=不显示）。 |
+| `y_axis_title` | `string` | 否 | `""` | Y 轴标题（空串=不显示）。 |
+| `marks` | `object[]` | 否 | — | 标记数组（可选），每项 {series, point: [x,y], label}；series/point 必须精确匹配已有曲线， point 只用于定位、不显示坐标，要显示坐标请写进 label。 |
+| `marks[].series` | `string / null` | 否 | `null` | 所属曲线的 name（必须精确匹配已有 series） |
+| `marks[].point` | `number[] / null` | 否 | `null` | 标注定位坐标 [x, y]（必须精确匹配该曲线上的点）；只用于定位，不显示坐标，要显示请写进 label |
+| `marks[].label` | `string / null` | 否 | `null` | 标注文字（可含坐标，如 "峰值 (2, 4)"） |
+| `file_stem` | `string` | 否 | `"chart"` | 输出文件名（不含扩展名），默认 "chart" → 输出 <image_path>/chart.png； 不能含 <>:"\|?* 或控制字符、不能以空格或点结尾、不能用 CON/PRN/AUX/NUL/COM1-9/LPT1-9 （配置文件名直接决定输出图片名，过不了 Windows 文件名规则就是必然落盘失败）。 |
+| `image_format` | `string` | 否 | `"png"` | png/jpg/jpeg，默认 png。 |
+| `show_window` | `boolean` | 否 | `false` | 是否在图片落盘后弹窗显示（默认 False=后台，自动化场景不要开）。 |
+| `timeout_seconds` | `integer` | 否 | `120` | 最长等待秒数，默认 120。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "draw_chart",
+    "arguments": {
+      "series": [
+        {
+          "name": "增益-25C",
+          "points": [
+            [
+              1.0,
+              10.2
+            ],
+            [
+              2.0,
+              12.8
+            ],
+            [
+              3.0,
+              15.4
+            ],
+            [
+              4.0,
+              13.1
+            ]
+          ]
+        },
+        {
+          "name": "增益-85C",
+          "points": [
+            [
+              1.0,
+              9.5
+            ],
+            [
+              2.0,
+              12.1
+            ],
+            [
+              3.0,
+              14.7
+            ],
+            [
+              4.0,
+              12.5
+            ]
+          ]
+        }
+      ],
+      "image_path": "C:/Users/<user>/edi_tmp/plots",
+      "chart_title": "三温度放大器增益曲线",
+      "x_axis_title": "频率 (GHz)",
+      "y_axis_title": "增益 (dB)",
+      "marks": [
+        {
+          "series": "增益-25C",
+          "point": [
+            3.0,
+            15.4
+          ],
+          "label": "峰值"
+        }
+      ],
+      "file_stem": "gain_vs_freq",
+      "image_format": "png"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.simulation_tool import draw_chart
@@ -3200,6 +7896,53 @@ draw_chart(series: list, image_path: str = "", chart_type: str = "line", chart_t
 ---
 
 ### `find_netlist_paths`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `netlist_path` | `string` | 是 | — | 网表文件路径（netlist.log，无扩展名限制）。 |
+| `ep_path` | `string` | 是 | — | 与该网表对应的 schematic.ep 路径（不能用其他工程的 EP）。 注意：应传 schematics/main/schematic.ep（原理图本体）， 不是 schematics/schematics.ep（那是索引，exe 会报 EP_PARSE_ERROR）。 |
+| `pairs` | `object[]` | 是 | — | 有向端口对数组，每项 {input, output}（正整数、二者不同），如 [{input:1, output:2}, {input:2, output:1}] 分别查正向和反向。 |
+| `pairs[].input` | `integer / null` | 否 | `null` | 输入端口号（正整数） |
+| `pairs[].output` | `integer / null` | 否 | `null` | 输出端口号（正整数，不能与 input 相同） |
+| `max_paths` | `integer` | 否 | `10000` | 每个端口对最多保存路径数，0 不限，默认 10000。 |
+| `max_states` | `integer` | 否 | `1000000` | 每个端口对搜索边数预算，0 不限，默认 1000000。 |
+| `timeout` | `integer` | 否 | `30` | 每个端口对搜索时间预算（秒），0 不限，默认 30；不含文件解析和 JSON 序列化。 |
+| `encoding` | `string` | 否 | `"auto"` | 源文件编码，默认 auto（先 UTF-8/BOM，失败再 GB18030）。 |
+| `output_path` | `string` | 否 | `""` | 结果 JSON 落盘路径；留空则落到默认产物目录 （`MCP_RESULT_DIR`，未配置时 `%TEMP%/mcp_result`）下的 `find_netlist_paths_<时间戳>.json`。父目录不存在会自动创建。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "find_netlist_paths",
+    "arguments": {
+      "netlist_path": "C:/Users/<user>/EDI-Workspace/projects/<工程>/netlist.log",
+      "ep_path": "C:/Users/<user>/EDI-Workspace/projects/<工程>/schematics/main/schematic.ep",
+      "pairs": [
+        {
+          "input": 1,
+          "output": 2
+        },
+        {
+          "input": 2,
+          "output": 1
+        }
+      ]
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.simulation_tool import find_netlist_paths
@@ -3245,6 +7988,33 @@ find_netlist_paths(netlist_path: str, ep_path: str, pairs: list, max_paths: int 
 ## 工具自描述
 
 ### `describe_tool`
+
+<!-- BEGIN GENERATED HTTP PARAMETERS -->
+<details>
+<summary>HTTP 参数表与请求示例</summary>
+
+| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |
+|---|---|---|---|---|
+| `name` | `string` | 否 | `""` | 工具名（与 tools/list 一致）、prompt 名（与 prompts/list 一致）或能力关键词 （如 "微带线宽"）。留空返回全部工具清单。 |
+
+**请求体示例**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "describe_tool",
+    "arguments": {
+      "name": "run_mixer_simulation"
+    }
+  }
+}
+```
+
+</details>
+<!-- END GENERATED HTTP PARAMETERS -->
 
 ```python
 from servers.tooling.describe_tool import describe_tool
