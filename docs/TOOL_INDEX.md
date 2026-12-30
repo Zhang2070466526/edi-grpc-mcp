@@ -2,7 +2,7 @@
 
 > 自动生成，勿手改。权威数量见 /ready 的 tool_count。
 
-共 122 个工具：
+共 123 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
 - `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
@@ -19,6 +19,7 @@
 - `cancel_mixer_simulation` — 取消排队中的混频仿真任务。已经开始执行的任务继续运行。
 - `capture_schematic` — 截取工程原理图为图片，返回 PNG 路径（需 EDI gRPC 在线）。用于视觉核对布局；字段级校验改动用 get_schematic_component_info。
 - `check_snp_spec` — 按频段和上下限验收 Touchstone S 参数，返回逐条结论、最差频点和达标余量。
+- `check_tool_readiness` — 按工具查询运行条件，例如引擎连接、程序路径、队列余量和待验证的许可，供执行前排查。
 - `clear_schematic` — 清空工程原理图全部器件和网段并保存（破坏性，需 confirm_clear=True 才执行）。
 - `close_edi_project` — ⚠️ 关闭当前 .epp 工程（未保存改动会丢）。打开用 open_edi_project；只是想看状态用 get_project_summary。
 - `close_hfss_project` — 关闭 AEDT **工程**（File → Close Project）：不退出 AEDT、绝不杀进程。
@@ -71,7 +72,7 @@
 - `get_schematic_component_info` — 按实例名查询器件参数与几何：支持单个名称或名称列表（批量）。
 - `get_schematic_layout_endpoints` — 获取原理图每条链路的可选布局端点（TermG / P_nToneG 器件），为 run_schematic_layout 提供起点候选。
 - `get_service_logs` — 读取日志，检查运行异常（含 ERROR/WARN/异常堆栈分析）。
-- `get_service_status` — 返回 EDI gRPC 通道状态和队列占用信息（只读，不占执行槽位），用于诊断：通道是否健康、是否有任务在排队。注意：`success` 只表示「查询本身成功」，不代表 EDI 健康——通道断了也是 success=True + channel_state="unhealthy"，判健康请看 channel_state。
+- `get_service_status` — 查询 EDI gRPC 通道和队列占用，或指定工具名检查该工具的运行条件。
 - `get_signal_chain` — 追踪工程原理图的信号链路（从源到负载）。不确定链路走向时先用，再决定测哪两个端口。
 - `get_simulation_async_result` — 获取异步仿真最终结果，完整仿真日志在 ads_output 字段。运行中返回部分日志，完成后返回完整结果。
 - `get_simulation_async_status` — 查询异步仿真状态，可按需返回实时日志。

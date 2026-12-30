@@ -66,7 +66,7 @@ def test_all_tools_registered():
         "draw_chart",
         "find_netlist_paths",
         "describe_tool",
-        "list_simulation_history",
+        "list_simulation_history", "check_tool_readiness",
     ]
     assert len(tools) == len(required), f"expected {len(required)} tools, got {len(tools)} ({sorted(tools)})"
     for name in required:

@@ -19,6 +19,7 @@ TOOL_CLASSIFY: list[tuple[str, str, str]] = [
     ("servers.eda.soft_ip", "EDI · gRPC", "软 IP"),
     ("servers.eda.edi_launcher", "EDI · gRPC", "启动/诊断"),
     ("servers.task_history", "自描述", "任务与运行条件"),
+    ("servers.tool_readiness", "自描述", "任务与运行条件"),
     ("servers.eda.workspace_ops", "EDI · gRPC", "工作区"),
     ("servers.eda.schematic_ops", "EDI · gRPC", "原理图扩展"),
     # ── 独立仿真 exe（subprocess，非直接 gRPC）──

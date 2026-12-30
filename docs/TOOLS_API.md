@@ -26,7 +26,7 @@ from servers.eda.project_manage import list_epp_projects
 - **[射频链路计算（5 个）](#射频链路计算5-个)**：级联计算、混频杂散、动态范围、Touchstone 对比与规格验收
 - **[工作区（4 个）](#工作区4-个)**：创建 / 切换 / 查询当前工作区
 - **[原理图扩展（8 个）](#原理图扩展8-个)**：内置器件、清空原理图、增删连线、器件变换、布局
-- **[启动 / 诊断（4 个）](#启动--诊断4-个)**：启动 EDI、服务诊断、跨引擎仿真历史、日志读取
+- **[启动 / 诊断（5 个）](#启动--诊断5-个)**：启动 EDI、服务诊断、按工具检查运行条件、跨引擎仿真历史、日志读取
 - **[ANSYS HFSS（11 个）](#ansys-hfss11-个)**：AEDT 工程开关、退出、HFSS 异步仿真、子任务查询与取消
 - **[CST 电磁仿真（12 个）](#cst-电磁仿真12-个)**：异步求解 .cst、导出 S 参数 / 远场方向图
 - **[LASPCEM 电磁仿真（13 个）](#laspcem-电磁仿真13-个)**：启动 LASPCEM、打开 .sem 工程、aedt 转 sem、异步求解（可带导出/建报告后处理，支持多 design 批量）、任务查询与取消、同步导出 S 参数 / 建报告、读取求解设置
@@ -1127,7 +1127,7 @@ run_schematic_layout(project_path: str, chains: list[dict], timeout_seconds: int
 
 ---
 
-## 启动 / 诊断（4 个）
+## 启动 / 诊断（5 个）
 
 ### `launch_edi`
 
@@ -1152,10 +1152,11 @@ launch_edi(edi_path: str = "", wait_for_grpc: bool = True, timeout_seconds: int 
 ```python
 from servers.eda.edi_launcher import get_service_status
 
-get_service_status() -> dict
+get_service_status(tool_name: str = "") -> dict
 ```
 
 返回 EDI gRPC 通道状态和队列占用信息（只读，不占执行槽位），用于诊断通道是否健康、是否有任务在排队。
+填入 `tool_name` 可查询指定工具的运行条件，返回结构与 `check_tool_readiness` 一致。省略参数时返回下面的 EDI 状态。
 
 返回：
 ```python
@@ -1164,6 +1165,19 @@ get_service_status() -> dict
 ```
 
 ---
+
+### `check_tool_readiness`
+
+`check_tool_readiness(tool_name="start_mixer_simulation_async")` 检查当前已注册工具的默认运行条件。混频仿真会检查 EDI gRPC、混频程序、ADS 安装候选和许可是否待确认。异步入口还返回队列占用和上限。HFSS、CST、LASPCEM 和其他工具按照各自的运行依赖检查。
+
+| 顶层 `status` | `ready` | 含义 |
+|---|---|---|
+| `ready` | `true` | 已定义的运行条件满足。具体参数和工程数据由执行入口校验。 |
+| `blocked` | `false` | 已发现缺失的依赖，例如 EDI 离线或程序路径不存在。 |
+| `busy` | `false` | 运行队列当前拒绝新任务。 |
+| `unverified` | `null` | 仍有运行条件需要确认，例如求解许可证或 COM 会话。 |
+
+`checks[]` 的单项状态另有 `ok` 和 `info`，并返回原因，适用时带 `path`、`target`、`active`、`limit` 或 `hint`。查询只检查选定工具，读取现场状态并按需探测 EDI 通道，不启动 EDA 软件或求解，不占用求解许可。`run_mixer_simulation` 的工程级检查可继续用 `preflight_mixer_simulation`。
 
 ### `list_simulation_history`
 
@@ -2944,7 +2958,7 @@ load_schematic_from_file(project_path: str, schematic_path: str, timeout_seconds
 
 ## Resources & Prompts
 
-除了 Tool（源码默认注册 122 个，实际数量以 `/ready` 为准），服务还注册了只读 Resource 和可复用 Prompt 工作流模板。
+除了 Tool（源码默认注册 123 个，实际数量以 `/ready` 为准），服务还注册了只读 Resource 和可复用 Prompt 工作流模板。
 
 ### Resources（13 个）
 

@@ -1004,6 +1004,7 @@ _TOOL_LABELS: dict[str, str] = {
     "compare_snp": "S参数对比",
     "check_snp_spec": "S参数规格验收",
     "list_simulation_history": "跨引擎仿真历史",
+    "check_tool_readiness": "查询工具运行条件",
     "design_matching_network": "匹配网络",
     "get_components_static_params": "器件固有参数",
     "describe_tool": "查工具",

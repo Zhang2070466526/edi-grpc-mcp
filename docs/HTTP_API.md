@@ -96,8 +96,8 @@
     "mixer_simulation_ready": true,
     "simulation_tool_ready": true,
     "eda_grpc_server": "127.0.0.1:50055",
-    "tool_count": 122,
-    "tools_hash": "d18a5ae3"
+    "tool_count": 123,
+    "tools_hash": "deae4368"
 }
 ```
 
@@ -130,8 +130,8 @@ MCP 初始化中返回 HTTP 503。初始化完成后返回 HTTP 200，EDI 离线
     "stateless": true,
     "version": "0.1.13",
     "grpc": "online",
-    "tool_count": 122,
-    "tools_hash": "d18a5ae3",
+    "tool_count": 123,
+    "tools_hash": "deae4368",
     "started_at": 1750000000.0,
     "bind_host": "127.0.0.1",
     "allowed_hosts": 3
@@ -210,7 +210,7 @@ MCP 初始化中返回 HTTP 503。初始化完成后返回 HTTP 200，EDI 离线
 
 ```json
 {
-    "total": 122,
+    "total": 123,
     "groups": [
         {
             "group": "EDI · gRPC",

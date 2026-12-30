@@ -43,6 +43,7 @@ import servers.simulation_tool           # noqa: F401 — export_simulation_repo
 import servers.simulation_tool.resource  # noqa: F401 — edi://reference/{mixer,tr,netlist,report,xy}-guide（exe 说明文档原文）
 import servers.describe_tool             # noqa: F401 — describe_tool（工具自描述：完整参数 + 可抄示例）
 import servers.task_history              # noqa: F401 — 跨引擎任务历史
+import servers.tool_readiness            # noqa: F401 — 按工具查询运行条件
 
 # Resources & Prompts
 import servers.resources_prompts      # noqa: F401 — @mcp.resource() / @mcp.prompt()
@@ -141,7 +142,7 @@ _CALC_TOOLS: frozenset[str] = frozenset({
     "check_snp_spec",
 })
 
-_CROSS_ENGINE_TOOLS = frozenset({"describe_tool", "list_simulation_history"})
+_CROSS_ENGINE_TOOLS = frozenset({"describe_tool", "list_simulation_history", "check_tool_readiness"})
 
 #: mode=3 下架：软 IP（design_chip）+ LASPCEM 电磁仿真工具。
 _MODE3_TOOLS: frozenset[str] = frozenset({
@@ -225,7 +226,7 @@ _READONLY_TOOLS: frozenset[str] = frozenset({
     "analyze_image", "analyze_mixer_spur", "batch_query_component_rf_params",
     "calculate_rf_dynamic_range", "calculate_transline",
     "check_snp_spec", "get_mixer_simulation_status", "preflight_mixer_simulation",
-    "list_simulation_history",
+    "check_tool_readiness", "list_simulation_history",
     "cst_export_farfield_query", "cst_get_model_info",
     "cst_list_results", "cst_solve_query", "cst_task_list", "describe_tool",
     "design_wilkinson", "fetch_artifact",

@@ -57,6 +57,7 @@ atexit.register(_SIM_EXECUTOR.shutdown, wait=False)
 
 # 任务保留 2 小时
 _TASK_TTL = 7200
+_MAX_PENDING_TASKS = 8
 _LOG_TAIL_CHARS = 2000
 _LOG_PAGE_CHARS = 16000
 LogMode = Literal["full", "none", "tail", "delta"]
@@ -93,6 +94,16 @@ def sim_task_count() -> int:
     """返回当前异步仿真任务总数（供 metrics 等只读场景使用，内部持锁）。"""
     with _sim_lock:
         return len(_sim_tasks)
+
+
+def _pending_tasks_locked() -> int:
+    return sum(task.get("status") in ("QUEUED", "ACCEPTED", "RUNNING") for task in _sim_tasks.values())
+
+
+def sim_queue_usage() -> tuple[int, int]:
+    """返回 EDI 异步仿真队列的当前占用和上限。"""
+    with _sim_lock:
+        return _pending_tasks_locked(), _MAX_PENDING_TASKS
 
 
 def _task_completed(task: dict[str, Any]) -> bool:
@@ -374,9 +385,8 @@ def start_simulation_async(
 
     with _sim_lock:
         # Queue limit: max 8 concurrent tasks (atomic check+insert)
-        pending = sum(1 for t in _sim_tasks.values()
-                      if t.get("status") in ("QUEUED", "ACCEPTED", "RUNNING"))
-        if pending >= 8:
+        pending = _pending_tasks_locked()
+        if pending >= _MAX_PENDING_TASKS:
             return queue_full_response("SIMULATION_QUEUE_FULL",
                                        message=f"当前已有 {pending} 个仿真任务在进行或排队，请稍后重试")
 

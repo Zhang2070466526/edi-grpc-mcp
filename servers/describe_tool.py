@@ -191,6 +191,7 @@ _EXAMPLES["check_snp_spec"] = {
                "operator": "<=", "limit_db": -15}],
 }
 _EXAMPLES["list_simulation_history"] = {"engine": "mixer", "limit": 10}
+_EXAMPLES["check_tool_readiness"] = {"tool_name": "run_mixer_simulation"}
 
 
 def _type_of(spec: dict) -> str:
@@ -331,6 +332,7 @@ _KEYWORD_AMBIGUOUS_RATIO = 1.5  # top1 领先不足 1.5 倍 → 不替调用方�
 #: 所以把最常用的一批做成显式路由；未命中再走通用打分兜底。
 _KEYWORD_ROUTES: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     (("任务历史", "仿真历史", "历史仿真任务", "跨引擎任务"), ("list_simulation_history",)),
+    (("运行条件", "工具就绪", "工具能否运行", "现在能跑混频"), ("check_tool_readiness",)),
     (("打开cst工程", "打开cst项目", "cst打开工程"), ("cst_open_project",)),
     (("查看报告", "打开报告", "阅读报告", "查看pdf"), ("open_document",)),
     (("混频报告", "变频报告"), ("export_simulation_report",)),

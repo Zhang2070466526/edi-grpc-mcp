@@ -1,6 +1,6 @@
 # EDI gRPC MCP 实现原理与机制
 
-> 本文档覆盖底层通信、公用设置、远程访问、产物传输、122 个工具的逐类实现，以及 13 个 Resource 和 8 个 Prompt。
+> 本文档覆盖底层通信、公用设置、远程访问、产物传输、123 个工具的逐类实现，以及 13 个 Resource 和 8 个 Prompt。
 
 > 相关文档：[TOOLS_API.md](./TOOLS_API.md)（工具参数和返回值）、[HTTP_API.md](./HTTP_API.md)（HTTP 路由请求和响应体）。
 
@@ -291,7 +291,7 @@ ProjectName/
   (component uuid-001
     (type "ResG")
     (name "R1")
-    (component_uuid "model-122")
+    (component_uuid "model-123")
     (pin 1)
     (pin 2)
     (paramsinfo "{\"R\":{\"Value\":\"50\",\"CurrentUnit\":\"Ohm\"}}")
@@ -739,7 +739,7 @@ Chat 层拦截 → 保存 `PendingAction` → 展示操作摘要 → 用户明�
 - 名单：`servers/registry_server.py` 里的几个 `frozenset`：
   - `_INTERNAL_TOOLS` —— 依赖 EDI gRPC(50055) 的工具 + 由 EDI 安装目录提供的独立 exe 工具（TR / 混频 / 绘图 / 报告 / 网表寻路）+ 配套查询/诊断工具（约 51 个）。
   - `_CALC_TOOLS` —— 无依赖的本地纯计算工具（微波计算 + 射频链路计算，9 个）。mode 2 时与内部工具一起保留。
-  - `_CROSS_ENGINE_TOOLS` —— 工具发现和仿真历史，各过滤模式均可调用。历史仅查询当前可见引擎。
+  - `_CROSS_ENGINE_TOOLS` —— 工具发现、运行条件和仿真历史，各过滤模式均可调用。历史与运行条件仅查询当前可见的引擎或工具。
   - `_MODE3_TOOLS` —— 软 IP（design_chip）+ LASPCEM 电磁仿真工具（约 12 个）。mode 3 时下架。
   - `_INTERNAL_PROMPTS` —— 引导调用这些工具的 7 个 prompt。
   - `_INTERNAL_RESOURCES` —— 配套的 8 个 resource（错误码/仿真器件/操作规则/服务状态/工程目录/TR 指南/turbocharts 指南）。
@@ -896,6 +896,7 @@ else:                                 # 两者都没有
 |---|---|---|
 | `launch_edi` | subprocess | TCP 检查 gRPC 就绪 → 已运行跳过 → Popen EDI → 轮询就绪（30s） |
 | `get_service_status` | 内存 | gRPC channel 缓存 + queue busy 标志，只读不占槽位 |
+| `check_tool_readiness` | 本地探测 | 按工具检查所需的引擎、可执行程序及队列。复用已有路径和连接探测，许可证、COM 会话等留待执行确认 |
 | `list_simulation_history` | SQLite | 跨引擎过滤和分页，汇总任务状态、时间、失败原因和已报告的产物路径 |
 | `get_service_logs` | 本地 | 读 EDI 日志目录，统计 ERROR/WARN/异常堆栈 |
 

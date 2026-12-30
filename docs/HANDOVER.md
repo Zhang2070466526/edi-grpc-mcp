@@ -113,7 +113,7 @@ PyPI: https://pypi.org/project/edi-grpc-mcp/  |  当前版本：0.1.13
 
 ## MCP 工具清单
 
-源码版 `0.1.13` 在 `MCP_HIDE_INTERNAL_TOOLS=0` 下注册 **122 个工具**。工程、建模、仿真、射频计算和产物工具见自动生成的[全量索引](./TOOL_INDEX.md)与[分模式索引](./TOOL_INDEX_FILTERED.md)。实际部署以 `/ready` 返回的 `tool_count` 和 `tools_hash` 为准。
+源码版 `0.1.13` 在 `MCP_HIDE_INTERNAL_TOOLS=0` 下注册 **123 个工具**。工程、建模、仿真、射频计算和产物工具见自动生成的[全量索引](./TOOL_INDEX.md)与[分模式索引](./TOOL_INDEX_FILTERED.md)。实际部署以 `/ready` 返回的 `tool_count` 和 `tools_hash` 为准。
 
 单个工具的参数、默认值和示例以 `describe_tool("工具名")` 为准，按领域查阅见 [工具 API](./TOOLS_API.md)。历史快照中的 101 个工具对应 2026-11-26 的 `0.1.13` 版本，工具集指纹为 `e20f2d44`。
 
