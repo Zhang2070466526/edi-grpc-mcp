@@ -6,7 +6,7 @@
 
 > 所有已注册工具；exe 打包版（frozen）会在此基础上无条件去掉 analyze_image。
 
-共 116 个工具：
+共 117 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
 - `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
@@ -104,6 +104,7 @@
 - `open_edi_project` — 打开 .epp 工程（会切换 EDI 当前工程；同目录需有 schematics/main/schematic.ep）。关闭用 close_edi_project。
 - `open_hfss_project` — 启动 AEDT 并打开 .aedt 项目（COM 附着优先，subprocess 单次启动兜底）。
 - `open_laspcem_project` — 在 LASPCEM 中打开 .sem 工程文件（GUI 打开与后台求解互斥，先求解后打开）。
+- `preflight_mixer_simulation` — 只读预检混频参数、网表端口和控制项，以及 EDI、仿真程序和 ADS 安装环境。
 - `quit_aedt` — 退出 AEDT **程序**（关掉整个 AEDT 窗口、收掉进程）：不是关工程。
 - `replace_port_component` — 将原理图中的端口器件替换为另一种类型（TermG↔P_nToneG，会改变端口定义与连线）。
 - `replace_schematic_components_from_csv` — 按 CSV 批量替换工程原理图下的器件。先用 export_schematic_components_to_csv 导出、改好后传回。
@@ -199,7 +200,7 @@
 
 > 白名单 = _INTERNAL_TOOLS | _CALC_TOOLS | describe_tool，其余全下架。
 
-共 63 个工具：
+共 64 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
 - `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
@@ -249,6 +250,7 @@
 - `list_schematic_components` — 列出当前原理图上存在的所有器件及器件对应参数，参数包括器件属性和位置几何信息。
 - `load_schematic_from_file` — 使用指定的 schematic.ep 文件替换当前原理图内容（整图覆盖，原内容丢失）。
 - `open_edi_project` — 打开 .epp 工程（会切换 EDI 当前工程；同目录需有 schematics/main/schematic.ep）。关闭用 close_edi_project。
+- `preflight_mixer_simulation` — 只读预检混频参数、网表端口和控制项，以及 EDI、仿真程序和 ADS 安装环境。
 - `replace_port_component` — 将原理图中的端口器件替换为另一种类型（TermG↔P_nToneG，会改变端口定义与连线）。
 - `replace_schematic_components_from_csv` — 按 CSV 批量替换工程原理图下的器件。先用 export_schematic_components_to_csv 导出、改好后传回。
 - `run_mixer_simulation` — 执行混频链路仿真（上下变频、多通道、独立扫 LO，14 个指标）。纯射频链路使用 run_tr_simulation。
@@ -269,7 +271,7 @@
 
 > 全量 − design_chip − LASPCEM 电磁仿真工具。
 
-共 104 个工具：
+共 105 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
 - `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
@@ -356,6 +358,7 @@
 - `open_document` — 打开本地文档：link 模式生成 HTTP 链接，local 模式用系统默认程序打开。
 - `open_edi_project` — 打开 .epp 工程（会切换 EDI 当前工程；同目录需有 schematics/main/schematic.ep）。关闭用 close_edi_project。
 - `open_hfss_project` — 启动 AEDT 并打开 .aedt 项目（COM 附着优先，subprocess 单次启动兜底）。
+- `preflight_mixer_simulation` — 只读预检混频参数、网表端口和控制项，以及 EDI、仿真程序和 ADS 安装环境。
 - `quit_aedt` — 退出 AEDT **程序**（关掉整个 AEDT 窗口、收掉进程）：不是关工程。
 - `replace_port_component` — 将原理图中的端口器件替换为另一种类型（TermG↔P_nToneG，会改变端口定义与连线）。
 - `replace_schematic_components_from_csv` — 按 CSV 批量替换工程原理图下的器件。先用 export_schematic_components_to_csv 导出、改好后传回。
@@ -380,7 +383,7 @@
 
 > 全量 − analyze_image（不暴露第三方图片上传），与 mode 无关。
 
-共 115 个工具：
+共 116 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
 - `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
@@ -477,6 +480,7 @@
 - `open_edi_project` — 打开 .epp 工程（会切换 EDI 当前工程；同目录需有 schematics/main/schematic.ep）。关闭用 close_edi_project。
 - `open_hfss_project` — 启动 AEDT 并打开 .aedt 项目（COM 附着优先，subprocess 单次启动兜底）。
 - `open_laspcem_project` — 在 LASPCEM 中打开 .sem 工程文件（GUI 打开与后台求解互斥，先求解后打开）。
+- `preflight_mixer_simulation` — 只读预检混频参数、网表端口和控制项，以及 EDI、仿真程序和 ADS 安装环境。
 - `quit_aedt` — 退出 AEDT **程序**（关掉整个 AEDT 窗口、收掉进程）：不是关工程。
 - `replace_port_component` — 将原理图中的端口器件替换为另一种类型（TermG↔P_nToneG，会改变端口定义与连线）。
 - `replace_schematic_components_from_csv` — 按 CSV 批量替换工程原理图下的器件。先用 export_schematic_components_to_csv 导出、改好后传回。

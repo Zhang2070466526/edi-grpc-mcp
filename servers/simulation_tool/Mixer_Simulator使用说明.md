@@ -415,6 +415,10 @@ except json.JSONDecodeError:
 
 ## MCP 包装层
 
+### 仿真提交前检查
+
+用 `preflight_mixer_simulation(project)` 核对参数表、网表端口、器件实例和运行环境。`ready=false` 时看 `blockers` 和 `warnings`。EDI 离线时仍会检查本地文件。ADS 许可和实际频率规划在运行阶段确认。
+
 `run_mixer_simulation` 的 `project` 使用本文参数表。`describe_tool("run_mixer_simulation")` 提供完整字段和独立扫 LO 的调用示例。部署时请使用支持整数 `control` 和独立扫 LO 的 `mixer_simulation.exe`。含旧控制字段或 `bits` 的参数表会在预检时按字段路径报错。
 
 - 顶层参数为 `project`、`out_dir`、`workers`、`timeout_seconds`。`timeout_seconds` 默认 1800，上限 3600。指标名会做归一化，仍无法匹配时返回 `UNKNOWN_INDICATOR` 和 `valid_indicators`，有相近项时附 `did_you_mean`。

@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 import servers.registry_server  # noqa: F401  触发全部工具注册
 from servers import mcp
 from servers.describe_tool import _EXAMPLES, _param_rows, describe_tool
@@ -105,6 +107,13 @@ def test_empty_name_lists_all_tools():
     assert r["count"] == len(_tool_names())
     assert {"describe_tool", "run_mixer_simulation"} <= {t["name"] for t in r["tools"]}
     assert all(t["summary"] for t in r["tools"])
+
+
+@pytest.mark.parametrize(("query", "name"), [
+    ("混频仿真预检", "preflight_mixer_simulation"),
+])
+def test_resolve_new_simulation_workflows(query, name):
+    assert describe_tool(query)["detail"]["name"] == name
 
 
 def test_unknown_tool_gives_similar_names():

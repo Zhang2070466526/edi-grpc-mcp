@@ -213,7 +213,7 @@ def _model_param_map() -> dict[str, dict[str, type]]:
     `project: MixerProject` 只生成了 `{"items": {"$ref": "#/$defs/MixerLink"}}` 却**没带
     `$defs`**（悬空引用），参数退化成自由 object。这里直接拿模型自己的 JSON Schema 覆盖。
 
-    本表只留 `run_mixer_simulation`（模型在 `simulation_tool/mixer_models.py`，附带完整
+    本表只留混频仿真入口（模型在 `simulation_tool/mixer_models.py`，附带完整
     字段表常量）；其余工具参数模型集中在 `servers/param_models.py`，由
     `_extra_param_schemas()` 提供（含 `list[Model]` / `dict[str, Model]` 两种包装）。
     """
@@ -222,7 +222,8 @@ def _model_param_map() -> dict[str, dict[str, type]]:
         from servers.simulation_tool.mixer_models import MixerProject
     except Exception:                                   # noqa: BLE001 —— 可选模块，缺了不影响启动
         return mapping
-    mapping["run_mixer_simulation"] = {"project": MixerProject}
+    for name in ("run_mixer_simulation", "preflight_mixer_simulation"):
+        mapping[name] = {"project": MixerProject}
     return mapping
 
 

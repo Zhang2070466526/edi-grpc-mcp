@@ -24,6 +24,7 @@ from servers.utils import error_response, registered_tools
 #: 一次列出全部工具名时的上限（工具全名 + 首行 ≈ 6 KB，对 agent 可接受）
 _MAX_NAME_LIST = 120
 
+
 #: 手写示例：只覆盖「结构复杂 / 高频被问」的工具；其余走自动骨架。
 #: 原则：示例必须能直接被调用（路径类用占位，但字段名/层次/类型全对）。
 _EXAMPLES: dict[str, Any] = {
@@ -184,6 +185,8 @@ _EXAMPLES: dict[str, Any] = {
     },
 }
 
+_EXAMPLES["preflight_mixer_simulation"] = {"project": _EXAMPLES["run_mixer_simulation"]["project"]}
+
 
 def _type_of(spec: dict) -> str:
     """把 JSON Schema 片段压成一个可读类型串。"""
@@ -330,6 +333,7 @@ _KEYWORD_ROUTES: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
      ("filter_order_lowpass", "filter_order_highpass", "filter_order_bandpass", "filter_order_bandstop")),
     (("微带线宽", "线宽", "阻抗计算", "传输线", "微带"), ("calculate_transline",)),
     (("功分器", "威尔金森", "wilkinson", "隔离电阻", "功分"), ("design_wilkinson", "wilkinson_marchand_order")),
+    (("混频预检", "混频仿真预检", "混频参数校验"), ("preflight_mixer_simulation",)),
     (("混频", "变频", "混频器", "本振", "镜像抑制"), ("run_mixer_simulation",)),
     (("噪声系数", "tr仿真", "收发链路", "p-1db", "抗烧毁"), ("run_tr_simulation",)),
     (("寻路", "信号路径", "开关状态", "开关bits", "netlist", "路径分析"), ("find_netlist_paths",)),

@@ -943,6 +943,7 @@ _TOOL_LABELS: dict[str, str] = {
     "open_document": "打开文档",
     "run_tr_simulation": "TR链路仿真",
     "run_mixer_simulation": "混频仿真",
+    "preflight_mixer_simulation": "混频仿真预检",
     "find_netlist_paths": "网表寻路",
     "export_simulation_report": "导出报告",
     "open_hfss_project": "打开HFSS",

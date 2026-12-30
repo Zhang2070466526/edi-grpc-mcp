@@ -1,8 +1,8 @@
 # EDI gRPC MCP 实现原理与机制
 
-> 本文档是这个项目**所有机制**的权威说明：从底层通信原理、公有设置与公有方法、特殊机制（远程 / 进程白名单 / 产物传输），到 116 个工具的逐类实现，再到 13 个 Resource 与 8 个 Prompt。要改代码 / 排查问题 / 理解某个设计决策，都从这里找。
+> 本文档覆盖底层通信、公用设置、远程访问、产物传输、117 个工具的逐类实现，以及 13 个 Resource 和 8 个 Prompt。
 
-> 相关文档：[TOOLS_API.md](./TOOLS_API.md)（116 个工具接口参数/返回）、[HTTP_API.md](./HTTP_API.md)（HTTP 路由请求/响应体）。
+> 相关文档：[TOOLS_API.md](./TOOLS_API.md)（工具参数和返回值）、[HTTP_API.md](./HTTP_API.md)（HTTP 路由请求和响应体）。
 
 ---
 
@@ -291,7 +291,7 @@ ProjectName/
   (component uuid-001
     (type "ResG")
     (name "R1")
-    (component_uuid "model-123")
+    (component_uuid "model-117")
     (pin 1)
     (pin 2)
     (paramsinfo "{\"R\":{\"Value\":\"50\",\"CurrentUnit\":\"Ohm\"}}")
@@ -917,6 +917,8 @@ else:                                 # 两者都没有
 | `find_netlist_paths` | `tr_simulation/Netlist_Pathfinder.exe` | 子进程 | 拓扑寻路（**仅 TR 链路**）：端口对 → 全部信号路径 + 每条路径的开关目标 Bits；`max_paths`/`max_states`/`timeout` 控预算，超预算该对 `status=incomplete` |
 
 混频结果目录在参数预检通过后分配。指定目录已存在时，包装层在同一级原子创建独立的运行目录，并基于该目录解析结果和收集产物。成功或失败的复跑都保留原目录。
+
+`preflight_mixer_simulation` 与同步入口共用参数表、网表校验。预检单独报告 EDI 端口、混频程序文件、ADS 安装探测和未完成的环境检查。频率规划由混频程序在执行时完成。
 
 ### 4.11 微波计算（本地纯计算，不走 gRPC/COM）
 

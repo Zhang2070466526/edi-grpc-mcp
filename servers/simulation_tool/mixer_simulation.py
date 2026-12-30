@@ -19,6 +19,7 @@ import math
 import re
 import tempfile
 from collections.abc import Iterator
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,7 @@ from servers import mcp
 from servers.simulation_tool.config import (
     ExeNeedsElevation,
     MIXER_SIMULATION_PATH,
+    detect_ads_path,
     run_exe,
 )
 from servers.eda.config import EDA_GRPC_SERVER
@@ -526,6 +528,7 @@ def _read_netlist_facts(netlist_path: Path) -> dict[str, Any]:
     controls: set[str] = set()
     legacy_controls: set[str] = set()
     switch_like: set[str] = set()
+    mixer_instances: list[str] = []
     mixers = 0
     for line in text.splitlines():
         line = line.lstrip()
@@ -540,6 +543,7 @@ def _read_netlist_facts(netlist_path: Path) -> dict[str, Any]:
         dev_type, inst = m.group(1), m.group(2)
         if dev_type in _MIXER_TYPES:
             mixers += 1
+            mixer_instances.append(inst)
         if re.search(r"(?<!\S)Control\s*=\s*[0-9]+(?=\s|$)", line):
             controls.add(inst)
             mm = re.search(r'Model="([^"]+)"', line)
@@ -549,7 +553,7 @@ def _read_netlist_facts(netlist_path: Path) -> dict[str, Any]:
         elif re.search(r'(?<!\S)Bits\s*=\s*(?:"[01]+"|[01]+)(?=\s|$)', line):
             legacy_controls.add(inst)
     return {"ports": ports, "controls": controls, "legacy_controls": legacy_controls,
-            "switch_like": switch_like, "mixers": mixers}
+            "switch_like": switch_like, "mixers": mixers, "mixer_instances": mixer_instances}
 
 
 def _netlist_chain_errors(
@@ -587,9 +591,12 @@ def _netlist_chain_errors(
                 )
 
 
-def _check_netlist_consistency(project: dict, netlist_path: Path) -> dict | None:
+def _check_netlist_consistency(
+    project: dict, netlist_path: Path, *, facts: dict | None = None,
+) -> dict | None:
     """在启动 exe 前核对网表端口、控制项和本振级数。"""
-    facts = _read_netlist_facts(netlist_path)
+    if facts is None:
+        facts = _read_netlist_facts(netlist_path)
     if not facts:
         return None
     errors: list[dict] = []
@@ -628,6 +635,146 @@ def _check_netlist_consistency(project: dict, netlist_path: Path) -> dict | None
                          "本振名取自网表 LO 源（多级就是 LO1/LO2），单级混频写 {\"FREQ\":5,\"LO\":5} 即可",
                 ))
     return _aggregate(errors)
+
+
+def _inspect_mixer_project(project: MixerProject | dict) -> tuple[dict, dict, dict | None]:
+    """复用参数表和网表校验，并返回预检所需的网表事实。"""
+    # 保留明确传入的值，便于区分遗漏字段和显式填入的无效值。
+    if isinstance(project, MixerProject):
+        project = project.model_dump(exclude_unset=True)
+    elif isinstance(project, dict):
+        project = deepcopy(project)
+
+    # 1. project 参数表 + epp 校验
+    if not isinstance(project, dict) or not project:
+        return {}, {}, error_response(
+            "INVALID_PARAMETERS",
+            "project 必须是非空对象：{\"name\": 工程名, \"epp\": \".epp 绝对路径\", "
+            "\"links\": [{\"in_port\": ..., \"out_port\": ..., \"lo\": [...], \"indicators\": [...]}]}；"
+            "完整字段表见 describe_tool(run_mixer_simulation)")
+    epp = project.get("epp")
+    if not isinstance(epp, str) or not epp.strip():
+        return {}, {}, error_response("INVALID_PARAMETERS", "project.epp 必须是 .epp 绝对路径字符串")
+    resolved_epp, err = require_file(epp, (".epp",))
+    if err:
+        return {}, {}, err
+    links = project.get("links")
+    if not isinstance(links, list) or not links:
+        return {}, {}, error_response("NO_LINKS", "project.links 必须是非空数组（至少一条链路）",
+                              hint="至少给一条链路：{\"in_port\": ..., \"out_port\": ..., \"lo\": [...], \"indicators\": [...]}；"
+                                   "结构见 describe_tool(run_mixer_simulation)")
+    if not all(isinstance(x, dict) for x in links):
+        return {}, {}, error_response("LINK_JSON_INVALID", "project.links 每项必须是对象（含 in_port/out_port/lo/indicators）")
+    if err := _check_project(project):
+        return {}, {}, err
+
+    # 1b. 工程布局预检（使用说明「前置条件」）：netlist.log 必须在 epp 同目录，exe 固定从这里读、
+    #     没有 CLI 覆盖；提前拦掉可省一次子进程启动与含糊的失败。
+    #     2026-12-01 版 exe 已不读 component.json（整包无该字符串），所以它只作为可选的
+    #     「开关类实例」提示来源，缺了不拦。
+    epp_dir = Path(resolved_epp).parent
+    netlist = epp_dir / "netlist.log"
+    evidence = {"epp": resolved_epp, "netlist": str(netlist)}
+    if not netlist.is_file():
+        return project, evidence, error_response(
+            "FILE_NOT_FOUND",
+            f"{epp_dir} 下缺少 netlist.log（exe 固定从 epp 同目录读网表，无 CLI 覆盖）",
+            hint="在 EDI 里导出工程后把 netlist.log 放到 .epp 同目录；也可用 export_project_netlist 生成",
+            expected_path=str(netlist))
+
+    facts = _read_netlist_facts(netlist)
+    evidence["netlist_facts"] = facts
+    return project, evidence, _check_netlist_consistency(project, netlist, facts=facts)
+
+
+def _check_mixer_execution_parameters(workers: int, timeout_seconds: int) -> dict | None:
+    # 2. 校验执行参数
+    if isinstance(workers, bool) or not isinstance(workers, int) or workers < 1:
+        return error_response("INVALID_PARAMETERS", "workers 必须是正整数")
+    if (isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, int)
+            or not 1 <= timeout_seconds <= 3600):
+        return error_response("INVALID_PARAMETERS", "timeout_seconds 必须是 1 到 3600 之间的整数")
+    return None
+
+
+def _check_mixer_edi() -> dict | None:
+    # EDI gRPC 必须就绪，默认地址为 127.0.0.1:50055。
+    host, _, port = EDA_GRPC_SERVER.rpartition(":")
+    host = host.strip("[]")
+    try:
+        grpc_port = int(port)
+    except ValueError:
+        grpc_port = 0
+    if not host or not 1 <= grpc_port <= 65535:
+        return error_response("INVALID_EDI_GRPC_TARGET", "EDI gRPC 地址格式或端口无效",
+                              hint="检查 EDA_GRPC_SERVER，默认地址为 127.0.0.1:50055。",
+                              target=EDA_GRPC_SERVER)
+    if not tcp_port_open(host, grpc_port):
+        return error_response(
+            "EDA_GRPC_OFFLINE",
+            f"EDI 的 gRPC 服务未就绪（{EDA_GRPC_SERVER} 连不上），混频仿真需要从 EDI 取网表，请先启动 EDI 软件",
+            hint="启动 EDI（或先用 launch_edi）并确认 /ready 的 grpc 为 online 后重试",
+            next_actions=[{"tool": "get_service_status", "arguments": {}}])
+    return None
+
+
+@mcp.tool()
+def preflight_mixer_simulation(project: MixerProject) -> dict[str, Any]:
+    """只读预检混频参数、网表端口和控制项，以及 EDI、仿真程序和 ADS 安装环境。
+
+    本地检查与 EDI 连通检查分开执行。返回 `ready`、`blockers`、`warnings`、
+    `checks` 和可用的网表事实。无需运行 ADS 或创建结果目录。
+
+    Args:
+        project: 与 run_mixer_simulation 相同的工程参数表（name、epp、links）。
+    """
+    normalized, evidence, local_error = _inspect_mixer_project(project)
+    facts = evidence.pop("netlist_facts", None)
+    edi_error = _check_mixer_edi()
+    executable_present = Path(MIXER_SIMULATION_PATH).is_file()
+    ads_path = detect_ads_path()
+    if not executable_present:
+        exe_error = error_response("EXE_NOT_FOUND", "未找到混频仿真程序",
+                                   path=MIXER_SIMULATION_PATH)
+    else:
+        exe_error = None
+    blockers = [error for error in (local_error, edi_error, exe_error) if error]
+    warnings = []
+    if facts is not None and not facts.get("ports"):
+        warnings.append("未从网表识别出端口号，无法离线核对链路端口。")
+    if not ads_path:
+        warnings.append("未探测到 ADS 安装目录，核对 EDI 中的 ADS 配置。")
+    if facts:
+        evidence["netlist_facts"] = {
+            "ports": sorted(facts["ports"]),
+            "control_instances": sorted(facts["controls"]),
+            "legacy_bits_instances": sorted(facts["legacy_controls"]),
+            "mixer_instances": facts["mixer_instances"],
+        }
+    if normalized:
+        evidence["links"] = normalized["links"]
+    ready = not blockers and bool(facts and facts["ports"])
+    edi_status = "reachable"
+    if edi_error:
+        edi_status = "offline" if edi_error["error_code"] == "EDA_GRPC_OFFLINE" else "invalid_configuration"
+    return {
+        "success": True,
+        "ready": ready,
+        "message": "混频预检通过" if ready else "混频预检未通过，请查看阻断项和提示",
+        "checks": {
+            "project_and_netlist": "blocked" if local_error else (
+                "checked" if facts and facts["ports"] else "unverified"),
+            "edi_grpc": edi_status,
+            "mixer_executable": "present" if executable_present else "missing",
+            "ads_installation": "detected" if ads_path else "unverified",
+            "ads_license": "unchecked",
+            "frequency_plan": "unchecked",
+        },
+        "blockers": blockers,
+        "warnings": warnings,
+        "project": evidence,
+        "ads_path": ads_path,
+    }
 
 
 @mcp.tool()
@@ -699,71 +846,13 @@ def run_mixer_simulation(
         若 incomplete 是因为**理想模型没有该效应**（无 LO 泄漏 / 无压缩点 / 无饱和 / 无杂散 / 无镜频响应 /
         未给 NF），`warnings` 里会多一条「器件模型能力限制」的归因，别按仿真失败去查工程。
     """
-    # 保留明确传入的值，便于区分遗漏字段和显式填入的无效值。
-    if isinstance(project, MixerProject):
-        project = project.model_dump(exclude_unset=True)
-
-    # 1. project 参数表 + epp 校验
-    if not isinstance(project, dict) or not project:
-        return error_response(
-            "INVALID_PARAMETERS",
-            "project 必须是非空对象：{\"name\": 工程名, \"epp\": \".epp 绝对路径\", "
-            "\"links\": [{\"in_port\": ..., \"out_port\": ..., \"lo\": [...], \"indicators\": [...]}]}；"
-            "完整字段表见 describe_tool(run_mixer_simulation)")
-    epp = project.get("epp")
-    if not isinstance(epp, str) or not epp.strip():
-        return error_response("INVALID_PARAMETERS", "project.epp 必须是 .epp 绝对路径字符串")
-    resolved_epp, err = require_file(epp, (".epp",))
-    if err:
-        return err
-    links = project.get("links")
-    if not isinstance(links, list) or not links:
-        return error_response("NO_LINKS", "project.links 必须是非空数组（至少一条链路）",
-                              hint="至少给一条链路：{\"in_port\": ..., \"out_port\": ..., \"lo\": [...], \"indicators\": [...]}；"
-                                   "结构见 describe_tool(run_mixer_simulation)")
-    if not all(isinstance(x, dict) for x in links):
-        return error_response("LINK_JSON_INVALID", "project.links 每项必须是对象（含 in_port/out_port/lo/indicators）")
-    if err := _check_project(project):
-        return err
-
-    # 1b. 工程布局预检（使用说明「前置条件」）：netlist.log 必须在 epp 同目录，exe 固定从这里读、
-    #     没有 CLI 覆盖；提前拦掉可省一次子进程启动与含糊的失败。
-    #     2026-12-01 版 exe 已不读 component.json（整包无该字符串），所以它只作为可选的
-    #     「开关类实例」提示来源，缺了不拦。
-    epp_dir = Path(resolved_epp).parent
-    netlist = epp_dir / "netlist.log"
-    if not netlist.is_file():
-        return error_response(
-            "FILE_NOT_FOUND",
-            f"{epp_dir} 下缺少 netlist.log（exe 固定从 epp 同目录读网表，无 CLI 覆盖）",
-            hint="在 EDI 里导出工程后把 netlist.log 放到 .epp 同目录；也可用 export_project_netlist 生成",
-            expected_path=str(netlist))
-
-    # 1c. 网表一致性：端口 / 开关实例 / LO 数量（对不上就别启动 exe）
-    if err := _check_netlist_consistency(project, netlist):
-        return err
-
-    # 2. 校验执行参数
-    if isinstance(workers, bool) or not isinstance(workers, int) or workers < 1:
-        return error_response("INVALID_PARAMETERS", "workers 必须是正整数")
-    if (isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, int)
-            or not 1 <= timeout_seconds <= 3600):
-        return error_response("INVALID_PARAMETERS", "timeout_seconds 必须是 1 到 3600 之间的整数")
-
-    # 4. 前置预检：EDI gRPC 必须就绪（exe 固定连 127.0.0.1:50055 取网表/跑仿真）
-    host, sep, port = EDA_GRPC_SERVER.rpartition(":")
-    if not sep:
-        host, port = EDA_GRPC_SERVER, "50055"
-    try:
-        grpc_port = int(port)
-    except ValueError:
-        grpc_port = 0
-    if grpc_port and not tcp_port_open(host.strip("[]") or "127.0.0.1", grpc_port):
-        return error_response(
-            "EDA_GRPC_OFFLINE",
-            f"EDI 的 gRPC 服务未就绪（{EDA_GRPC_SERVER} 连不上），混频仿真需要从 EDI 取网表，请先启动 EDI 软件",
-            hint="启动 EDI（或先用 launch_edi）并确认 /ready 的 grpc 为 online 后重试",
-            next_actions=[{"tool": "get_service_status", "arguments": {}}])
+    project, _, error = _inspect_mixer_project(project)
+    if error:
+        return error
+    if error := _check_mixer_execution_parameters(workers, timeout_seconds):
+        return error
+    if error := _check_mixer_edi():
+        return error
 
     # 5. 先序列化参数表，再为本轮分配输出目录。
     try:

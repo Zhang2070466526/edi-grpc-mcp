@@ -97,6 +97,7 @@ _INTERNAL_TOOLS: frozenset[str] = frozenset({
     "delete_wire", "get_schematic_layout_endpoints", "run_schematic_layout",
     # 独立 exe 工具（由 EDI 安装目录提供）：TR/混频需提权 + ADS，网表寻路纯本地但同属 EDI 组件
     "run_tr_simulation", "run_mixer_simulation", "find_netlist_paths",
+    "preflight_mixer_simulation",
     # 其它 exe 工具 + EDI 启动/日志诊断
     "draw_chart", "export_simulation_report", "turbocharts_convert",
     "get_service_logs", "launch_edi",
@@ -218,6 +219,7 @@ _hide_internal_tools()
 _READONLY_TOOLS: frozenset[str] = frozenset({
     "analyze_image", "analyze_mixer_spur", "batch_query_component_rf_params",
     "calculate_rf_dynamic_range", "calculate_transline",
+    "preflight_mixer_simulation",
     "cst_export_farfield_query", "cst_get_model_info",
     "cst_list_results", "cst_solve_query", "cst_task_list", "describe_tool",
     "design_wilkinson", "fetch_artifact",
