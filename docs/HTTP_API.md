@@ -75,7 +75,7 @@
 | 大文件下载中断后想续传 | —— | 支持 **`Range`**(实测返回 **206**) |
 | 一边跑任务一边下载/探活都卡住 | 同步工具占用了事件循环(服务被冻结) | 见 `docs/IMPLEMENTATION.md` 三、特殊机制(3.4 并发与排队) |
 | 客户端报超时但服务端还在跑 | 客户端 read 超时比工具耗时短 | 长任务改走**异步**接口(`start_*` → 轮询) |
-| 服务重启后旧 `task_id` 查不到 | 任务状态在**内存**里,重启即丢 | 返回 `TASK_NOT_FOUND` + **`outcome_known=false`**("结果未知",别当失败处理);日志在 `%TEMP%\edi\data\log\` |
+| 服务重启后原引擎接口查不到旧 `task_id` | 实时任务状态保存在进程内存 | 用 `list_simulation_history(task_id=...)` 查询持久化摘要、产物路径和最后记录的阶段。原进程退出时，历史区分 `QUEUE_INTERRUPTED` 与 `TRACKING_INTERRUPTED`。 |
 
 > 远程排障核心场景见上表;完整机制见 `docs/IMPLEMENTATION.md` 三、特殊机制。
 
@@ -96,8 +96,8 @@
     "mixer_simulation_ready": true,
     "simulation_tool_ready": true,
     "eda_grpc_server": "127.0.0.1:50055",
-    "tool_count": 121,
-    "tools_hash": "fe384760"
+    "tool_count": 122,
+    "tools_hash": "d18a5ae3"
 }
 ```
 
@@ -130,8 +130,8 @@ MCP 初始化中返回 HTTP 503。初始化完成后返回 HTTP 200，EDI 离线
     "stateless": true,
     "version": "0.1.13",
     "grpc": "online",
-    "tool_count": 121,
-    "tools_hash": "fe384760",
+    "tool_count": 122,
+    "tools_hash": "d18a5ae3",
     "started_at": 1750000000.0,
     "bind_host": "127.0.0.1",
     "allowed_hosts": 3
@@ -210,7 +210,7 @@ MCP 初始化中返回 HTTP 503。初始化完成后返回 HTTP 200，EDI 离线
 
 ```json
 {
-    "total": 121,
+    "total": 122,
     "groups": [
         {
             "group": "EDI · gRPC",

@@ -2,7 +2,7 @@
 
 > 自动生成，勿手改。权威数量见 /ready 的 tool_count。
 
-共 121 个工具：
+共 122 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
 - `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
@@ -91,6 +91,7 @@
 - `list_ideal_components` — 列出EDI软件内置器件类型及其简要说明，是add_ideal_component接口调用的前置步骤。
 - `list_result_curves` — 调用引擎原生 `--curve-info` 列出 RAW 中可用的「依赖 → 曲线名 + 可用单位」。
 - `list_schematic_components` — 列出当前原理图上存在的所有器件及器件对应参数，参数包括器件属性和位置几何信息。
+- `list_simulation_history` — 查询 EDI、HFSS、CST、LASPCEM 和混频异步任务历史，含状态和产物路径，支持跨重启查询。
 - `load_schematic_from_file` — 使用指定的 schematic.ep 文件替换当前原理图内容（整图覆盖，原内容丢失）。
 - `modeling_cancel` — 取消一个建模任务。需使用发起 modeling_run 时的 client_uuid 发起请求。
 - `modeling_capabilities` — 查询建模能力范围。返回：器件总类与子类、支持的模型类型（fitting / parametric）、各器件类型的参数 schema。

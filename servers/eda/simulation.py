@@ -40,6 +40,7 @@ _logger = logging.getLogger("eda.simulation")
 from proto import ecserver_pb2
 from servers.eda.config import require_project_path
 from servers.eda.grpc_client import call_grpc
+from servers.task_history import record_task
 from servers.utils import (bounded_wait, error_response, queue_full_response,
                            require_file, submitted_response)
 from servers import mcp
@@ -203,6 +204,7 @@ def _handle_sim_event(task_id: str, update: dict[str, Any]) -> None:
             return
 
         status = update.get("status", "")
+        previous_status = task["status"]
         chunk = update.get("ads_output_chunk", "")
         details = update.get("details", {})
 
@@ -228,6 +230,8 @@ def _handle_sim_event(task_id: str, update: dict[str, Any]) -> None:
             task["status"] = "RUNNING"
             if task["started_at"] is None:
                 task["started_at"] = time.time()
+        if task["status"] != previous_status:
+            record_task("edi", task)
 
 
 # ---------------------------------------------------------------------------
@@ -254,6 +258,11 @@ def _run_sim_task(
 ) -> None:
     """后台线程执行体：调用 call_grpc 跑仿真，把最终结果写回任务注册表。"""
     try:
+        with _sim_lock:
+            task = _sim_tasks.get(task_id)
+            if task is not None:
+                record_task("edi", {**task, "status": "SUBMITTING",
+                                    "message": "正在向 EDI 提交，等待接收确认"})
         result = call_grpc(
             ecserver_pb2.SIMULATE_PROJECT,
             {"project_path": project_path, "log_source": log_source},
@@ -287,6 +296,7 @@ def _run_sim_task(
             # 最终 result 已含完整拼接日志，清 chunk 避免双份
             task["log_chunks"] = []
             task["log_chunk_ends"] = []
+            record_task("edi", task)
         _logger.info("task=%s status=%s outcome_known=%s task_success=%s",
                      task_id[:12], result["status"], result.get("outcome_known"), result.get("task_success"))
 
@@ -320,6 +330,7 @@ def _run_sim_task(
             }
             task["log_chunks"] = []
             task["log_chunk_ends"] = []
+            record_task("edi", task)
 
 
 # ---------------------------------------------------------------------------
@@ -369,7 +380,7 @@ def start_simulation_async(
             return queue_full_response("SIMULATION_QUEUE_FULL",
                                        message=f"当前已有 {pending} 个仿真任务在进行或排队，请稍后重试")
 
-        _sim_tasks[task_id] = {
+        task = {
             "task_id": task_id,
             "client_uuid": client_uuid,
             "operation": "simulate_project",
@@ -385,15 +396,17 @@ def start_simulation_async(
             "started_at": None,
             "finished_at": None,
         }
+        _sim_tasks[task_id] = task
+        record_task("edi", task)
 
-    _SIM_EXECUTOR.submit(
-        _run_sim_task,
-        task_id,
-        client_uuid,
-        resolved_path,
-        log_source,
-        timeout_seconds,
-    )
+    try:
+        _SIM_EXECUTOR.submit(_run_sim_task, task_id, client_uuid, resolved_path, log_source, timeout_seconds)
+    except RuntimeError as exc:
+        with _sim_lock:
+            _sim_tasks.pop(task_id, None)
+            task.update(status="FAILED", error=str(exc), finished_at=time.time())
+            record_task("edi", task)
+        raise
 
     _logger.info("task=%s status=QUEUED project=%s timeout=%ds",
                  task_id[:12], resolved_path, timeout_seconds)

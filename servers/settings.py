@@ -79,6 +79,8 @@ class Settings(BaseSettings):
     # 默认产物目录：工具生成产物（截图/图表/报告/CSV）时，调用方没传输出路径就落到这里。
     # 空字符串 = 默认系统临时目录下 mcp_result/（%TEMP%/mcp_result）；可用 MCP_RESULT_DIR 环境变量覆盖。
     mcp_result_dir: str = ""
+    # 异步仿真历史数据库，可按部署实例覆盖。默认保存在服务账户的 LOCALAPPDATA 下。
+    mcp_task_history_path: str = ""
 
     # ── LLM / Chat ──
     llm_api_key: str = ""

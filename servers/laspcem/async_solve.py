@@ -49,7 +49,8 @@ from servers.utils import (
 )
 
 #: 单 worker：LASPCEM 一次只跑一个作业，队列串行化避免多实例抢工程/CPU
-_runner = TaskRunner(name_prefix="laspcem", max_workers=1, ttl_seconds=6 * 3600, max_tasks=20)
+_runner = TaskRunner(name_prefix="laspcem", max_workers=1, ttl_seconds=6 * 3600, max_tasks=20,
+                     history_engine="laspcem")
 
 #: task_id → 取消信号（传给 run_laspcem_solve，让等待循环立刻收手）
 _cancel_events: dict[str, threading.Event] = {}

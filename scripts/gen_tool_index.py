@@ -20,7 +20,7 @@ from servers import mcp  # noqa: E402
 from servers.utils import registered_tools  # noqa: E402
 import servers.registry_server  # noqa: E402, F401 — 触发工具注册
 from servers.registry_server import (  # noqa: E402
-    _CALC_TOOLS, _EXE_HIDDEN_TOOLS, _INTERNAL_TOOLS, _MODE3_TOOLS,
+    _CALC_TOOLS, _CROSS_ENGINE_TOOLS, _EXE_HIDDEN_TOOLS, _INTERNAL_TOOLS, _MODE3_TOOLS,
 )
 
 
@@ -46,7 +46,7 @@ def _mode_tools(tools, predicate) -> list[tuple[str, str]]:
 
 def render_mode_index(tools: list[tuple[str, str]]) -> str:
     """渲染按 MCP_HIDE_INTERNAL_TOOLS 模式分组的清单（口径与 _hide_internal_tools 一致）。"""
-    keep_mode2 = _INTERNAL_TOOLS | _CALC_TOOLS | {"describe_tool"}
+    keep_mode2 = _INTERNAL_TOOLS | _CALC_TOOLS | _CROSS_ENGINE_TOOLS
     sections = [
         ("mode=0（全量暴露，默认）",
          "所有已注册工具；exe 打包版（frozen）会在此基础上无条件去掉 analyze_image。",
@@ -54,8 +54,8 @@ def render_mode_index(tools: list[tuple[str, str]]) -> str:
         ("mode=1（下架内部工具 _INTERNAL_TOOLS）",
          "对外可见面 = 全量 − 内部工具（依赖 EDI gRPC / 独立 exe / 诊断）。",
          _mode_tools(tools, lambda n: n not in _INTERNAL_TOOLS)),
-        ("mode=2（只保留内部工具 + 无依赖计算）",
-         "白名单 = _INTERNAL_TOOLS | _CALC_TOOLS | describe_tool，其余全下架。",
+        ("mode=2（内部工具、无依赖计算和通用查询）",
+         "白名单 = _INTERNAL_TOOLS | _CALC_TOOLS | _CROSS_ENGINE_TOOLS。",
          _mode_tools(tools, lambda n: n in keep_mode2)),
         ("mode=3（下架软 IP + LASPCEM）",
          "全量 − design_chip − LASPCEM 电磁仿真工具。",

@@ -26,7 +26,7 @@ from servers.eda.project_manage import list_epp_projects
 - **[射频链路计算（5 个）](#射频链路计算5-个)**：级联计算、混频杂散、动态范围、Touchstone 对比与规格验收
 - **[工作区（4 个）](#工作区4-个)**：创建 / 切换 / 查询当前工作区
 - **[原理图扩展（8 个）](#原理图扩展8-个)**：内置器件、清空原理图、增删连线、器件变换、布局
-- **[启动 / 诊断（3 个）](#启动--诊断3-个)**：启动 EDI、服务诊断、日志读取
+- **[启动 / 诊断（4 个）](#启动--诊断4-个)**：启动 EDI、服务诊断、跨引擎仿真历史、日志读取
 - **[ANSYS HFSS（11 个）](#ansys-hfss11-个)**：AEDT 工程开关、退出、HFSS 异步仿真、子任务查询与取消
 - **[CST 电磁仿真（12 个）](#cst-电磁仿真12-个)**：异步求解 .cst、导出 S 参数 / 远场方向图
 - **[LASPCEM 电磁仿真（13 个）](#laspcem-电磁仿真13-个)**：启动 LASPCEM、打开 .sem 工程、aedt 转 sem、异步求解（可带导出/建报告后处理，支持多 design 批量）、任务查询与取消、同步导出 S 参数 / 建报告、读取求解设置
@@ -1127,7 +1127,7 @@ run_schematic_layout(project_path: str, chains: list[dict], timeout_seconds: int
 
 ---
 
-## 启动 / 诊断（3 个）
+## 启动 / 诊断（4 个）
 
 ### `launch_edi`
 
@@ -1162,6 +1162,29 @@ get_service_status() -> dict
 {"grpc_target": "127.0.0.1:50055", "channel_state": "ready/unhealthy/unknown",
  "channel_cached": True, "queue_locked": False, "max_receive_mb": 256}
 ```
+
+---
+
+### `list_simulation_history`
+
+```python
+list_simulation_history(engine="", status="", task_id="", limit=20, offset=0)
+```
+
+默认按提交时间倒序返回近期的 EDI/ADS、HFSS、CST、LASPCEM 和混频异步任务。`engine` 可选 `edi`、`hfss`、`cst`、`laspcem`、`mixer`。`status` 可选 `QUEUED`、`SUBMITTING`、`ACCEPTED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`、`TIMEOUT`、`UNKNOWN`、`QUEUE_INTERRUPTED`、`TRACKING_INTERRUPTED`。`task_id` 支持精确查询，`limit` 为 1–100，`offset` 用于分页。
+
+返回 `total` 和 `tasks[]`，每项含引擎、任务 ID、操作、项目路径、时间、`status`、`source_status`、`outcome_known` 和 `artifact_paths`。产物路径来自任务已报告的结果，下载已有文件用 `fetch_artifact`。历史索引只保存接入此功能后提交的异步任务摘要，任务历史由当前服务的工具过滤模式限制。
+
+原服务进程退出时，已记下的终态仍可查询。对于未完成任务，`reason_code=SERVICE_PROCESS_EXITED`，`source_status` 保留最后记录的状态：
+
+| 历史状态 | 含义 |
+|---|---|
+| `QUEUE_INTERRUPTED` | 排队中断。最后记录是 `QUEUED`，未记录到执行开始。 |
+| `TRACKING_INTERRUPTED` | 执行跟踪中断。最后记录是 `SUBMITTING`、`ACCEPTED` 或 `RUNNING`。决定重跑前先核对求解器和产物。 |
+
+两种中断都保留 `outcome_known=false`。如果无法读取原进程状态，则保留最后记录的状态并带 `reason_code=SERVICE_PROCESS_UNVERIFIED`。
+
+默认保存最近 2,000 条到 `%LOCALAPPDATA%/edi-mcp/task_history.sqlite3`，可设 `MCP_TASK_HISTORY_PATH`。历史索引只负责查询，任务不会因查询或重启自动重跑。历史不可读时返回 `TASK_HISTORY_UNAVAILABLE`。
 
 ---
 
@@ -2921,7 +2944,7 @@ load_schematic_from_file(project_path: str, schematic_path: str, timeout_seconds
 
 ## Resources & Prompts
 
-除了 Tool（源码默认注册 121 个，实际数量以 `/ready` 为准），服务还注册了只读 Resource 和可复用 Prompt 工作流模板。
+除了 Tool（源码默认注册 122 个，实际数量以 `/ready` 为准），服务还注册了只读 Resource 和可复用 Prompt 工作流模板。
 
 ### Resources（13 个）
 

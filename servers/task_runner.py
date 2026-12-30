@@ -16,6 +16,8 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
 
+from servers.task_history import record_task
+
 _log = logging.getLogger("task_runner")
 
 
@@ -39,6 +41,7 @@ class TaskRunner:
         max_tasks: int = 50,
         max_run_seconds: float | None = None,
         name_prefix: str = "task",
+        history_engine: str = "",
     ) -> None:
         """建单 worker 线程池、任务表与锁，并注册 atexit 关闭。"""
         # 单 worker 线程池：重量级操作串行执行，避免并发抢占外部软件
@@ -49,6 +52,7 @@ class TaskRunner:
         self._ttl = ttl_seconds
         self._max_tasks = max_tasks
         self._max_run_seconds = max_run_seconds
+        self._history_engine = history_engine
         # 进程退出时调用 shutdown(wait=False)：worker 线程是非 daemon，仍在运行的任务会延迟进程退出
         atexit.register(self._shutdown)
 
@@ -59,7 +63,7 @@ class TaskRunner:
     # ── 提交 ──
 
     def submit(self, func: Callable[..., Any], *args, metadata: dict[str, Any] | None = None,
-               require_idle: bool = False, **kwargs) -> str | None:
+               require_idle: bool = False, track_history: bool = True, **kwargs) -> str | None:
         """提交任务到队列，返回 task_id；任务数达到上限时返回 None。
 
         Args:
@@ -67,6 +71,7 @@ class TaskRunner:
             *args, **kwargs: 传给 func 的参数。
             metadata: 可选，随任务存储的额外元数据（如 project_name 等查询字段）。
             require_idle: 为 True 时仅当队列空闲才提交（原子「检查+提交」，避免 TOCTOU）。
+            track_history: 是否在启用了历史的队列中保存这个公开异步任务。
 
         Returns:
             task_id 字符串；任务数达到上限或 require_idle 且非空闲时返回 None。
@@ -82,6 +87,7 @@ class TaskRunner:
             "created_at": time.time(),
             "started_at": None,
             "finished_at": None,
+            "track_history": track_history and bool(self._history_engine),
         }
         meta = dict(metadata or {})
         op = meta.get("operation", meta.get("project_name", ""))
@@ -97,15 +103,18 @@ class TaskRunner:
                              task_id, op, active, self._max_tasks)
                 return None
             self._tasks[task_id] = task
+            self._record_locked(task)
         # 先记 QUEUED 再 submit：submit 后工作线程可能立刻开跑，否则日志会出现
         # RUNNING 先于 QUEUED 的错序（快任务必现）。
         _log.info("task=%s status=QUEUED op=%s", task_id, op)
         try:
             self._executor.submit(self._run, task_id, func, args, kwargs)
-        except Exception:
+        except Exception as exc:
             # executor 已关闭（进程退出中）时提交失败，回滚任务避免永久 QUEUED
             with self._lock:
                 self._tasks.pop(task_id, None)
+                task.update(status="FAILED", error=str(exc), finished_at=time.time())
+                self._record_locked(task)
             _log.warning("task=%s status=REJECTED op=%s reason=executor_closed", task_id, op)
             raise
         return task_id
@@ -124,6 +133,7 @@ class TaskRunner:
                 return None
             snap = dict(task)
             snap.pop("timed_out", None)      # 内部标记，不外泄
+            snap.pop("track_history", None)
             return snap
 
     def list(self) -> list[dict[str, Any]]:
@@ -134,6 +144,7 @@ class TaskRunner:
             for t in sorted(self._tasks.values(), key=lambda x: x["created_at"]):
                 snap = dict(t)
                 snap.pop("timed_out", None)  # 内部标记，不外泄
+                snap.pop("track_history", None)
                 out.append(snap)
             return out
 
@@ -162,6 +173,7 @@ class TaskRunner:
             task["status"] = "CANCELLED"
             task["error"] = msg
             task["finished_at"] = time.time()
+            self._record_locked(task)
         if was_running and kill is not None:
             kill()
         return True, msg
@@ -220,7 +232,8 @@ class TaskRunner:
                 重量级任务后面傻等到超时。
             kill: 可选，超时撤销任务时用来终止底层子进程（如 cst_cancel_active）。
         """
-        task_id = self.submit(func, *args, metadata=metadata, require_idle=require_idle, **kwargs)
+        task_id = self.submit(func, *args, metadata=metadata, require_idle=require_idle,
+                              track_history=False, **kwargs)
         if task_id is None:
             if require_idle:
                 raise QueueBusyError("队列忙：已有排队或执行中的任务")
@@ -244,6 +257,10 @@ class TaskRunner:
 
     # ── 内部 ──
 
+    def _record_locked(self, task: dict[str, Any]) -> None:
+        if task.get("track_history"):
+            record_task(self._history_engine, task)
+
     def _run(self, task_id: str, func: Callable, args: tuple, kwargs: dict) -> None:
         """后台线程执行体：执行 func，把结果/异常写回任务。"""
         with self._lock:
@@ -256,6 +273,7 @@ class TaskRunner:
                 return
             task["status"] = "RUNNING"
             task["started_at"] = time.time()
+            self._record_locked(task)
         _log.info("task=%s status=RUNNING", task_id)
         started = time.time()
         try:
@@ -271,6 +289,7 @@ class TaskRunner:
                     task["error"] = None
                     task["finished_at"] = time.time()
                     task.pop("timed_out", None)
+                    self._record_locked(task)
             _log.info("task=%s status=SUCCEEDED duration=%.1fs", task_id, time.time() - started)
         except Exception as exc:
             with self._lock:
@@ -282,6 +301,7 @@ class TaskRunner:
                     task["error"] = str(exc)
                     task["finished_at"] = time.time()
                     task.pop("timed_out", None)
+                    self._record_locked(task)
             # FAILED 是异常路径：用 WARNING 并带 traceback，否则排障时只剩一行无栈的 error=
             _log.warning("task=%s status=FAILED duration=%.1fs error=%s",
                          task_id, time.time() - started, exc, exc_info=True)
@@ -310,3 +330,4 @@ class TaskRunner:
                 self._tasks[tid]["error"] = f"执行超时（>{self._max_run_seconds:.0f}s）"
                 self._tasks[tid]["finished_at"] = now
                 self._tasks[tid]["timed_out"] = True
+                self._record_locked(self._tasks[tid])

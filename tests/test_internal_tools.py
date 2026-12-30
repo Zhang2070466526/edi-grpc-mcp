@@ -70,9 +70,9 @@ def test_switch_2_keeps_only_internal_and_calc():
     code = (
         "import servers.registry_server\n"
         "from servers import mcp\n"
-        "from servers.registry_server import _INTERNAL_TOOLS, _CALC_TOOLS\n"
+        "from servers.registry_server import _INTERNAL_TOOLS, _CALC_TOOLS, _CROSS_ENGINE_TOOLS\n"
         "tools = set(mcp._tool_manager._tools)\n"
-        "keep = _INTERNAL_TOOLS | _CALC_TOOLS | {'describe_tool'}\n"
+        "keep = _INTERNAL_TOOLS | _CALC_TOOLS | _CROSS_ENGINE_TOOLS\n"
         "assert tools <= keep, sorted(tools - keep)\n"          # 剩下的必须都在白名单内
         "assert _CALC_TOOLS <= tools, '计算工具应保留'\n"
         "assert 'open_hfss_project' not in tools\n"             # ANSYS 应下架

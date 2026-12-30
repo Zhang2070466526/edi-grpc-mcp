@@ -1,6 +1,6 @@
 # EDI gRPC MCP 实现原理与机制
 
-> 本文档覆盖底层通信、公用设置、远程访问、产物传输、121 个工具的逐类实现，以及 13 个 Resource 和 8 个 Prompt。
+> 本文档覆盖底层通信、公用设置、远程访问、产物传输、122 个工具的逐类实现，以及 13 个 Resource 和 8 个 Prompt。
 
 > 相关文档：[TOOLS_API.md](./TOOLS_API.md)（工具参数和返回值）、[HTTP_API.md](./HTTP_API.md)（HTTP 路由请求和响应体）。
 
@@ -291,7 +291,7 @@ ProjectName/
   (component uuid-001
     (type "ResG")
     (name "R1")
-    (component_uuid "model-121")
+    (component_uuid "model-122")
     (pin 1)
     (pin 2)
     (paramsinfo "{\"R\":{\"Value\":\"50\",\"CurrentUnit\":\"Ohm\"}}")
@@ -686,8 +686,10 @@ FastMCP 对**同步工具**是直接调用（无 `to_thread`）→ 工具跑在*
 - 优雅关闭：SIGINT/SIGTERM → 停止接收新请求 → 退出进程
 - 生命周期日志：`MCP_STARTING` → `MCP_READY` → `MCP_STOPPING` → `MCP_STOPPED`
 - 旧 session_id 返回 `Session not found`，客户端重新 initialize
-- 重启后仿真任务状态丢失（内存），查询旧 task_id 返回 `TASK_NOT_FOUND`（`outcome_known=false`）
+- 实时任务仍存于各引擎的内存队列。重启后，原引擎查询旧 `task_id` 返回 `TASK_NOT_FOUND`；`list_simulation_history` 可查询已记录的任务摘要、终态和产物路径。
 - 不自动生成文件、不自动修改工程、不自动重放工具调用
+
+`TaskRunner` 在公开异步任务入队、开跑、取消和结束时写入历史，独立的 EDI 异步队列也记录 `SUBMITTING` 和 `ACCEPTED`。SQLite 索引按引擎和任务 ID 更新，最多保留最近 2,000 条，最多为每笔任务保存 30 个产物路径。状态从业务返回中提取，支持记录部分成功的后处理产物。原进程的 PID 和启动时间用于判断旧任务是否仍有进程负责。进程已退出时，最后记录为排队的任务显示 `QUEUE_INTERRUPTED`，已进入引擎提交或执行阶段的任务显示 `TRACKING_INTERRUPTED`。同时保留原始阶段和中断原因。写入失败记服务日志，求解继续运行。`MCP_TASK_HISTORY_PATH` 可用于为不同服务实例指定存储文件。
 
 ### 3.6 日志系统
 
@@ -732,11 +734,12 @@ Chat 层拦截 → 保存 `PendingAction` → 展示操作摘要 → 用户明�
 - 开关：`.env` 的 `MCP_HIDE_INTERNAL_TOOLS`：
   - `0` = 全量暴露（默认）；
   - `1` = 下架内部项（黑名单）；
-  - `2` = 只保留「内部工具 + 无依赖计算工具」（白名单），其余（ANSYS/CST/LASPCEM/图片/文档等）全下架；
+  - `2` = 保留内部工具、无依赖计算工具和通用查询（白名单）；
   - `3` = 下架软 IP（design_chip）+ LASPCEM 电磁仿真工具（其余含内部 gRPC 工具保留）。
 - 名单：`servers/registry_server.py` 里的几个 `frozenset`：
   - `_INTERNAL_TOOLS` —— 依赖 EDI gRPC(50055) 的工具 + 由 EDI 安装目录提供的独立 exe 工具（TR / 混频 / 绘图 / 报告 / 网表寻路）+ 配套查询/诊断工具（约 51 个）。
   - `_CALC_TOOLS` —— 无依赖的本地纯计算工具（微波计算 + 射频链路计算，9 个）。mode 2 时与内部工具一起保留。
+  - `_CROSS_ENGINE_TOOLS` —— 工具发现和仿真历史，各过滤模式均可调用。历史仅查询当前可见引擎。
   - `_MODE3_TOOLS` —— 软 IP（design_chip）+ LASPCEM 电磁仿真工具（约 12 个）。mode 3 时下架。
   - `_INTERNAL_PROMPTS` —— 引导调用这些工具的 7 个 prompt。
   - `_INTERNAL_RESOURCES` —— 配套的 8 个 resource（错误码/仿真器件/操作规则/服务状态/工程目录/TR 指南/turbocharts 指南）。
@@ -893,6 +896,7 @@ else:                                 # 两者都没有
 |---|---|---|
 | `launch_edi` | subprocess | TCP 检查 gRPC 就绪 → 已运行跳过 → Popen EDI → 轮询就绪（30s） |
 | `get_service_status` | 内存 | gRPC channel 缓存 + queue busy 标志，只读不占槽位 |
+| `list_simulation_history` | SQLite | 跨引擎过滤和分页，汇总任务状态、时间、失败原因和已报告的产物路径 |
 | `get_service_logs` | 本地 | 读 EDI 日志目录，统计 ERROR/WARN/异常堆栈 |
 
 ### 4.9 图片 / 文档

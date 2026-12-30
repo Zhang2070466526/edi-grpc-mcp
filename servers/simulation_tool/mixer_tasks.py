@@ -20,7 +20,7 @@ from servers.task_runner import TaskRunner
 from servers.utils import error_response, submitted_response
 
 _logger = logging.getLogger(__name__)
-_runner = TaskRunner(max_tasks=16, name_prefix="mixer")
+_runner = TaskRunner(max_tasks=16, name_prefix="mixer", history_engine="mixer")
 _submit_lock = threading.Lock()
 
 
@@ -101,7 +101,8 @@ def start_mixer_simulation_async(
         try:
             task_id = _runner.submit(
                 run_mixer_simulation, project, out_dir, workers, timeout_seconds,
-                metadata={"operation": "mixer_simulation", "key": idempotency_key, "fingerprint": fingerprint},
+                metadata={"operation": "mixer_simulation", "project_path": project["epp"],
+                          "key": idempotency_key, "fingerprint": fingerprint},
             )
         except RuntimeError:
             _logger.exception("混频任务提交失败")

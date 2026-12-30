@@ -32,7 +32,7 @@ _log = logging.getLogger("cst_api")
 
 # CST 全局串行队列：求解（simulate）和结果导出（result_export）共用。
 # CST 一次只能跑一个会话，run_solver 与 execute_vba 不能并发。
-cst_runner = TaskRunner(name_prefix="cst", max_run_seconds=7200)
+cst_runner = TaskRunner(name_prefix="cst", max_run_seconds=7200, history_engine="cst")
 
 
 def cst_busy_response(what: str = "该操作") -> dict:

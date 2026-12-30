@@ -6,6 +6,7 @@ real_project fixture，本机无该工程则整条 skip——不再各文件散�
 """
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,8 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 # 而大多数测试假设 88 工具/8 prompt 全量；这里强制覆盖为 0（子进程测试会单独设 1 验证过滤）。
 # os.environ 优先级高于 .env 文件（pydantic-settings 约定），故在此赋值即可覆盖。
 os.environ["MCP_HIDE_INTERNAL_TOOLS"] = "0"
+_history_dir = tempfile.TemporaryDirectory(prefix="edi-mcp-queue-tests-")
+os.environ["MCP_TASK_HISTORY_PATH"] = str(Path(_history_dir.name) / "history.sqlite3")
 
 # ── 环境探测（S4：测试可信度分类）──────────────────────────
 # 需要真实 .epp 工程的测试依赖本机参考工程；可用环境变量 EDI_TEST_PROJECT 覆盖。

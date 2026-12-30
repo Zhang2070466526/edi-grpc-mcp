@@ -6,7 +6,7 @@
 
 > 所有已注册工具；exe 打包版（frozen）会在此基础上无条件去掉 analyze_image。
 
-共 121 个工具：
+共 122 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
 - `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
@@ -95,6 +95,7 @@
 - `list_ideal_components` — 列出EDI软件内置器件类型及其简要说明，是add_ideal_component接口调用的前置步骤。
 - `list_result_curves` — 调用引擎原生 `--curve-info` 列出 RAW 中可用的「依赖 → 曲线名 + 可用单位」。
 - `list_schematic_components` — 列出当前原理图上存在的所有器件及器件对应参数，参数包括器件属性和位置几何信息。
+- `list_simulation_history` — 查询 EDI、HFSS、CST、LASPCEM 和混频异步任务历史，含状态和产物路径，支持跨重启查询。
 - `load_schematic_from_file` — 使用指定的 schematic.ep 文件替换当前原理图内容（整图覆盖，原内容丢失）。
 - `modeling_cancel` — 取消一个建模任务。需使用发起 modeling_run 时的 client_uuid 发起请求。
 - `modeling_capabilities` — 查询建模能力范围。返回：器件总类与子类、支持的模型类型（fitting / parametric）、各器件类型的参数 schema。
@@ -134,7 +135,7 @@
 
 > 对外可见面 = 全量 − 内部工具（依赖 EDI gRPC / 独立 exe / 诊断）。
 
-共 64 个工具：
+共 65 个工具：
 
 - `analyze_image` — 调用视觉模型分析本地图片（⚠️ 结果可能编造——实测把电路原理图认成加法器；只作粗看，不得作工程结论）。
 - `analyze_mixer_spur` — 混频杂散分析：枚举 m×源频 ± n×LO 的杂散组合，判断是否落入目标输出频带。
@@ -184,6 +185,7 @@
 - `launch_aedt` — 启动 AEDT（不打开项目）。已运行时跳过启动、返回状态（含 COM 就绪）。
 - `launch_laspcem` — 启动 LASPCEM 电磁仿真软件。已运行时返回状态，不重复启动。
 - `list_epp_projects` — 扫描指定文件夹中的 .epp 工程文件，该接口用于扫描工作区外的工程文件，工作区内工程可通过 GET_CURRENT_WORKSPACE_SUMMARY 获取。
+- `list_simulation_history` — 查询 EDI、HFSS、CST、LASPCEM 和混频异步任务历史，含状态和产物路径，支持跨重启查询。
 - `modeling_cancel` — 取消一个建模任务。需使用发起 modeling_run 时的 client_uuid 发起请求。
 - `modeling_capabilities` — 查询建模能力范围。返回：器件总类与子类、支持的模型类型（fitting / parametric）、各器件类型的参数 schema。
 - `modeling_get` — 查器件型号的建模属性信息：默认符号 UUID、参数结构（每项带名称/单位/可选单位/当前值）。
@@ -201,11 +203,11 @@
 - `start_hfss_analysis_async` — 异步启动 HFSS Setup 仿真，立即返回 task_id。
 - `wilkinson_marchand_order` — 估计 Wilkinson 功分器 / Marchand 巴伦的节数（阶数）。
 
-## mode=2（只保留内部工具 + 无依赖计算）
+## mode=2（内部工具、无依赖计算和通用查询）
 
-> 白名单 = _INTERNAL_TOOLS | _CALC_TOOLS | describe_tool，其余全下架。
+> 白名单 = _INTERNAL_TOOLS | _CALC_TOOLS | _CROSS_ENGINE_TOOLS。
 
-共 68 个工具：
+共 69 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
 - `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
@@ -256,6 +258,7 @@
 - `list_ideal_components` — 列出EDI软件内置器件类型及其简要说明，是add_ideal_component接口调用的前置步骤。
 - `list_result_curves` — 调用引擎原生 `--curve-info` 列出 RAW 中可用的「依赖 → 曲线名 + 可用单位」。
 - `list_schematic_components` — 列出当前原理图上存在的所有器件及器件对应参数，参数包括器件属性和位置几何信息。
+- `list_simulation_history` — 查询 EDI、HFSS、CST、LASPCEM 和混频异步任务历史，含状态和产物路径，支持跨重启查询。
 - `load_schematic_from_file` — 使用指定的 schematic.ep 文件替换当前原理图内容（整图覆盖，原内容丢失）。
 - `open_edi_project` — 打开 .epp 工程（会切换 EDI 当前工程；同目录需有 schematics/main/schematic.ep）。关闭用 close_edi_project。
 - `preflight_mixer_simulation` — 只读预检混频参数、网表端口和控制项，以及 EDI、仿真程序和 ADS 安装环境。
@@ -280,7 +283,7 @@
 
 > 全量 − design_chip − LASPCEM 电磁仿真工具。
 
-共 109 个工具：
+共 110 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
 - `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
@@ -359,6 +362,7 @@
 - `list_ideal_components` — 列出EDI软件内置器件类型及其简要说明，是add_ideal_component接口调用的前置步骤。
 - `list_result_curves` — 调用引擎原生 `--curve-info` 列出 RAW 中可用的「依赖 → 曲线名 + 可用单位」。
 - `list_schematic_components` — 列出当前原理图上存在的所有器件及器件对应参数，参数包括器件属性和位置几何信息。
+- `list_simulation_history` — 查询 EDI、HFSS、CST、LASPCEM 和混频异步任务历史，含状态和产物路径，支持跨重启查询。
 - `load_schematic_from_file` — 使用指定的 schematic.ep 文件替换当前原理图内容（整图覆盖，原内容丢失）。
 - `modeling_cancel` — 取消一个建模任务。需使用发起 modeling_run 时的 client_uuid 发起请求。
 - `modeling_capabilities` — 查询建模能力范围。返回：器件总类与子类、支持的模型类型（fitting / parametric）、各器件类型的参数 schema。
@@ -396,7 +400,7 @@
 
 > 全量 − analyze_image（不暴露第三方图片上传），与 mode 无关。
 
-共 120 个工具：
+共 121 个工具：
 
 - `add_ideal_component` — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。
 - `add_performance_component` — 按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。
@@ -484,6 +488,7 @@
 - `list_ideal_components` — 列出EDI软件内置器件类型及其简要说明，是add_ideal_component接口调用的前置步骤。
 - `list_result_curves` — 调用引擎原生 `--curve-info` 列出 RAW 中可用的「依赖 → 曲线名 + 可用单位」。
 - `list_schematic_components` — 列出当前原理图上存在的所有器件及器件对应参数，参数包括器件属性和位置几何信息。
+- `list_simulation_history` — 查询 EDI、HFSS、CST、LASPCEM 和混频异步任务历史，含状态和产物路径，支持跨重启查询。
 - `load_schematic_from_file` — 使用指定的 schematic.ep 文件替换当前原理图内容（整图覆盖，原内容丢失）。
 - `modeling_cancel` — 取消一个建模任务。需使用发起 modeling_run 时的 client_uuid 发起请求。
 - `modeling_capabilities` — 查询建模能力范围。返回：器件总类与子类、支持的模型类型（fitting / parametric）、各器件类型的参数 schema。
