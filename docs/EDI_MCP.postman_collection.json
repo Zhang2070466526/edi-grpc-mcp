@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "EDI gRPC MCP HTTP 调试",
-    "description": "填写集合变量 baseUrl，按顺序执行目录与 MCP 握手。所有工具调用示例均为本地计算或只读查询。",
+    "description": "包含全部 123 个 MCP 工具及与 TOOLS_API.md 一致的请求示例。先设置 baseUrl，执行初始化与初始化通知，再按功能选择请求。路径、实例名、UUID 和 task_id 应替换为服务机上的实际值。包含修改工程、启动求解及终止任务的工具，请在测试环境逐条执行。更新命令为 uv run python scripts/gen_http_tool_params.py。",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -242,116 +242,3484 @@
       ]
     },
     {
-      "name": "03 工具调用示例",
+      "name": "EDI · gRPC",
       "item": [
         {
-          "name": "查询混频参数",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Accept",
-                "value": "application/json, text/event-stream"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 4,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"describe_tool\",\n    \"arguments\": {\n      \"name\": \"run_mixer_simulation\"\n    }\n  }\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+          "name": "原理图扩展",
+          "item": [
+            {
+              "name": "add_ideal_component",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"add_ideal_component\",\n    \"arguments\": {\n      \"project_path\": \"C:/Users/<user>/EDA-PMDS-Workspace/projects/11/11.epp\",\n      \"component_type\": \"P_nToneG\",\n      \"position\": {\n        \"x\": 0,\n        \"y\": 0\n      }\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
                 }
               }
             },
-            "url": "{{baseUrl}}/mcp"
-          }
+            {
+              "name": "add_wire",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "连接指定工程对应原理图中的两个器件的指定引脚，按需创建或合并网段并保存。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"add_wire\",\n    \"arguments\": {\n      \"project_path\": \"C:/path/11.epp\",\n      \"first_instance_name\": \"PORT1\",\n      \"first_pin_index\": 0,\n      \"second_instance_name\": \"AMP1\",\n      \"second_pin_index\": 0\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "clear_schematic",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "清空工程原理图全部器件和网段并保存（破坏性，需 confirm_clear=True 才执行）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\n此工具可能修改或关闭工程、终止任务或清理进程，请先核对目标。\n\n会清空指定工程的原理图。仅对已备份的测试工程使用确认参数。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"clear_schematic\",\n    \"arguments\": {\n      \"project_path\": \"D:/MCP-Sandbox/edi/demo/demo.epp\",\n      \"confirm_clear\": true\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "delete_wire",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "删除指定工程内两个器件指定引脚之间的直连线段，保留器件和其余连线。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\n此工具可能修改或关闭工程、终止任务或清理进程，请先核对目标。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"delete_wire\",\n    \"arguments\": {\n      \"project_path\": \"D:/MCP-Sandbox/edi/demo/demo.epp\",\n      \"first_instance_name\": \"R1\",\n      \"first_pin_index\": 0,\n      \"second_instance_name\": \"R2\",\n      \"second_pin_index\": 0\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "get_schematic_layout_endpoints",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "获取原理图每条链路的可选布局端点（TermG / P_nToneG 器件），为 run_schematic_layout 提供起点候选。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_schematic_layout_endpoints\",\n    \"arguments\": {\n      \"project_path\": \"D:/MCP-Sandbox/edi/demo/demo.epp\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "list_ideal_components",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "列出EDI软件内置器件类型及其简要说明，是add_ideal_component接口调用的前置步骤。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_ideal_components\",\n    \"arguments\": {}\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "run_schematic_layout",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "按指定端点执行原理图优化布局（器件重排布 + 网络重布线 + 保存工程）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\n此工具可能修改或关闭工程、终止任务或清理进程，请先核对目标。\n\n示例为单链路工程。多链路时以 get_schematic_layout_endpoints 的结果填全 chains。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"run_schematic_layout\",\n    \"arguments\": {\n      \"project_path\": \"D:/MCP-Sandbox/edi/demo/demo.epp\",\n      \"chains\": [\n        {\n          \"chain_index\": 1,\n          \"endpoint_instance_name\": \"TermG2\"\n        }\n      ]\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "update_schematic_components_transform",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "批量设置原理图器件的位置、旋转角度和镜像状态（对齐/挪位/批量旋转镜像；坐标为场景值，按 12.5 网格吸附）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"update_schematic_components_transform\",\n    \"arguments\": {\n      \"project_path\": \"C:/Users/<user>/EDI-Workspace/projects/11/11.epp\",\n      \"components\": [\n        {\n          \"instance_name\": \"TermG2\",\n          \"position\": {\n            \"x\": 1400,\n            \"y\": 125\n          },\n          \"rotation_deg\": 90\n        },\n        {\n          \"uuid\": \"11111111-1111-4111-8111-111111111111\",\n          \"mirrored_horizontal\": true\n        },\n        {\n          \"instance_name\": \"SP1\",\n          \"rotation_deg\": 180\n        }\n      ]\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
         },
         {
-          "name": "微带线计算",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Accept",
-                "value": "application/json, text/event-stream"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 5,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"calculate_transline\",\n    \"arguments\": {\n      \"transline_type\": \"microstrip\",\n      \"er\": 4.4,\n      \"freq\": 2.45,\n      \"z0\": 50,\n      \"h\": 0.8\n    }\n  }\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+          "name": "模型库",
+          "item": [
+            {
+              "name": "add_performance_component",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "按指定坐标新增性能模型器件（component_uuid 取自 get_current_workspace_summary），只放置不设属性。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\n将示例 UUID 换成当前工作区摘要中的性能模型 UUID。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"add_performance_component\",\n    \"arguments\": {\n      \"project_path\": \"D:/MCP-Sandbox/edi/demo/demo.epp\",\n      \"component_uuid\": \"11111111-1111-4111-8111-111111111111\",\n      \"position\": {\n        \"x\": 200,\n        \"y\": 100\n      }\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
                 }
               }
             },
-            "url": "{{baseUrl}}/mcp"
-          }
+            {
+              "name": "design_schematic_topology",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "用户输入指标来设计电路拓扑（收发组件、滤波器、天线等），自动创建并打开新工程。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"design_schematic_topology\",\n    \"arguments\": {\n      \"requirement\": \"设计一个 Ka 波段八通道 TR 组件的收发链路\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "get_model_category_params",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "获取模型库全部子类及参数列表（search_public_models/search_personal_models 的前置：拿 sub_type 与参数 id）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_model_category_params\",\n    \"arguments\": {\n      \"categories_only\": false\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "search_personal_models",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "个人模型库检索（自己导入的件）：按子类列出型号与参数。官方件在公共库，用 search_public_models。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"search_personal_models\",\n    \"arguments\": {\n      \"sub_type\": \"62\",\n      \"limit\": 5\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "search_public_models",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "公共模型库检索（官方件）：按子类列出型号与参数。自己导入的件在个人库，用 search_personal_models。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"search_public_models\",\n    \"arguments\": {\n      \"sub_type\": \"62\",\n      \"filters\": [\n        {\n          \"key\": \"gain\",\n          \"min\": 20\n        }\n      ],\n      \"limit\": 10\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
         },
         {
-          "name": "查询混频运行条件",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Accept",
-                "value": "application/json, text/event-stream"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 6,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"check_tool_readiness\",\n    \"arguments\": {\n      \"tool_name\": \"run_mixer_simulation\"\n    }\n  }\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+          "name": "工程管理",
+          "item": [
+            {
+              "name": "analyze_variables",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "分析工程中的变量定义、引用与 Sweep 扫描配置。改完变量想确认谁在引用、扫参配了啥时用。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"analyze_variables\",\n    \"arguments\": {\n      \"project_path\": \"D:/MCP-Sandbox/edi/demo/demo.epp\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
                 }
               }
             },
-            "url": "{{baseUrl}}/mcp"
-          }
+            {
+              "name": "batch_query_component_rf_params",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "按器件型号字符串列表批量查询模型的频率、增益、回波损耗、抑制、P-1、Psat、隔离、插损、衰减等信息，返回对齐到输入顺序的结果。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"batch_query_component_rf_params\",\n    \"arguments\": {\n      \"model_name_list\": [\n        \"MAAD_008866\"\n      ]\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "close_edi_project",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "⚠️ 关闭当前 .epp 工程（未保存改动会丢）。打开用 open_edi_project；只是想看状态用 get_project_summary。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\n此工具可能修改或关闭工程、终止任务或清理进程，请先核对目标。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"close_edi_project\",\n    \"arguments\": {\n      \"project_path\": \"D:/MCP-Sandbox/edi/demo/demo.epp\",\n      \"need_save\": false\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "create_project",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "创建新的 EDI 工程（不显示创建向导、不自动打开）。建完用 open_edi_project 打开。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"create_project\",\n    \"arguments\": {\n      \"name\": \"PostmanDemo\",\n      \"path\": \"D:/MCP-Sandbox/edi\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "get_components_static_params",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "查询器件的重量、尺寸、封装、所属厂商、成本等，传入参数 component_uuids 从 list_schematic_components 或者 get_schematic_component_info 接口返回的 component_uuid 获得。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\n将示例 UUID 换成 get_schematic_component_info 返回的 component_uuid。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_components_static_params\",\n    \"arguments\": {\n      \"component_uuids\": [\n        \"11111111-1111-4111-8111-111111111111\"\n      ]\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "get_project_summary",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "获取 .epp 工程概览：元数据、原理图文件路径、最近结果文件路径。注意：该接口只判断有无仿真结果，禁止解析 raw 文件。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_project_summary\",\n    \"arguments\": {\n      \"project_path\": \"D:/MCP-Sandbox/edi/demo/demo.epp\",\n      \"include_latest_result\": true\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "get_schematic_component_info",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "按实例名查询器件参数与几何：支持单个名称或名称列表（批量）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_schematic_component_info\",\n    \"arguments\": {\n      \"project_path\": \"D:/MCP-Sandbox/edi/demo/demo.epp\",\n      \"instance_name\": [\n        \"R1\",\n        \"R2\"\n      ]\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "list_epp_projects",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "扫描指定文件夹中的 .epp 工程文件，该接口用于扫描工作区外的工程文件，工作区内工程可通过 GET_CURRENT_WORKSPACE_SUMMARY 获取。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_epp_projects\",\n    \"arguments\": {\n      \"folder_path\": \"D:/MCP-Sandbox/edi\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "list_schematic_components",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "列出当前原理图上存在的所有器件及器件对应参数，参数包括器件属性和位置几何信息。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_schematic_components\",\n    \"arguments\": {\n      \"project_path\": \"D:/MCP-Sandbox/edi/demo/demo.epp\",\n      \"summary_only\": true,\n      \"limit\": 20,\n      \"offset\": 0\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "open_edi_project",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "打开 .epp 工程（会切换 EDI 当前工程；同目录需有 schematics/main/schematic.ep）。关闭用 close_edi_project。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"open_edi_project\",\n    \"arguments\": {\n      \"project_path\": \"C:/Users/<user>/EDI-Workspace/projects/11/11.epp\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
         },
         {
-          "name": "查询混频任务历史",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Accept",
-                "value": "application/json, text/event-stream"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 7,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_simulation_history\",\n    \"arguments\": {\n      \"engine\": \"mixer\",\n      \"limit\": 5\n    }\n  }\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+          "name": "仿真器件",
+          "item": [
+            {
+              "name": "attach_out_component",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "为目标器件引脚挂载一个 Out 器件，并自动连线，这个器件的作用相当于 ADS 中的 Wire/Pin label。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"attach_out_component\",\n    \"arguments\": {\n      \"project_path\": \"D:/MCP-Sandbox/edi/demo/demo.epp\",\n      \"target_instance_name\": \"R1\",\n      \"pin_index\": 0\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
                 }
               }
             },
-            "url": "{{baseUrl}}/mcp"
-          }
+            {
+              "name": "delete_component_from_schematic",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "按实例名删除原理图器件及其连接线（不可撤销，断开的连接需用 add_wire 重连）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\n此工具可能修改或关闭工程、终止任务或清理进程，请先核对目标。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"delete_component_from_schematic\",\n    \"arguments\": {\n      \"project_path\": \"D:/MCP-Sandbox/edi/demo/demo.epp\",\n      \"instance_name\": \"R1\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "get_simulation_component_schema",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "查询SParameter/HarmonicBalance/XDB/ParameterSweep/var控件的参数说明，用于指导在使用update_components_from_schematic时的传参设置。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_simulation_component_schema\",\n    \"arguments\": {\n      \"component_type\": \"SParameter\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "load_schematic_from_file",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "使用指定的 schematic.ep 文件替换当前原理图内容（整图覆盖，原内容丢失）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\n此工具可能修改或关闭工程、终止任务或清理进程，请先核对目标。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"load_schematic_from_file\",\n    \"arguments\": {\n      \"project_path\": \"D:/MCP-Sandbox/edi/demo/demo.epp\",\n      \"schematic_path\": \"D:/MCP-Sandbox/edi/source/schematics/main/schematic.ep\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "replace_port_component",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "将原理图中的端口器件替换为另一种类型（TermG↔P_nToneG，会改变端口定义与连线）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\n此工具可能修改或关闭工程、终止任务或清理进程，请先核对目标。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"replace_port_component\",\n    \"arguments\": {\n      \"project_path\": \"D:/MCP-Sandbox/edi/demo/demo.epp\",\n      \"target_instance_name\": \"TermG1\",\n      \"replacement_component_type\": \"P_nToneG\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "set_component_active_state",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "确定性设置器件状态为 NORMAL（激活状态）、DISABLED（禁用状态）或 SHORTED（短路状态）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"set_component_active_state\",\n    \"arguments\": {\n      \"project_path\": \"D:/MCP-Sandbox/edi/demo/demo.epp\",\n      \"instance_name\": \"R1\",\n      \"state\": \"DISABLED\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "update_components_from_schematic",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "按实例名更新器件参数，SParameter/HarmonicBalance/XDB 器件调用 get_simulation_component_schema 指导修改，其他器件参数修改需在 get_schematic_component_info 列表中。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"update_components_from_schematic\",\n    \"arguments\": {\n      \"project_path\": \"C:/path/11.epp\",\n      \"instance_name\": \"SP1\",\n      \"parameters\": {\n        \"Start\": {\n          \"value\": \"29\",\n          \"unit\": \"GHz\"\n        }\n      }\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
         },
+        {
+          "name": "导出与分析",
+          "item": [
+            {
+              "name": "capture_schematic",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "截取工程原理图为图片，返回 PNG 路径（需 EDI gRPC 在线）。用于视觉核对布局；字段级校验改动用 get_schematic_component_info。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"capture_schematic\",\n    \"arguments\": {\n      \"project_path\": \"D:/MCP-Sandbox/edi/demo/demo.epp\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "export_project_netlist",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "查看 .epp 工程的网表；成功时网表文件路径在 details.netlist_path（统一信封顶层 result_path 为空，属正常）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"export_project_netlist\",\n    \"arguments\": {\n      \"project_path\": \"D:/MCP-Sandbox/edi/demo/demo.epp\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "export_schematic_components_to_csv",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "将工程原理图中的有效器件信息导出为 CSV，用于器件替换和 replace_schematic_components_from_csv 接口配对使用，不单独使用。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"export_schematic_components_to_csv\",\n    \"arguments\": {\n      \"project_path\": \"D:/MCP-Sandbox/edi/demo/demo.epp\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "工作区",
+          "item": [
+            {
+              "name": "create_workspace",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "创建一个新的工作区（不切换过去）。要切换用 switch_workspace，查当前工作区用 get_current_workspace_path。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"create_workspace\",\n    \"arguments\": {\n      \"path\": \"D:/MCP-Sandbox/edi-workspace\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "get_current_workspace_path",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "查询 EDI 当前实际加载的工作区目录。需要知道工程落在哪个工作区、或切换前确认当前位置时用。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_current_workspace_path\",\n    \"arguments\": {}\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "get_current_workspace_summary",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "获取当前工作区概要：工程列表与本地性能模型（uuid / 子类型 / 型号）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_current_workspace_summary\",\n    \"arguments\": {}\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "switch_workspace",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "⚠️ 立即切换当前工作区，当前正在进行的任务要及时关闭保存，避免丢失。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\n此工具可能修改或关闭工程、终止任务或清理进程，请先核对目标。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"switch_workspace\",\n    \"arguments\": {\n      \"path\": \"D:/MCP-Sandbox/edi-workspace\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "软 IP",
+          "item": [
+            {
+              "name": "design_chip",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "用户输入指标来设计 CST 天线模型（中心频率）、HFSS 带通滤波器（中心频率，相对带宽）、低通滤波器（截止频率）、负载（中心频率）等电路指标，获取相应的模型文件。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"design_chip\",\n    \"arguments\": {\n      \"description\": \"2阶PCB带通\",\n      \"save_path\": \"C:/Users/<user>/edi_tmp/chip.aedt\",\n      \"freq\": 16.675535\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "启动/诊断",
+          "item": [
+            {
+              "name": "get_service_logs",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "读取日志，检查运行异常（含 ERROR/WARN/异常堆栈分析）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_service_logs\",\n    \"arguments\": {\n      \"source\": \"mcp\",\n      \"lines\": 30,\n      \"level\": \"WARN\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "get_service_status",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "查询 EDI gRPC 通道和队列占用，或指定工具名检查该工具的运行条件。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_service_status\",\n    \"arguments\": {}\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "launch_edi",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "启动 EDI 客户端并等待 gRPC 就绪。已运行时跳过启动。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"launch_edi\",\n    \"arguments\": {\n      \"wait_for_grpc\": true,\n      \"timeout_seconds\": 30\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "信号链",
+          "item": [
+            {
+              "name": "get_signal_chain",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "追踪工程原理图的信号链路（从源到负载）。不确定链路走向时先用，再决定测哪两个端口。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_signal_chain\",\n    \"arguments\": {\n      \"project_path\": \"D:/MCP-Sandbox/edi/demo/demo.epp\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "仿真",
+          "item": [
+            {
+              "name": "get_simulation_async_result",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "获取异步仿真最终结果，完整仿真日志在 ads_output 字段。运行中返回部分日志，完成后返回完整结果。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\ntask_id 使用对应异步工具返回的任务 ID。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_simulation_async_result\",\n    \"arguments\": {\n      \"task_id\": \"<EDI 仿真 task_id>\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "get_simulation_async_status",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "查询异步仿真状态，可按需返回实时日志。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\ntask_id 使用对应异步工具返回的任务 ID。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_simulation_async_status\",\n    \"arguments\": {\n      \"task_id\": \"<task_id>\",\n      \"log_mode\": \"none\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "list_eda_tasks",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "列出当前所有 EDI/ADS 异步仿真任务，可选按状态过滤，无需参数直接调。只管 EDI 侧任务——CST / HFSS / LASPCEM 各有自己的 task_list（cst_task_list / hfss_task_list / laspcem_task_list）；查单个用 get_simulation_async_status。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_eda_tasks\",\n    \"arguments\": {\n      \"status\": \"RUNNING\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "simulate_netlist",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "仿真指定 netlist.log 文件，不需打开 .epp 工程。返回 RAW 结果+日志。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"simulate_netlist\",\n    \"arguments\": {\n      \"netlist_path\": \"D:/MCP-Sandbox/edi/demo/netlist.log\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "start_simulation_async",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "启动异步仿真，立即返回 task_id 供 get_simulation_async_status 查进度；仿真日志在结果查询的 ads_output 字段。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"start_simulation_async\",\n    \"arguments\": {\n      \"project_path\": \"D:/MCP-Sandbox/edi/demo/demo.epp\",\n      \"log_source\": \"postman\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "建模",
+          "item": [
+            {
+              "name": "modeling_cancel",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "取消一个建模任务。需使用发起 modeling_run 时的 client_uuid 发起请求。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\n此工具可能修改或关闭工程、终止任务或清理进程，请先核对目标。\n\ntask_id 使用对应异步工具返回的任务 ID。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"modeling_cancel\",\n    \"arguments\": {\n      \"task_id\": \"<建模 task_id>\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "modeling_capabilities",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "查询建模能力范围。返回：器件总类与子类、支持的模型类型（fitting / parametric）、各器件类型的参数 schema。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"modeling_capabilities\",\n    \"arguments\": {\n      \"general_type\": 29,\n      \"include_parameter_schema\": true\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "modeling_get",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "查器件型号的建模属性信息：默认符号 UUID、参数结构（每项带名称/单位/可选单位/当前值）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"modeling_get\",\n    \"arguments\": {\n      \"general_type\": 29,\n      \"sub_type\": 62,\n      \"model_type\": \"fitting\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "modeling_get_input_spec",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "查建模需要哪些数据文件及约束：available_data 列出每个数据项（键/格式/是否必填/模板）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"modeling_get_input_spec\",\n    \"arguments\": {\n      \"general_type\": 29,\n      \"sub_type\": 62\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "modeling_list_tasks",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "列出当前进程内的建模任务。可按状态过滤；返回状态、进度、模型名。注意：任务列表仅存于内存，服务重启即清空。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"modeling_list_tasks\",\n    \"arguments\": {\n      \"status\": \"RUNNING\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "modeling_run",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "提交建模任务（异步），立即返回 task_id，用 modeling_status 查进度、modeling_cancel 取消。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\n先用 modeling_get_input_spec 核对实际型号需要的数据与算法配置，并确认目标库已存在。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"modeling_run\",\n    \"arguments\": {\n      \"model_type\": \"fitting\",\n      \"library_path\": \"D:/MCP-Sandbox/eda-models/Postman.V.1.0.lib\",\n      \"name\": \"PostmanLna\",\n      \"version\": \"1.0.0\",\n      \"general_type\": 29,\n      \"sub_type\": 62,\n      \"modeling_config\": {\n        \"Type\": \"nonlinear\",\n        \"Algorithm\": {\n          \"name\": \"IAPEO\",\n          \"pop-size\": 5,\n          \"max-iter\": 10,\n          \"num-process\": 1\n        },\n        \"Datas\": [\n          {\n            \"ID\": \"product0\",\n            \"productName\": \"LNA demo\",\n            \"S-Param\": [\n              \"D:/MCP-Sandbox/measurements/lna.s2p\"\n            ],\n            \"P1dB\": [\n              \"D:/MCP-Sandbox/measurements/lna_p1db.csv\"\n            ],\n            \"NF\": [\n              \"D:/MCP-Sandbox/measurements/lna_nf.csv\"\n            ],\n            \"Temp\": [\n              25\n            ],\n            \"Bits\": [],\n            \"Power\": []\n          }\n        ]\n      }\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "modeling_status",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "查建模进度和结果。运行中返回 progress/log_tail，完成后返回 component_path / component_uuid / model_json / fitness_error。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\ntask_id 使用对应异步工具返回的任务 ID。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"modeling_status\",\n    \"arguments\": {\n      \"task_id\": \"<建模 task_id>\",\n      \"wait_seconds\": 0\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "模型替换",
+          "item": [
+            {
+              "name": "replace_schematic_components_from_csv",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "按 CSV 批量替换工程原理图下的器件。先用 export_schematic_components_to_csv 导出、改好后传回。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\n此工具可能修改或关闭工程、终止任务或清理进程，请先核对目标。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"replace_schematic_components_from_csv\",\n    \"arguments\": {\n      \"project_path\": \"D:/MCP-Sandbox/edi/demo/demo.epp\",\n      \"input_csv_path\": \"D:/MCP-Sandbox/edi/model-replacements.csv\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "独立仿真工具",
+      "item": [
+        {
+          "name": "仿真/报告",
+          "item": [
+            {
+              "name": "cancel_mixer_simulation",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "取消排队中的混频仿真任务。已经开始执行的任务继续运行。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\ntask_id 使用对应异步工具返回的任务 ID。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"cancel_mixer_simulation\",\n    \"arguments\": {\n      \"task_id\": \"<混频仿真 task_id>\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "draw_chart",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "把一组或多组 XY 数据绘制为曲线图并保存为图片（PNG/JPG，固定 1600×1000）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"draw_chart\",\n    \"arguments\": {\n      \"series\": [\n        {\n          \"name\": \"增益-25C\",\n          \"points\": [\n            [\n              1.0,\n              10.2\n            ],\n            [\n              2.0,\n              12.8\n            ],\n            [\n              3.0,\n              15.4\n            ],\n            [\n              4.0,\n              13.1\n            ]\n          ]\n        },\n        {\n          \"name\": \"增益-85C\",\n          \"points\": [\n            [\n              1.0,\n              9.5\n            ],\n            [\n              2.0,\n              12.1\n            ],\n            [\n              3.0,\n              14.7\n            ],\n            [\n              4.0,\n              12.5\n            ]\n          ]\n        }\n      ],\n      \"image_path\": \"C:/Users/<user>/edi_tmp/plots\",\n      \"chart_title\": \"三温度放大器增益曲线\",\n      \"x_axis_title\": \"频率 (GHz)\",\n      \"y_axis_title\": \"增益 (dB)\",\n      \"marks\": [\n        {\n          \"series\": \"增益-25C\",\n          \"point\": [\n            3.0,\n            15.4\n          ],\n          \"label\": \"峰值\"\n        }\n      ],\n      \"file_stem\": \"gain_vs_freq\",\n      \"image_format\": \"png\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "export_simulation_report",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "将提取的各链路参数数据（JSON）导出成正式报告(PDF/DOCX/report.json)。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"export_simulation_report\",\n    \"arguments\": {\n      \"report\": {\n        \"title\": \"混频链路仿真报告\",\n        \"links\": [\n          {\n            \"name\": \"下变频链路\",\n            \"electrical_parameters\": [\n              {\n                \"indicator\": \"变频增益\",\n                \"minimum\": \"25.19\",\n                \"typical\": \"26.45\",\n                \"maximum\": \"27.10\",\n                \"unit\": \"dB\"\n              }\n            ]\n          }\n        ]\n      },\n      \"output_dir\": \"C:/Users/<user>/edi_tmp/report_out\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "find_netlist_paths",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "寻路（仅限 TR 收发链路，不支持混频链路）：给定网表 + 原理图 + 有向端口对，枚举每个端口对的全部信号路径，并给出每条路径上每个开关的目标 Bits。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"find_netlist_paths\",\n    \"arguments\": {\n      \"netlist_path\": \"C:/Users/<user>/EDI-Workspace/projects/<工程>/netlist.log\",\n      \"ep_path\": \"C:/Users/<user>/EDI-Workspace/projects/<工程>/schematics/main/schematic.ep\",\n      \"pairs\": [\n        {\n          \"input\": 1,\n          \"output\": 2\n        },\n        {\n          \"input\": 2,\n          \"output\": 1\n        }\n      ]\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "get_mixer_simulation_status",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "查询混频任务状态，默认返回摘要。可取完整结果，实时记录失效时自动查历史。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\ntask_id 使用对应异步工具返回的任务 ID。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_mixer_simulation_status\",\n    \"arguments\": {\n      \"task_id\": \"<混频仿真 task_id>\",\n      \"detail\": \"summary\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "preflight_mixer_simulation",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "只读预检混频参数、网表端口和控制项，以及 EDI、仿真程序和 ADS 安装环境。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"preflight_mixer_simulation\",\n    \"arguments\": {\n      \"project\": {\n        \"name\": \"68\",\n        \"epp\": \"C:/Users/<user>/EDI-Workspace/projects/68/68.epp\",\n        \"links\": [\n          {\n            \"in_port\": 1,\n            \"out_port\": 2,\n            \"input_freq_ghz\": [\n              1.1,\n              1.1,\n              1.0\n            ],\n            \"input_power_dbm\": -30,\n            \"orders\": {\n              \"FREQ\": 5,\n              \"LO\": 5\n            },\n            \"lo\": [\n              {\n                \"instance\": \"<混频器实例名>\",\n                \"freq_ghz\": [\n                  4.8,\n                  5.6\n                ],\n                \"power_dbm\": 2.2,\n                \"direction\": \"up\",\n                \"mode\": \"difference\",\n                \"sweep_mode\": \"sweep\",\n                \"step_freq_ghz\": 0.2\n              }\n            ],\n            \"switch_controls\": [\n              {\n                \"instance\": \"<开关实例名>\",\n                \"control\": 1\n              }\n            ],\n            \"attenuator_controls\": [\n              {\n                \"instance\": \"<衰减器实例名>\",\n                \"control\": 0\n              }\n            ],\n            \"phase_shifter_controls\": [\n              {\n                \"instance\": \"<移相器实例名>\",\n                \"control\": 0\n              }\n            ],\n            \"indicators\": [\n              {\n                \"name\": \"变频增益\"\n              },\n              {\n                \"name\": \"增益平坦度\"\n              },\n              {\n                \"name\": \"带外杂散\",\n                \"output_freq_ghz\": [\n                  3.7,\n                  4.5\n                ]\n              }\n            ]\n          }\n        ]\n      }\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "run_mixer_simulation",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "批量仿真 EDI 混频链路，支持上变频、下变频、多级、多通道和独立扫 LO。纯射频用 run_tr_simulation。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"run_mixer_simulation\",\n    \"arguments\": {\n      \"project\": {\n        \"name\": \"68\",\n        \"epp\": \"C:/Users/<user>/EDI-Workspace/projects/68/68.epp\",\n        \"links\": [\n          {\n            \"in_port\": 1,\n            \"out_port\": 2,\n            \"input_freq_ghz\": [\n              1.1,\n              1.1,\n              1.0\n            ],\n            \"input_power_dbm\": -30,\n            \"orders\": {\n              \"FREQ\": 5,\n              \"LO\": 5\n            },\n            \"lo\": [\n              {\n                \"instance\": \"<混频器实例名>\",\n                \"freq_ghz\": [\n                  4.8,\n                  5.6\n                ],\n                \"power_dbm\": 2.2,\n                \"direction\": \"up\",\n                \"mode\": \"difference\",\n                \"sweep_mode\": \"sweep\",\n                \"step_freq_ghz\": 0.2\n              }\n            ],\n            \"switch_controls\": [\n              {\n                \"instance\": \"<开关实例名>\",\n                \"control\": 1\n              }\n            ],\n            \"attenuator_controls\": [\n              {\n                \"instance\": \"<衰减器实例名>\",\n                \"control\": 0\n              }\n            ],\n            \"phase_shifter_controls\": [\n              {\n                \"instance\": \"<移相器实例名>\",\n                \"control\": 0\n              }\n            ],\n            \"indicators\": [\n              {\n                \"name\": \"变频增益\"\n              },\n              {\n                \"name\": \"增益平坦度\"\n              },\n              {\n                \"name\": \"带外杂散\",\n                \"output_freq_ghz\": [\n                  3.7,\n                  4.5\n                ]\n              }\n            ]\n          }\n        ]\n      },\n      \"out_dir\": \"C:/Users/<user>/edi_tmp/mixer_out\",\n      \"workers\": 10\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "run_tr_simulation",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "跑 TR 收发链路仿真（纯链路：增益/噪声/P−1dB，不含混频器与变频）。有混频/本振/镜像指标请用 run_mixer_simulation。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"run_tr_simulation\",\n    \"arguments\": {\n      \"epp_path\": \"C:/Users/<user>/EDA-PMDS-Workspace/projects/11/11.epp\",\n      \"links\": [\n        {\n          \"name\": \"接收链路\",\n          \"min_freq\": 29,\n          \"max_freq\": 31,\n          \"input_port\": 1,\n          \"output_port\": 2,\n          \"phase_step\": 5.625,\n          \"atten_step\": 0.5,\n          \"phase_devices\": [\n            \"<移相器实例名>\"\n          ],\n          \"atten_devices\": [\n            \"<衰减器实例名>\"\n          ],\n          \"freq_rx\": 30,\n          \"pwr_rx\": -20,\n          \"freq_pout\": 30,\n          \"pwr_pout\": -20\n        }\n      ],\n      \"indicators\": \"输出增益,噪声系数,IP1dB,移相误差RMS,衰减误差RMS\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "start_mixer_simulation_async",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "异步提交混频仿真，返回 task_id。用 get_mixer_simulation_status 查询进度和结果。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"start_mixer_simulation_async\",\n    \"arguments\": {\n      \"project\": {\n        \"name\": \"68\",\n        \"epp\": \"C:/Users/<user>/EDI-Workspace/projects/68/68.epp\",\n        \"links\": [\n          {\n            \"in_port\": 1,\n            \"out_port\": 2,\n            \"input_freq_ghz\": [\n              1.1,\n              1.1,\n              1.0\n            ],\n            \"input_power_dbm\": -30,\n            \"orders\": {\n              \"FREQ\": 5,\n              \"LO\": 5\n            },\n            \"lo\": [\n              {\n                \"instance\": \"<混频器实例名>\",\n                \"freq_ghz\": [\n                  4.8,\n                  5.6\n                ],\n                \"power_dbm\": 2.2,\n                \"direction\": \"up\",\n                \"mode\": \"difference\",\n                \"sweep_mode\": \"sweep\",\n                \"step_freq_ghz\": 0.2\n              }\n            ],\n            \"switch_controls\": [\n              {\n                \"instance\": \"<开关实例名>\",\n                \"control\": 1\n              }\n            ],\n            \"attenuator_controls\": [\n              {\n                \"instance\": \"<衰减器实例名>\",\n                \"control\": 0\n              }\n            ],\n            \"phase_shifter_controls\": [\n              {\n                \"instance\": \"<移相器实例名>\",\n                \"control\": 0\n              }\n            ],\n            \"indicators\": [\n              {\n                \"name\": \"变频增益\"\n              },\n              {\n                \"name\": \"增益平坦度\"\n              },\n              {\n                \"name\": \"带外杂散\",\n                \"output_freq_ghz\": [\n                  3.7,\n                  4.5\n                ]\n              }\n            ]\n          }\n        ]\n      },\n      \"out_dir\": \"C:/Users/<user>/edi_tmp/mixer_out\",\n      \"workers\": 10,\n      \"idempotency_key\": \"mixer-68-first-run\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ANSYS HFSS",
+      "item": [
+        {
+          "name": "ANSYS HFSS",
+          "item": [
+            {
+              "name": "close_hfss_project",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "关闭 AEDT **工程**（File → Close Project）：不退出 AEDT、绝不杀进程。\n用于「关掉这个工程、AEDT 还要继续用别的工程」/「只释放某个工程的占用或锁」/「关闭前按 COM 语义保存」。\n要退出 AEDT 程序用 `quit_aedt`；要硬杀进程用 `quit_aedt(force=True, confirm=True)`；要打开工程用 `open_hfss_project`。\n不传 `project_name` 时关**当前活动工程**。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\n此工具可能修改或关闭工程、终止任务或清理进程，请先核对目标。\n\n示例关闭指定测试工程且不保存。执行前确认未保存改动已妥善处理。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"close_hfss_project\",\n    \"arguments\": {\n      \"project_name\": \"demo\",\n      \"project_path\": \"D:/MCP-Sandbox/hfss/demo.aedt\",\n      \"save_before_close\": false\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "export_hfss_snp",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "导出 HFSS 已求解的 S 参数为 Touchstone 文件（.sNp）。前置：工程需已求解（先 start_hfss_analysis_async 求解出 Success 证据），否则返回 SOLVE_REQUIRED。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"export_hfss_snp\",\n    \"arguments\": {\n      \"project_path\": \"D:/MCP-Sandbox/hfss/demo.aedt\",\n      \"design_name\": \"HFSSDesign1\",\n      \"setup_name\": \"Setup1\",\n      \"sweep_name\": \"Sweep\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "get_hfss_analysis_status",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "查询 HFSS 异步仿真状态（默认只读本地，不访问 AEDT）。要实时刷新 AEDT 运行状态须传 refresh_from_aedt=True。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\ntask_id 使用对应异步工具返回的任务 ID。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_hfss_analysis_status\",\n    \"arguments\": {\n      \"task_id\": \"<HFSS 求解 task_id>\",\n      \"wait_seconds\": 0\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "get_hfss_project_info",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "查询当前 AEDT 打开的项目和活动设计（纯查询，不启动 AEDT）。查项目/设计名用它；查 HFSS 仿真任务进度用 get_hfss_analysis_status。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_hfss_project_info\",\n    \"arguments\": {}\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "get_hfss_solve_logs",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "获取 HFSS 仿真任务的 Message Manager 日志。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\ntask_id 使用对应异步工具返回的任务 ID。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_hfss_solve_logs\",\n    \"arguments\": {\n      \"task_id\": \"<HFSS 求解 task_id>\",\n      \"max_messages\": 50\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "hfss_task_cancel",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "⚠️ 取消一个 HFSS 异步任务（尽力终止运行中的仿真）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\ntask_id 使用对应异步工具返回的任务 ID。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"hfss_task_cancel\",\n    \"arguments\": {\n      \"task_id\": \"<HFSS 求解 task_id>\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "hfss_task_list",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "列出当前所有 HFSS 异步任务及状态，无需参数直接调。查单个任务进度用 get_hfss_analysis_status。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"hfss_task_list\",\n    \"arguments\": {}\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "launch_aedt",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "启动 AEDT（不打开项目）。已运行时跳过启动、返回状态（含 COM 就绪）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"launch_aedt\",\n    \"arguments\": {\n      \"timeout_seconds\": 30\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "open_hfss_project",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "启动 AEDT 并打开 .aedt 项目（COM 附着优先，subprocess 单次启动兜底）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"open_hfss_project\",\n    \"arguments\": {\n      \"project_path\": \"C:/Users/<user>/Desktop/demo.aedt\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "quit_aedt",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "退出 AEDT **程序**（关掉整个 AEDT 窗口、收掉进程）：不是关工程。\n用于「工程已关、AEDT 停在空窗口要收掉」/「释放 AEDT 的内存或许可证」/「实例卡死（未响应）且内容可丢弃」。\n只关某个工程用 `close_hfss_project`（进程保留）；硬杀必须 `force=True`+`confirm=True`（会终止机器上**所有** ansysedt.exe）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\n此工具可能修改或关闭工程、终止任务或清理进程，请先核对目标。\n\n此示例适用于由服务启动的 AEDT。退出影响该 AEDT 实例中的所有工程。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"quit_aedt\",\n    \"arguments\": {\n      \"force\": false,\n      \"confirm\": false\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "start_hfss_analysis_async",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "异步启动 HFSS Setup 仿真，立即返回 task_id。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"start_hfss_analysis_async\",\n    \"arguments\": {\n      \"project_path\": \"D:/MCP-Sandbox/hfss/demo.aedt\",\n      \"design_name\": \"HFSSDesign1\",\n      \"setup_name\": \"Setup1\",\n      \"save_before_run\": false,\n      \"close_aedt_when_done\": false\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "CST",
+      "item": [
+        {
+          "name": "CST",
+          "item": [
+            {
+              "name": "cst_export_farfield",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "异步导出 CST 模型的远场方向图为 ASCII .txt（自动判断是否已求解）：立即返回 task_id，用 cst_export_farfield_query 查进度和结果。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"cst_export_farfield\",\n    \"arguments\": {\n      \"model_path\": \"D:/MCP-Sandbox/cst/demo.cst\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "cst_export_farfield_query",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "查询远场导出任务：返回进度，完成时附带 farfield_txts + artifacts 与可点链接。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\ntask_id 使用对应异步工具返回的任务 ID。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"cst_export_farfield_query\",\n    \"arguments\": {\n      \"task_id\": \"<CST 远场导出 task_id>\",\n      \"wait_seconds\": 0\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "cst_export_snp",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "同步导出 CST 的 S 参数为 .sNp（阻塞等完成后返回文件路径）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"cst_export_snp\",\n    \"arguments\": {\n      \"model_path\": \"D:/MCP-Sandbox/cst/demo.cst\",\n      \"ref_z\": 50\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "cst_get_model_info",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "只读查看 CST 模型状态：是否已解、是否解包、端口数、远场监视器有无。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"cst_get_model_info\",\n    \"arguments\": {\n      \"model_path\": \"D:/MCP-Sandbox/cst/demo.cst\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "cst_list_results",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "列出 CST 模型结果树里的全部条目（S 参数 / 远场等）与监视器。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"cst_list_results\",\n    \"arguments\": {\n      \"model_path\": \"D:/MCP-Sandbox/cst/demo.cst\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "cst_open_project",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "打开并保存 CST 模型（= 解包归档文件），不求解。归档 .cst 求解/导出前必先解包。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"cst_open_project\",\n    \"arguments\": {\n      \"model_path\": \"D:/MCP-Sandbox/cst/demo.cst\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "cst_plot_farfield",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "把 CST 远场 ASCII .txt 画成方向图（极坐标切面 + 直角曲线各一张 PNG）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"cst_plot_farfield\",\n    \"arguments\": {\n      \"txt_path\": \"D:/MCP-Sandbox/artifacts/farfield.txt\",\n      \"cut\": \"phi=0\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "cst_scan_folder",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "批量体检 .cst 模型（传目录扫全部，或传单个文件只扫那一个；只读、不解算、不开会话），一次返回求解/端口/监视器状态。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"cst_scan_folder\",\n    \"arguments\": {\n      \"folder_path\": \"D:/MCP-Sandbox/cst\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "cst_solve_async",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "异步求解 CST 模型（.cst），立即返回 task_id。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"cst_solve_async\",\n    \"arguments\": {\n      \"model_path\": \"C:/Users/<user>/Desktop/CST/demo_horn_24GHz.cst\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "cst_solve_query",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "查询 CST 求解任务进度（配合 cst_solve_async 拿到的 task_id）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\ntask_id 使用对应异步工具返回的任务 ID。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"cst_solve_query\",\n    \"arguments\": {\n      \"task_id\": \"<CST 求解 task_id>\",\n      \"wait_seconds\": 0\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "cst_task_cancel",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "⚠️ 取消一个 CST 异步任务：会终止运行中的求解，未导出的结果作废，CST 引擎进程未必立即释放。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\n此工具可能修改或关闭工程、终止任务或清理进程，请先核对目标。\n\ntask_id 使用对应异步工具返回的任务 ID。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"cst_task_cancel\",\n    \"arguments\": {\n      \"task_id\": \"<CST 任务 task_id>\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "cst_task_list",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "列出当前所有 CST 异步任务（求解 / 导出）及状态，无需参数直接调。查单个任务进度用 cst_solve_query / cst_export_farfield_query。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"cst_task_list\",\n    \"arguments\": {}\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "LASPCEM",
+      "item": [
+        {
+          "name": "LASPCEM",
+          "item": [
+            {
+              "name": "build_laspcem_report",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "给已求解的 .sem 工程建 S 参数网络报告（没求解就返回 SOLVE_REQUIRED）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"build_laspcem_report\",\n    \"arguments\": {\n      \"sem_path\": \"D:/MCP-Sandbox/laspcem/demo.sem\",\n      \"report_name\": \"PostmanSParameters\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "close_laspcem_project",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "关闭在 LASPCEM 中打开某个 .sem 的 GUI 实例（等价于关窗口）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\n此工具可能修改或关闭工程、终止任务或清理进程，请先核对目标。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"close_laspcem_project\",\n    \"arguments\": {\n      \"sem_path\": \"D:/MCP-Sandbox/laspcem/demo.sem\",\n      \"force\": false,\n      \"include_script_sessions\": false\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "export_laspcem_snp",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "导出 .sem 工程的 S 参数为 Touchstone 文件（后缀按端口数落成标准 .s<S>p）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"export_laspcem_snp\",\n    \"arguments\": {\n      \"sem_path\": \"D:/MCP-Sandbox/laspcem/demo.sem\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "get_laspcem_setup",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "读取 .sem 工程当前配置的求解设置参数（cem.EditSolution 那套键，约 64 个）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_laspcem_setup\",\n    \"arguments\": {\n      \"sem_path\": \"D:/MCP-Sandbox/laspcem/demo.sem\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "import_aedt_as_sem",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "把 ANSYS HFSS `.aedt` 导入 LASPCEM 并生成 `.sem` 工程（等价于 GUI 的 Import）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\n将 ansys_version 改为源 AEDT 文件对应的版本。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"import_aedt_as_sem\",\n    \"arguments\": {\n      \"aedt_path\": \"D:/MCP-Sandbox/hfss/demo.aedt\",\n      \"output_dir\": \"D:/MCP-Sandbox/laspcem\",\n      \"ansys_version\": \"2020.2\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "laspcem_cleanup_orphans",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "清理残留的 LASPCEM 进程（GUI / mpiexec / phofem / MPI 代理）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\n此请求只预览该测试工程的残留进程，dry_run=true 不终止进程。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"laspcem_cleanup_orphans\",\n    \"arguments\": {\n      \"sem_path\": \"D:/MCP-Sandbox/laspcem/demo.sem\",\n      \"dry_run\": true,\n      \"include_unattributed\": false\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "laspcem_solve_query",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "查询 LASPCEM 求解任务（配合 run_laspcem_solve_async 的 task_id）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\ntask_id 使用对应异步工具返回的任务 ID。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"laspcem_solve_query\",\n    \"arguments\": {\n      \"task_id\": \"<LASPCEM 求解 task_id>\",\n      \"wait_seconds\": 0\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "laspcem_task_cancel",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "取消 LASPCEM 求解任务（求解/导出/建报告 任一阶段都能取消）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\n此工具可能修改或关闭工程、终止任务或清理进程，请先核对目标。\n\ntask_id 使用对应异步工具返回的任务 ID。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"laspcem_task_cancel\",\n    \"arguments\": {\n      \"task_id\": \"<LASPCEM 求解 task_id>\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "laspcem_task_list",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "列出 LASPCEM 后台任务（含 operation=solve、phase、steps、状态与耗时）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"laspcem_task_list\",\n    \"arguments\": {}\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "launch_laspcem",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "启动 LASPCEM 电磁仿真软件。已运行时返回状态，不重复启动。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"launch_laspcem\",\n    \"arguments\": {}\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "open_laspcem_project",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "在 LASPCEM 中打开 .sem 工程文件（GUI 打开与后台求解互斥，先求解后打开）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"open_laspcem_project\",\n    \"arguments\": {\n      \"sem_path\": \"D:/MCP-Sandbox/laspcem/demo.sem\",\n      \"force_new_instance\": false\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "run_laspcem_solve_async",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "提交 LASPCEM 求解任务（异步，立即返回 task_id）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"run_laspcem_solve_async\",\n    \"arguments\": {\n      \"sem_path\": \"D:/MCP-Sandbox/laspcem/demo.sem\",\n      \"then_export\": true\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "run_laspcem_solve_batch_async",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "批量求解 + 导出：一次提交多个 .sem（如 import_aedt_as_sem 返回的 sem_paths），串行跑完逐个出 sNp。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"run_laspcem_solve_batch_async\",\n    \"arguments\": {\n      \"sem_paths\": [\n        \"D:/MCP-Sandbox/laspcem/demo.sem\",\n        \"D:/MCP-Sandbox/laspcem/demo2.sem\"\n      ],\n      \"then_export\": true\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "本地纯计算",
+      "item": [
+        {
+          "name": "射频链路",
+          "item": [
+            {
+              "name": "analyze_mixer_spur",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "混频杂散分析：枚举 m×源频 ± n×LO 的杂散组合，判断是否落入目标输出频带。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"analyze_mixer_spur\",\n    \"arguments\": {\n      \"mixers\": [\n        {\n          \"name\": \"MIX1\",\n          \"enabled\": true,\n          \"relation\": \"low_side\",\n          \"rf_center_mhz\": 5000.0,\n          \"rf_bandwidth_mhz\": 200.0,\n          \"if_bandwidth_mhz\": 2.0,\n          \"rf_power_dbm\": -10.0,\n          \"lo_power_dbm\": 7.0\n        }\n      ],\n      \"if_candidates_mhz\": [\n        100.0,\n        150.0,\n        200.0\n      ],\n      \"max_order\": 3,\n      \"direction\": \"receive\",\n      \"require_all_mixers\": true,\n      \"chart_if_candidates_mhz\": [\n        100.0,\n        110.0,\n        120.0,\n        130.0,\n        140.0\n      ],\n      \"if_candidate_step_mhz\": 1.0,\n      \"chart_candidate_step_mhz\": 10.0,\n      \"maximum_detail_count\": 12\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "calculate_cascade",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "多级射频链路的级联增益 / 噪声系数（Friis）/ 输出 P1dB / 输出 IP3。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"calculate_cascade\",\n    \"arguments\": {\n      \"stages\": [\n        {\n          \"gain_db\": 15,\n          \"nf_db\": 2\n        },\n        {\n          \"gain_db\": -3,\n          \"nf_db\": 3\n        }\n      ]\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "calculate_rf_dynamic_range",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "计算射频链路的灵敏度(S)与压缩受限动态范围(DR)。给定噪声系数与输入 P1dB，可传目标动态范围验达标。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"calculate_rf_dynamic_range\",\n    \"arguments\": {\n      \"noise_figure_db\": 3.0,\n      \"input_p1dbm\": -10.0,\n      \"bandwidth\": 1.0,\n      \"bandwidth_unit\": \"mhz\",\n      \"required_snr_db\": 10.0,\n      \"target_dynamic_range_db\": 60.0\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "check_snp_spec",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "按频段和上下限验收 Touchstone S 参数，返回逐条结论、最差频点和达标余量。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"check_snp_spec\",\n    \"arguments\": {\n      \"path\": \"C:/Users/<user>/edi_tmp/filter.s2p\",\n      \"rules\": [\n        {\n          \"output_port\": 1,\n          \"input_port\": 1,\n          \"start_ghz\": 8,\n          \"stop_ghz\": 12,\n          \"operator\": \"<=\",\n          \"limit_db\": -15\n        }\n      ]\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "compare_snp",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "把多个 sNp 文件对齐到同一频率网格，按端口数出全部 S(i,j) 对比曲线与 CSV（可选重归一化）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"compare_snp\",\n    \"arguments\": {\n      \"paths\": [\n        \"D:/MCP-Sandbox/artifacts/hfss.s2p\",\n        \"D:/MCP-Sandbox/artifacts/laspcem.s2p\"\n      ],\n      \"labels\": [\n        \"HFSS\",\n        \"LASPCEM\"\n      ],\n      \"renormalize_to\": 50\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "微波计算",
+          "item": [
+            {
+              "name": "calculate_transline",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "计算传输线的特性阻抗或线宽（微带 / 带状 / 接地共面波导 / 同轴）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"calculate_transline\",\n    \"arguments\": {\n      \"transline_type\": \"microstrip\",\n      \"er\": 4.4,\n      \"freq\": 2.45,\n      \"z0\": 50,\n      \"h\": 0.8\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "design_matching_network",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "L 型匹配网络合成：已知源/负载实阻抗与频率，给出两元件匹配网络（低通/高通两解）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"design_matching_network\",\n    \"arguments\": {\n      \"source_impedance_ohm\": 50,\n      \"load_impedance_ohm\": 100,\n      \"freq_ghz\": 2.45\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "design_wilkinson",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "设计多级威尔金森功分器（只算尺寸、不建原理图）。给定基板 h/er、中心频率 f0、级数，返回各级线宽/线长与隔离电阻。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"design_wilkinson\",\n    \"arguments\": {\n      \"h_mm\": 0.8,\n      \"er\": 4.4,\n      \"f0_ghz\": 2.45,\n      \"n_sections\": 2,\n      \"ripple_db\": 20\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "filter_order_bandpass",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "带通阶数估算：通带 f_p1~f_p2、阻带在两侧，返回阶数与传输零点。低通/高通/带阻分别用 filter_order_lowpass/highpass/bandstop。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"filter_order_bandpass\",\n    \"arguments\": {\n      \"f_p1_ghz\": 1.95,\n      \"f_p2_ghz\": 2.05,\n      \"stopband_specs\": [\n        [\n          1.85,\n          35\n        ],\n        [\n          2.2,\n          25\n        ]\n      ],\n      \"q_unloaded\": 500\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "filter_order_bandstop",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "带阻阶数估算：阻带是 f_s1~f_s2 这一段，返回阶数与陷波零点。低通用 filter_order_lowpass、高通用 filter_order_highpass。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"filter_order_bandstop\",\n    \"arguments\": {\n      \"f_s1_ghz\": 2.1,\n      \"f_s2_ghz\": 2.2,\n      \"stopband_specs\": 20,\n      \"passband_specs\": [\n        2.0,\n        1,\n        2.3,\n        1\n      ],\n      \"q_unloaded\": 500\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "filter_order_highpass",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "高通阶数估算：通带自 f_p 向上、阻带在 f_p 之下，返回阶数与传输零点。低通用 filter_order_lowpass、带阻用 filter_order_bandstop。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"filter_order_highpass\",\n    \"arguments\": {\n      \"f_p_ghz\": 1.0,\n      \"stopband_specs\": [\n        [\n          0.3,\n          0.5,\n          40\n        ]\n      ],\n      \"rl_db\": -20.0\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "filter_order_lowpass",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "低通阶数估算：通带到 f_p、阻带在 f_p 之上，返回阶数与传输零点。高通用 filter_order_highpass、带阻用 filter_order_bandstop。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"filter_order_lowpass\",\n    \"arguments\": {\n      \"f_p_ghz\": 1.0,\n      \"stopband_specs\": [\n        [\n          2.0,\n          40\n        ],\n        [\n          3.0,\n          40\n        ]\n      ],\n      \"rl_db\": -20.0,\n      \"max_notches\": 4\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "wilkinson_marchand_order",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "估计 Wilkinson 功分器 / Marchand 巴伦的节数（阶数）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"wilkinson_marchand_order\",\n    \"arguments\": {\n      \"ratio\": 6,\n      \"rl_db\": 15\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "图表/图片/文档",
+      "item": [
+        {
+          "name": "图片/文档",
+          "item": [
+            {
+              "name": "analyze_image",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "调用视觉模型分析本地图片（⚠️ 结果可能编造——实测把电路原理图认成加法器；只作粗看，不得作工程结论）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。\n\n需配置视觉模型。调用会向该模型服务发送图片，只使用可共享的测试图片。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"analyze_image\",\n    \"arguments\": {\n      \"image_path\": \"D:/MCP-Sandbox/artifacts/gain.png\",\n      \"prompt\": \"请说明坐标轴、峰值和曲线变化。\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "fetch_artifact",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "把本机产物文件注册成可下载 URL（仿真结果 / SNP / RAW / 图 / 报告 / 任意文件）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"fetch_artifact\",\n    \"arguments\": {\n      \"file_path\": \"D:/MCP-Sandbox/artifacts/hfss.s2p\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "open_document",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "打开本地文档：link 模式生成 HTTP 链接，local 模式用系统默认程序打开。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"open_document\",\n    \"arguments\": {\n      \"file_path\": \"D:/MCP-Sandbox/artifacts/report.pdf\",\n      \"mode\": \"link\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "show_image",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "读取本地图片，返回标准 MCP ImageContent 和本地路径。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"show_image\",\n    \"arguments\": {\n      \"image_path\": \"D:/MCP-Sandbox/artifacts/schematic.png\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "图表",
+          "item": [
+            {
+              "name": "compare_simulation_results",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "比较 2-8 个 RAW 里的同一条曲线并出对比图。曲线名用 curve 参数（先 list_result_curves 拿准确名）。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"compare_simulation_results\",\n    \"arguments\": {\n      \"raw_paths\": [\n        \"C:/a/result.raw\",\n        \"C:/b/result.raw\"\n      ],\n      \"curve\": \"DB_S[2,1]\",\n      \"output_path\": \"C:/Users/<user>/edi_tmp/compare.png\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "list_result_curves",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "调用引擎原生 `--curve-info` 列出 RAW 中可用的「依赖 → 曲线名 + 可用单位」。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_result_curves\",\n    \"arguments\": {\n      \"raw_path\": \"C:/path/history/result.raw\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "turbocharts_convert",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "ADS RAW 转曲线图+CSV（SP/HB/XDB）；linename 为「单位_线段名」，多条用 & 分隔。返回含引擎原始输出（stderr/command_runs/engine_report）与 log_path（原文已落盘）；**回复时必须把引擎原文与 warnings 原样转述给用户，不得只回一句 message**。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"turbocharts_convert\",\n    \"arguments\": {\n      \"raw_path\": \"C:/path/history/result.raw\",\n      \"output_path\": \"C:/Users/<user>/edi_tmp/curve.png\",\n      \"chart_type\": \"SP\",\n      \"linename\": \"DB_S[2,1]\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "自描述",
+      "item": [
+        {
+          "name": "任务与运行条件",
+          "item": [
+            {
+              "name": "check_tool_readiness",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "按工具查询运行条件，例如引擎连接、程序路径、队列余量和待验证的许可，供执行前排查。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"check_tool_readiness\",\n    \"arguments\": {\n      \"tool_name\": \"run_mixer_simulation\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "list_simulation_history",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "查询 EDI、HFSS、CST、LASPCEM 和混频异步任务历史，含状态和产物路径，支持跨重启查询。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_simulation_history\",\n    \"arguments\": {\n      \"engine\": \"mixer\",\n      \"limit\": 10\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "工具查询",
+          "item": [
+            {
+              "name": "describe_tool",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/mcp",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  }
+                ],
+                "description": "查工具或 prompt 的参数/示例，或按能力关键词找工具（留空 name=列全部）；先查它，别猜也别读源码。\n\n参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"describe_tool\",\n    \"arguments\": {\n      \"name\": \"run_mixer_simulation\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "参数错误验证",
+      "item": [
         {
           "name": "负例：缺少 tool_name",
           "request": {
             "method": "POST",
+            "url": "{{baseUrl}}/mcp",
             "header": [
               {
                 "key": "Content-Type",
@@ -364,14 +3732,13 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 8,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"check_tool_readiness\",\n    \"arguments\": {}\n  }\n}",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 11,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"check_tool_readiness\",\n    \"arguments\": {}\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
-            },
-            "url": "{{baseUrl}}/mcp"
+            }
           }
         }
       ]
