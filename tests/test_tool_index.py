@@ -4,6 +4,7 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
 from jsonschema import Draft202012Validator
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
@@ -99,6 +100,49 @@ def test_postman_examples_match_documented_requests():
                   for block in blocks]
     assert examples == {body["params"]["name"]: body for body in documented}
     assert len(examples) == len(tools)
+
+
+def test_business_notes_keep_schema_constraints_and_nested_fields():
+    schema = {
+        "required": ["chains"],
+        "properties": {"chains": {
+            "type": "array", "minItems": 1, "description": "链路配置",
+            "items": {"type": "object", "required": ["endpoint"],
+                      "properties": {"endpoint": {"type": "string", "minLength": 1}}},
+        }},
+    }
+    rows = list(gen_http_tool_params.field_rows(schema, notes={
+        "chains": "必须覆盖全部链路", "chains[].endpoint": "使用服务端返回的实例名",
+    }))
+    assert rows[0][1:4] == ("`object[]`", "是", "—")
+    assert "链路配置" in rows[0][-1] and "必须覆盖全部链路" in rows[0][-1]
+    assert "最少元素数 `1`" in rows[0][-1]
+    assert rows[1][0] == "`chains[].endpoint`" and rows[1][2] == "是"
+    assert "最短长度 `1`" in rows[1][-1] and "服务端返回的实例名" in rows[1][-1]
+
+
+def test_unknown_business_note_fields_are_rejected(monkeypatch):
+    monkeypatch.setattr(gen_http_tool_params, "PARAMETER_NOTES", {
+        "list_epp_projects": {"removed_parameter": "过期说明"},
+    })
+    with pytest.raises(ValueError, match="removed_parameter"):
+        gen_http_tool_params.render_document("", registered_tools(mcp))
+
+
+def test_compact_api_preserves_open_object_examples_and_returns():
+    document = gen_http_tool_params.OUTPUT.read_text(encoding="utf-8")
+    manual = gen_http_tool_params.BLOCK.sub("", document)
+    # A second type/default table would reintroduce a conflicting source of truth.
+    assert not re.search(r"^\| 参数 \| 类型 \| 必填", manual, re.MULTILINE)
+    assert not re.search(r"```python\n(?:from servers\.[^\n]+\n\s*)?"
+                         r"[a-z_0-9]+\([\s\S]*?\) -> dict\n```", manual)
+    tools = {tool.name: tool for tool in registered_tools(mcp)}
+    mixer = gen_http_tool_params.render_tool_params(tools["run_mixer_simulation"])
+    modeling = gen_http_tool_params.render_tool_params(tools["modeling_run"])
+    assert '"phase_shifter_controls"' in mixer and '"snr_min_db"' in mixer
+    assert '"Datas"' in modeling and '"num-process"' in modeling
+    assert "Args:" not in mixer + modeling and "Returns:" not in mixer + modeling
+    assert '"gain_points"' in manual and '"condition_count"' in manual
 
 
 def test_tool_index_descriptions_escape_markdown_and_html():

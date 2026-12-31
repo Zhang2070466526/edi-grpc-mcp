@@ -2,11 +2,13 @@
 
 import json
 import re
+from inspect import cleandoc
 from copy import deepcopy
 from pathlib import Path
 
 from gen_tool_index import mcp, registered_tools
 from http_tool_examples import ARGUMENT_EXAMPLES, EXAMPLE_NOTES
+from http_tool_notes import PARAMETER_NOTES
 from servers.tooling.describe_tool import _EXAMPLES as DESCRIBE_EXAMPLES
 from servers.tooling.tool_classify import GROUP_ORDER, classify_tool
 
@@ -65,18 +67,32 @@ def constraints(spec):
     return "；".join(values)
 
 
-def field_rows(schema, prefix=""):
+def merge_description(description, note):
+    """Keep schema descriptions and curated business constraints in one cell."""
+    def normalize(value):
+        return re.sub(r"[\s`。；，：、（）()]+", "", value)
+
+    if not note or normalize(note) in normalize(description):
+        return description
+    if not description or normalize(description) in normalize(note):
+        return note
+    return description + "；" + note
+
+
+def field_rows(schema, prefix="", notes=None):
+    notes = notes or {}
     required = set(schema.get("required", []))
     for name, spec in schema.get("properties", {}).items():
         path = f"{prefix}{name}"
-        detail = "；".join(filter(None, (spec.get("description"), constraints(spec))))
+        description = merge_description(spec.get("description", ""), notes.get(path, ""))
+        detail = "；".join(filter(None, (description, constraints(spec))))
         default = f"`{json_value(spec['default'])}`" if "default" in spec else "—"
         yield (f"`{path}`", f"`{schema_type(spec)}`", "是" if name in required else "否", default, detail or "—")
         for branch in spec.get("anyOf") or spec.get("oneOf") or (spec,):
-            yield from field_rows(branch, f"{path}.")
+            yield from field_rows(branch, f"{path}.", notes)
             items = branch.get("items")
             if isinstance(items, dict):
-                yield from field_rows(items, f"{path}[].")
+                yield from field_rows(items, f"{path}[].", notes)
 
 
 def has_open_structure(spec):
@@ -91,9 +107,27 @@ def has_open_structure(spec):
     return any(has_open_structure(child) for child in children if isinstance(child, dict))
 
 
+def supplemental_doc(tool):
+    # These chapters already explain their open objects, workflow and return fields.
+    if tool.name in {
+        "run_schematic_layout", "export_laspcem_snp", "replace_port_component",
+        "preflight_mixer_simulation", "start_mixer_simulation_async",
+    }:
+        return ""
+    doc = cleandoc(tool.fn.__doc__ or "")
+    if tool.name in {"modeling_run", "run_mixer_simulation", "update_components_from_schematic"}:
+        # Args are represented by the schema table. Keep business prose and examples.
+        doc = re.sub(r"(?ms)^Args:\n.*?(?=^(?:Returns:|示例[^\n]*[:：])|\Z)", "", doc)
+        if tool.name != "update_components_from_schematic":
+            # Return semantics are maintained in the chapter's handwritten contract.
+            doc = re.sub(r"(?ms)^Returns:\n.*?(?=^示例[^\n]*[:：]|\Z)", "", doc)
+        doc = doc.partition("\n")[2].strip()
+    return doc
+
+
 def render_tool_params(tool):
     lines = [START, "<details>", "<summary>HTTP 参数表与请求示例</summary>", ""]
-    rows = list(field_rows(tool.parameters))
+    rows = list(field_rows(tool.parameters, notes=PARAMETER_NOTES.get(tool.name)))
     if rows:
         lines.extend([
             "| 参数 | JSON 类型 | 必填 | 默认值 | 说明及约束 |",
@@ -115,7 +149,7 @@ def render_tool_params(tool):
         lines.extend([f"> {EXAMPLE_NOTES[tool.name]}", ""])
     lines.extend(["```json", json.dumps(body, ensure_ascii=False, indent=2), "```", ""])
     if any(has_open_structure(spec) for spec in tool.parameters.get("properties", {}).values()):
-        doc = (tool.fn.__doc__ or "").strip()
+        doc = supplemental_doc(tool)
         if doc:
             lines.extend(["**补充说明**（含公开 schema 未展开的业务字段）", "",
                           "````text", doc, "````", ""])
@@ -129,6 +163,13 @@ def render_document(document, tools):
     unknown_examples = sorted(EXAMPLES.keys() - tools_by_name.keys())
     if missing_examples or unknown_examples:
         raise ValueError(f"HTTP request examples out of sync: missing={missing_examples}, unknown={unknown_examples}")
+    for name, notes in PARAMETER_NOTES.items():
+        if name not in tools_by_name:
+            raise ValueError(f"Unknown tool in HTTP parameter notes: {name}")
+        fields = {row[0].strip("`") for row in field_rows(tools_by_name[name].parameters)}
+        unknown_fields = sorted(notes.keys() - fields)
+        if unknown_fields:
+            raise ValueError(f"Unknown fields in HTTP parameter notes for {name}: {unknown_fields}")
     document = BLOCK.sub("", document)
     headings = HEADING.findall(document)
     missing = sorted(name for name in tools_by_name if headings.count(name) != 1)
