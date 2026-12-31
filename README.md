@@ -1,487 +1,296 @@
 # EDI gRPC MCP
 
-> **让 AI 用自然语言驱动 EDA 设计与仿真** —— 一句话完成「打开工程 → 配置器件 → 跑仿真 → 出报告」，三大仿真引擎统一封装。
+**把射频设计与仿真，接入智能体的工作流。**
+
+连接 EDI、ANSYS HFSS、CST 与 LASPCEM，让工程操作、模型查询、异步求解、规格验收与产物交付在同一条工作流中完成。
 
 [![PyPI](https://img.shields.io/pypi/v/edi-grpc-mcp?label=PyPI)](https://pypi.org/project/edi-grpc-mcp/)
-[![Python](https://img.shields.io/badge/python-3.10+-blue)]()
-[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB)](pyproject.toml)
+[![Platform](https://img.shields.io/badge/Platform-Windows-0078D4)](docs/WIN7部署与启动手册.md)
+[![MCP](https://img.shields.io/badge/MCP-Streamable_HTTP_%7C_stdio-111827)](docs/HTTP_API.md#postman-and-mcp)
+[![License](https://img.shields.io/badge/License-MIT-16A34A)](LICENSE)
 
-## ✨ 亮点
+**123 个工具 · 工程与模型 · 多引擎仿真 · 射频计算 · 结果验收**
 
-- 🛠️ **123 个 MCP 工具，全链路闭环** — 工程管理 → 器件配置 → 模型选型 → 信号链分析 → 仿真 → 出图 → 出报告，一个服务走到底
-- ⚡ **三大仿真引擎统一封装** — EDI gRPC（ADS）· ANSYS HFSS · CST，同一套工具、同一种返回结构
-- 🌐 **本机 / 远程一键切换** — 双击 `start_local.bat`（本机）或 `start_remote.bat`（远程）；`--host 0.0.0.0` 即远程，**地址零配置、机器不固定、主机端零安装**（详见 [`docs/IMPLEMENTATION.md`](docs/IMPLEMENTATION.md)「三、特殊机制」）
-- 🧠 **自然语言驱动** — 接入 Claude Code / Hermes / OpenClaw，一句「帮我看看工程、跑个仿真」即可
-- 📈 **异步仿真 + 实时日志** — `task_id` 追踪、`ads_output` 增量推送，长任务不阻塞、进度可查
-- 🔒 **统一返回契约** — 每个工具返回 `success` / `error_code` / `hint`（retry_safe / do_not_retry）；异步任务带 `outcome_known`（重启后「结果未知」不会误判成失败）
-- 🖼️ **产物回传** — 截图（≤10MB）内嵌返回；报告 / 文档 / 任意产物（`fetch_artifact`）生成可下载链接，地址按请求 `Host` 推导，远程也能点开
+> 从“这个工程里有什么”，到“这轮仿真是否达标”，让智能体沿着可查询、可追踪、有产物的工程步骤推进。
 
-### 一句话示例
+## 目录
 
-**本机**：
+- [能力版图](#能力版图)
+- [工作流示例](#工作流示例)
+- [架构](#架构)
+- [快速开始](#快速开始)
+- [执行状态与结果](#执行状态与结果)
+- [远程部署与访问边界](#远程部署与访问边界)
+- [开发与验证](#开发与验证)
+- [文档](#文档)
+- [常见问题](#常见问题)
 
-> "帮我看看 C:/Projects 下有哪些 .epp 工程，打开第一个，查看 S 参数仿真器件的配置，设置频率 1-10GHz、步长 0.1GHz，然后跑仿真"
+## 能力版图
 
-MCP 服务自动完成：扫描工程 → 打开 → 查询器件 → 更新参数 → 启动异步仿真 → 返回 task_id → 查询进度 → 获取结果。
+| 能力 | 可以完成什么 | 代表工具 |
+|---|---|---|
+| **工程与原理图** | 扫描工程、查询器件与变量、更新参数、调整连线和布局 | `list_epp_projects` · `list_schematic_components` · `update_components_from_schematic` |
+| **模型与建模** | 检索公共／个人模型、批量查询射频参数、提交拟合或参数化建模任务 | `search_public_models` · `batch_query_component_rf_params` · `modeling_run` |
+| **电磁仿真** | 调用 HFSS、CST、LASPCEM，管理求解任务、查询进度并导出 S 参数 | `start_hfss_analysis_async` · `cst_solve_async` · `run_laspcem_solve_async` |
+| **TR 与混频链路** | 执行纯射频链路和多级混频仿真；混频支持只读预检、控制项及独立扫 LO | `run_tr_simulation` · `preflight_mixer_simulation` · `start_mixer_simulation_async` |
+| **微波与射频计算** | 传输线综合、滤波器阶数、功分器设计、级联指标与混频杂散分析 | `calculate_transline` · `design_wilkinson` · `calculate_cascade` · `analyze_mixer_spur` |
+| **结果与交付** | 曲线查询、结果对比、S 参数规格验收、独立报告生成和文件取回 | `list_result_curves` · `compare_simulation_results` · `check_snp_spec` · `fetch_artifact` |
 
-**远程**（引擎机 (远程机器) 装对应的工具软件，主机 (本机) 安装对应客户端(Hermes)，只发指令）：
+全部 123 个工具的入口见[工具清单](docs/TOOL_INDEX.md)，参数、示例和返回契约见[工具 API](docs/TOOLS_API.md)。实际部署的可见工具以 `tools/list` 与 `/ready` 为准；过滤模式和冻结包差异见[分模式索引](docs/TOOL_INDEX_FILTERED.md)。
 
-> "连 249 那台机器，看看 D:\EDI-Workspace 有哪些工程，跑一次 HFSS 求解，把 S 参数结果拿回来"
+## 工作流示例
 
-主机只发 MCP 指令；软件启动、仿真执行、产物生成都在远程机器上，产物经可下载链接回传到主机。
+### 混频链路：先检查，再提交，再看结果
 
----
+> “检查这个接收工程的端口、本振和控制项；条件满足后提交下变频仿真，返回变频增益、噪声和本振泄漏。”
+
+```text
+describe_tool → preflight_mixer_simulation → start_mixer_simulation_async
+                                                        ↓ task_id
+                                      get_mixer_simulation_status
+                                                        ↓
+                                  指标 / gain_points / artifacts
+```
+
+预检不启动求解。提交后按 `task_id` 查询，默认读取摘要，需要完整结果时再请求 `detail="full"`。混频工具直接返回指标与产物；需要报告的 TR 工作流可将仿真结果交给独立的 `export_simulation_report`。
+
+### 电磁仿真：同样的步骤，匹配各引擎的能力
+
+> “对引擎机上的工程启动求解，查看进度，完成后导出 S 参数，按频段要求验收并取回文件。”
+
+| 步骤 | HFSS | CST | LASPCEM |
+|---|---|---|---|
+| 提交求解 | `start_hfss_analysis_async` | `cst_solve_async` | `run_laspcem_solve_async` |
+| 查询进度 | `get_hfss_analysis_status` | `cst_solve_query` | `laspcem_solve_query` |
+| 管理任务 | `hfss_task_list` / `hfss_task_cancel` | `cst_task_list` / `cst_task_cancel` | `laspcem_task_list` / `laspcem_task_cancel` |
+| 导出 S 参数 | `export_hfss_snp` | `cst_export_snp` | `export_laspcem_snp` |
+
+导出的 Touchstone 文件可交给 `check_snp_spec` 做规格验收，或用 `compare_snp` 对比结果。参数与取消语义按各工具契约执行。
+
+### 接入前先发现能力
+
+不知道准确工具名时，用 `describe_tool("你的诉求")` 检索；参数不确定时，用 `describe_tool("工具名")` 查结构和示例。执行前可用 `check_tool_readiness` 检查对应工具的运行条件。
 
 ## 架构
 
-```
-AI 客户端 (Claude Code / OpenClaw)
-   │  Streamable HTTP (stateless) 或 stdio
-   │  POST /mcp  │  initialize → tools/list → tools/call
-   ▼
-EDI gRPC MCP 服务 (FastMCP, 123 工具, 13 Resource, 8 Prompt)
-   │
-   ├── EDA gRPC 工具 (60) ──→ EDI 客户端 (127.0.0.1:50055)
-   │     FetchEvent ← PerformAction 异步模型，增量 ads_output
-   │
-   ├── TurboCharts (3) ──→ turbocharts_app.exe (subprocess)
-   │     ADS RAW → 曲线图 + CSV，串行信号量保护
-   │
-   ├── ANSYS HFSS (6) ──→ ansysedt.exe (COM 附着)
-   │     多 ProgID 回退，锁文件管理，异步任务队列
-   │
-   ├── 视觉分析 ──→ Vision API (可选, OpenAI 兼容)
-   │
-   └── Chat ──→ LLM API (可选, OpenAI 兼容)
-         会话管理，多轮工具闭环，破坏性操作确认门
+```mermaid
+flowchart TB
+    Client["MCP 客户端 / 智能体"] -->|"Streamable HTTP / stdio"| Service["EDI gRPC MCP"]
+    Chat["内置网页 Chat · 可选"] --> Service
+    Service --> Registry["工具发现 · 参数校验 · 能力路由"]
+    Registry --> EDI["EDI gRPC / ADS"]
+    Registry --> EM["HFSS · CST · LASPCEM"]
+    Registry --> Programs["TR · Mixer · TurboCharts · 报告程序"]
+    Registry --> RF["本地微波与射频计算"]
+    Service --> Tasks["异步队列 · 日志 · 持久化任务历史"]
+    Service --> Files["指标 · 图表 · 报告 · 产物下载"]
 ```
 
----
+客户端负责发起和组织任务，引擎机执行软件操作与仿真。工程路径、安装路径和产物路径均按**引擎机文件系统**解释；远程客户端通过服务返回的链接或 `fetch_artifact` 取回文件。
+
+MCP 客户端可以直接调用工具。内置网页 Chat 另外需要配置 `LLM_*`；视觉分析使用独立的 `VISION_*` 配置，并会向配置的第三方接口发送图片。
 
 ## 快速开始
 
-### 安装
+### 1. 准备环境
+
+按使用的能力安装 EDI、ADS、HFSS、CST、LASPCEM 或配套独立程序及许可证。纯本地计算工具按自身运行条件使用，无需启动全部引擎。Win7 使用[专门的部署路径](docs/WIN7部署与启动手册.md)，依赖与普通开发环境分别维护。
+
+已发布的软件包：
 
 ```powershell
 pip install edi-grpc-mcp
 ```
-或源码：`git clone <repo-url> && cd edi-grpc-mcp && uv sync`
 
-### 配置
+源码开发，在仓库根目录安装依赖：
 
-创建 `.env`，留空的字段自动检测：
+```powershell
+uv sync --group dev
+```
+
+Python 版本和依赖以 [pyproject.toml](pyproject.toml) 与锁文件为准。软件包不附带各仿真引擎的安装环境。
+
+### 2. 配置
+
+在运行目录准备 `.env`，以下是常用配置示例：
 
 ```ini
-EDA_GRPC_SERVER=127.0.0.1:50055
-EDI_PATH=                    # 留空自动检测
-MCP_RESULT_DIR=              # 默认产物目录（工具生成截图/图表/报告/CSV 时没传输出路径就落到这；留空 = 系统临时目录下 mcp_result/，即 %TEMP%/mcp_result）
-MCP_TASK_HISTORY_PATH=        # 跨引擎仿真任务历史数据库，默认 %LOCALAPPDATA%/edi-mcp/task_history.sqlite3
 MCP_TRANSPORT=streamable-http
+MCP_BIND_HOST=127.0.0.1
 MCP_PORT=50026
-MCP_HIDE_INTERNAL_TOOLS=0    # 0 = 全量暴露；1 = 下架内部 gRPC/仿真工具；2 = 保留内部工具、无依赖计算和通用查询；3 = 下架软 IP + LASPCEM
-MCP_ALLOWED_PROCESSES=       # 可选：默认 hermes_cli.main,edi-agent-service.exe（写死在 settings.py），置空=关闭；配置后只放行「精确匹配」的进程访问 /mcp（整词 token / exe basename / 完整路径）
+EDA_GRPC_SERVER=127.0.0.1:50055
+
+# 留空时按工具自身规则检测路径或分配输出位置
+EDI_PATH=
+MCP_RESULT_DIR=
+MCP_TASK_HISTORY_PATH=
+
+# 0：全量工具；其他模式见分模式索引
+MCP_HIDE_INTERNAL_TOOLS=0
+
+# 未配置时沿用默认进程白名单；显式置空才关闭
+# MCP_ALLOWED_PROCESSES=hermes_cli.main,edi-agent-service.exe
 ```
 
-自动检测规则（从 exe/源码目录往上找含 `simulation_tool` 的 EDI 安装根，找不到回退 `C:\Program Files (x86)\EDI`）：
-- `EDI_PATH`：EDI 根下找 `EDI.exe` → `EDA-PMDS.exe` → `CAIS.exe`
-- `TURBOCHARTS_PATH`：EDI 根下找 `turbocharts_app.exe` → `TurboCharts.exe`
+`.env` 不提交到版本库，默认不会覆盖已有系统环境变量。修改配置后重启服务。其他安装路径、Chat、视觉和远程 Host 配置见 [Settings 说明](docs/IMPLEMENTATION.md#21-配置统一settings)，完整字段和默认值以 [Settings 定义](servers/common/settings.py)为准。
 
-`MCP_HIDE_INTERNAL_TOOLS=1` 时，会把依赖 EDI gRPC(50055) 的工具（及配套的 prompt/resource）从智能体的可见面下架——`tools/list`、`describe_tool`、按名调用都感知不到，但工具代码保留、可逆（改回 0 重启即恢复）。名单见 `servers/tooling/registry_server.py` 的 `_INTERNAL_TOOLS` / `_INTERNAL_PROMPTS` / `_INTERNAL_RESOURCES`。
+### 3. 启动与检查
 
-### 启动
+安装包入口：
 
 ```powershell
-edi-grpc-mcp                    # Streamable HTTP，默认 50026
-edi-grpc-mcp --transport stdio  # Claude Code stdio 模式
-edi-grpc-mcp --port 9000        # 自定义端口
+edi-grpc-mcp
 ```
 
-### 验证
+源码入口：
 
 ```powershell
-curl http://127.0.0.1:50026/health     # 进程 + gRPC 状态
-→ {"status":"ok","mcp_ready":true,"eda_grpc_ready":true}
-
-curl http://127.0.0.1:50026/ready      # 初始化完成 (启动中 503)
-→ {"status":"ready","transport":"streamable-http","stateless":true,"tool_count":123}
+uv run python start_servers.py
 ```
 
-### 客户端接入
+启动后分别检查服务初始化和 EDI 连通性：
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:50026/ready
+Invoke-RestMethod http://127.0.0.1:50026/health
+```
+
+`/ready` 初始化中返回 503，完成后返回 200；`/health` 提供 `mcp_ready`、`eda_grpc_ready` 等状态。服务已就绪不代表每种引擎都可用，执行前按工具检查运行条件。
+
+### 4. 连接客户端
+
+| 接入方式 | 配置入口 | 适用场景 |
+|---|---|---|
+| **Streamable HTTP** | `http://127.0.0.1:50026/mcp` | 支持该传输的 MCP 客户端、本机或局域网接入 |
+| **stdio** | 命令 `edi-grpc-mcp`，参数 `--transport stdio` | 由客户端管理服务子进程 |
+| **网页 Chat** | `http://127.0.0.1:50026/ui` | 配置 `LLM_*` 后使用内置聊天界面 |
+| **Postman** | 导入 [请求集合](docs/EDI_MCP.postman_collection.json) | 初始化、发现工具、按功能测试请求 |
+
+stdio 客户端配置示例：
 
 ```json
-// Claude Code (.mcp.json)
-{ "mcpServers": { "eda": {
-    "command": "edi-grpc-mcp", "args": ["--transport", "stdio"]
-} } }
-
-// OpenClaw
-{ "mcpServers": { "eda-mcp": {
-    "baseUrl": "http://127.0.0.1:50026/mcp"
-} } }
+{
+  "mcpServers": {
+    "eda": {
+      "command": "edi-grpc-mcp",
+      "args": ["--transport", "stdio"]
+    }
+  }
+}
 ```
 
-### 安全与远程
+源码模式可参照仓库 [.mcp.json](.mcp.json)，将其中目录替换为本机仓库路径。HTTP 初始化、请求头和结果判读见 [MCP 调试步骤](docs/HTTP_API.md#postman-and-mcp)。
 
-- **本机 / 远程一键切换**：双击 `start_local.bat`（本机）或 `start_remote.bat`（远程）；`--host 0.0.0.0` 即远程。
-- **接入控制**：进程白名单（本机模式生效，远程自动忽略）；本期不加鉴权（内网直接访问）。
+## 执行状态与结果
 
-> 远程 / 进程白名单等**特殊机制** → [`docs/IMPLEMENTATION.md`](docs/IMPLEMENTATION.md)；**HTTP 路由与访问控制** → [`docs/HTTP_API.md`](docs/HTTP_API.md)；**Win7 现场部署** → [`docs/WIN7部署与启动手册.md`](docs/WIN7部署与启动手册.md)；**待修问题** → [`docs/审查报告.md`](docs/审查报告.md)。
+**提交成功、任务完成、指标达标，分别检查。**
 
----
-
-## 使用方式
-
-| 方式 | 说明 |
+| 要确认什么 | 检查方式 |
 |---|---|
-| **MCP 客户端** | Claude Code / OpenClaw 接入后，自然语言调用全部 123 个工具 |
-| **聊天界面** | 浏览器访问 `http://127.0.0.1:50026/ui`，内置 LLM 多轮工具闭环 |
-| **Python 调用** | `from servers.eda import list_epp_projects` 直接调用 |
+| 服务能否接入 | `/ready`、MCP 初始化及工具发现 |
+| 当前工具能否执行 | `check_tool_readiness`；混频工程再做只读预检 |
+| 异步任务是否结束 | 保存提交返回的 `task_id`，用对应查询工具获取终态 |
+| 是否取得有效业务结果 | 按该工具契约读取 `success`、`status`、`outcome_known` 和错误／警告字段 |
+| 结果是否满足规格 | 对支持的 S 参数结果调用 `check_snp_spec`，检查每条验收结论 |
+| 文件在哪里 | 查看 `artifacts` 与实际输出路径，使用下载链接或 `fetch_artifact` |
 
-```python
-from servers.eda.project_manage import list_epp_projects
-from servers.eda.simulation import start_simulation_async
+部分指标失败时仍可能有有效结果，应检查指标状态、警告和失败工况。超时或连接中断也不等于引擎已明确失败，先确认任务及产物，再决定是否重跑。
 
-r = list_epp_projects("C:/Users/JGL/EDI-Workspace")
-# → {"success": True, "count": 3, "projects": [...]}
-r = start_simulation_async("C:/Projects/test/test.epp")
-# → {"success": True, "task_id": "abc123...", "status": "QUEUED"}
-```
+服务重启后，实时队列记录可能不可用，可用 `list_simulation_history` 查询持久化摘要与产物路径。历史区分 **`QUEUE_INTERRUPTED`（排队中断）**和 **`TRACKING_INTERRUPTED`（执行跟踪中断）**；后者不代表已经确认引擎求解失败。服务不会自动重放工具调用。
 
----
+## 远程部署与访问边界
 
-## 工具一览（123 个）
-
-123 个工具按领域分组：工程管理 / 仿真器件 / 仿真 / 导出与分析 / 模型库·原理图库 / 建模 / 软 IP / 启动·诊断 / 工作区 / 原理图扩展 / 微波计算 / ANSYS HFSS / CST / 图表与图片 / 独立仿真 / 报告与文档。
-
-> 每个工具的**详细参数、返回、示例** → **[`docs/TOOLS_API.md`](docs/TOOLS_API.md)**；工具清单由 `scripts/gen_tool_index.py` 自动生成 → [`docs/TOOL_INDEX.md`](docs/TOOL_INDEX.md)。
-
-### 三族电磁仿真引擎工具对照（CST / HFSS / LASPCEM）
-
-三套引擎的「求解 → 查进度 → 列表 → 取消 → 导出」套路是**平行**的，工具名只是前缀不同，一眼看全：
-
-| 能力 | CST | HFSS | LASPCEM |
-|---|---|---|---|
-| 启动引擎 | （无独立启动，打开即起） | `launch_aedt` | `launch_laspcem` |
-| 打开工程 | `cst_open_project` | `open_hfss_project` | `open_laspcem_project` |
-| 求解（异步） | `cst_solve_async` | `start_hfss_analysis_async` | `run_laspcem_solve_async` |
-| 查进度 | `cst_solve_query` | `get_hfss_analysis_status` | `laspcem_solve_query` |
-| 任务列表 | `cst_task_list` | `hfss_task_list` | `laspcem_task_list` |
-| 取消任务 | `cst_task_cancel` | `hfss_task_cancel` | `laspcem_task_cancel` |
-| 导出 S 参数 | `cst_export_snp` | `export_hfss_snp` | `export_laspcem_snp` |
-| 关闭/清理 | （无） | `close_hfss_project` / `quit_aedt` | `close_laspcem_project` / `laspcem_cleanup_orphans` |
-
-> 异步套路统一为「**submit 拿 `task_id` → 轮询 query → 拿结果**」；LASPCEM 的 `laspcem_solve_query` 支持 `wait_seconds` 阻塞等终态（CST/HFSS 的 query/status 同样支持，短任务可一次拿结果）。
-
----
-## 接口设计
-
-- **传输**：Streamable HTTP（stateless）或 stdio。
-- **HTTP 路由**（每个路由的请求/响应体）→ [`docs/HTTP_API.md`](docs/HTTP_API.md)。
-- **实现原理与机制**（底层通信 / 公有设置方法 / 特殊机制 / 工具 / Resources / Prompts）→ [`docs/IMPLEMENTATION.md`](docs/IMPLEMENTATION.md)。
-
----
-## 工具返回结构
-
-统一返回契约：`success` / `error_code` / `message` / `hint`；gRPC 工具业务数据在 `details`；异步任务走 `task_id` + `status` + `outcome_known`。完整结构 → [`docs/TOOLS_API.md`](docs/TOOLS_API.md)。
-
----
-## Chat 接口
-
-内置 LLM 多轮工具闭环（`/chat`，需配 `LLM_*`）。请求/响应格式 → [`docs/HTTP_API.md`](docs/HTTP_API.md) §5。
-
----
-## 配置
-
-常用配置与完整字段见[实现文档](docs/IMPLEMENTATION.md#21-配置统一settings)，开发扩展见[开发约束](docs/IMPLEMENTATION.md#development-guide)。Win7 部署统一见[部署手册](docs/WIN7部署与启动手册.md)。
-
----
-## 项目结构
-
-```
-edi-grpc-mcp/
-│
-├── proto/                              # protobuf 协议定义及编译产物
-│   ├── ecserver.proto                  #   gRPC 服务定义（ExternalCall, 27 种 EventType）
-│   ├── ecserver_pb2.py                 #   protobuf 编译消息类
-│   ├── ecserver_pb2_grpc.py            #   protobuf 编译 Stub/Servicer
-│   └── grpc接口调用.md                 #   gRPC 协议完整文档（含 payload 示例）
-│
-├── servers/                            # MCP 服务主体
-│   ├── __init__.py                     #   FastMCP 实例 + 版本号，支持 stateless_http
-│   ├── common/                         #   共享配置、响应与路径函数、指标、HTTP 状态
-│   │   ├── settings.py
-│   │   ├── utils.py
-│   │   ├── metrics.py
-│   │   └── http_status.py
-│   ├── tasks/                          #   通用异步任务队列、跨引擎任务历史
-│   │   ├── task_runner.py
-│   │   └── task_history.py
-│   ├── protocol/                       #   MCP 参数校验、协议兼容、进程访问控制
-│   │   ├── mcp_arg_guard.py
-│   │   ├── protocol_compat.py
-│   │   └── process_guard.py
-│   ├── tooling/                        #   工具与路由注册、分类、发现、运行条件和参数模型
-│   │   ├── registry_server.py
-│   │   ├── tool_catalog.py
-│   │   ├── tool_classify.py
-│   │   ├── describe_tool.py
-│   │   ├── tool_readiness.py
-│   │   ├── param_models.py
-│   │   └── schema_descriptions.py
-│   │
-│   ├── resources_prompts/              #   MCP Resource & Prompt（13 Resource + 8 Prompt）
-│   │   ├── __init__.py                 #     注册入口（import 下面 6 模块触发注册）
-│   │   ├── resources_service.py        #     服务状态类（概览 / 状态 / 工程目录）
-│   │   ├── resources_reference.py      #     参考类（参数目录 / 操作规则 / 错误码）
-│   │   ├── prompts_project.py          #     工程类（检查 / 信号链）
-│   │   ├── prompts_simulation.py       #     仿真类（仿真）
-│   │   ├── prompts_component.py        #     器件类（配置 / 选型）
-│   │   └── prompts_report.py           #     报告类（报告 / 诊断）
-│   │
-│   ├── eda/                            #   EDI 工程工具 (55 个)
-│   │   ├── __init__.py                 #     公共 API re-export
-│   │   ├── config.py                   #     路径检测 / 环境变量加载
-│   │   ├── project_reader.py           #     ProjectReader + S-expression 解析器
-│   │   ├── grpc_client.py              #     gRPC 通信层：FetchEvent + PerformAction 异步模型
-│   │   │                               #     全局 _EDA_LOCK 串行锁，增量 ads_output 收集
-│   │   │                               #     _terminal_result() 统一返回结构
-│   │   ├── project_manage.py           #     工程管理：扫描/创建/打开/关闭/元件/概述/变量分析/静态参数 (10 工具)
-│   │   ├── simulation.py               #     仿真引擎：异步/网表 (5 工具)
-│   │   │                               #     ThreadPoolExecutor(1) 串行执行，最多 8 个排队任务
-│   │   ├── simulation_components.py    #     仿真器件管理：7 工具（含 Out 挂载）
-│   │   │                               #     11 步参数校验管线 + wire↔public 名称映射
-│   │   ├── simulation_component_catalog.json  # SP/HB/XDB 参数目录 v2.0
-│   │   ├── design_export.py            #     网表/截图/CSV 导出 (3 工具)
-│   │   ├── signal_chain.py             #     信号链路追踪（节点接力算法）(1 工具)
-│   │   ├── model_replace.py            #     CSV 批量模型替换 (1 工具)
-│   │   ├── model_library.py            #     模型库 + 原理图库：分类/参数/检索/性能器件/拓扑设计 (5 工具)
-│   │   ├── soft_ip.py                 #     软 IP：按设计描述下载芯片模型 (1 工具)
-│   │   ├── edi_launcher.py             #     启动 EDI + 服务诊断/日志读取 (3 工具)
-│   │   ├── workspace_ops.py            #     工作区：创建/切换/查询 (4 工具)
-│   │   ├── schematic_ops.py            #     原理图扩展操作 (8 工具)
-│   │   └── modeling.py                 #     建模：能力/属性/数据规范/拟合/进度/取消 (7 工具)
-│   │                                   #     复用 run 的 client_uuid，进度/日志/误差全程可见
-│   │
-│   ├── turbocharts/                    #   ADS RAW 图表工具 (3 个)
-│   │   ├── __init__.py                 #     公共 API re-export
-│   │   ├── config.py                   #     run_turbocharts() 串行信号量执行器
-│   │   ├── convert_raw.py              #     RAW→曲线图+CSV，VSWR 自动拆分，曲线查询
-│   │   └── compare_results.py          #     多 RAW 对比叠图 (Matplotlib), alignment 校验
-│   │
-│   ├── ansys/                          #   ANSYS HFSS 工具 (11 个, COM 附着)
-│   │   ├── __init__.py                 #     公共 API re-export
-│   │   ├── config.py                   #     进程检测 / COM 附着 (多 ProgID 回退) / 锁文件管理
-│   │   ├── project_manage.py           #     工程打开/关闭/退出 + AEDT 启动 + 信息查询 (5 工具)
-│   │   └── run_analysis.py             #     异步仿真（复用 TaskRunner 单 worker 队列）、求解日志采集、outcome_known 追踪
-│   │
-│   ├── cst/                            #   CST 电磁仿真工具 (13 个)
-│   │   ├── __init__.py                 #     公共 API re-export
-│   │   ├── cst_api.py                  #     安装检测 / API 加载 / 会话管理
-│   │   ├── simulate.py                 #     仿真求解（异步，一次性会话）
-│   │   └── result_export.py            #     结果导出（S 参数 / 远场方向图）
-│   │
-│   ├── laspcem/                        #   LASPCEM 电磁仿真工具 (12 个)
-│   │   ├── __init__.py                 #     公共 API re-export
-│   │   ├── config.py                   #     安装检测 / 进程枚举
-│   │   ├── launcher.py                 #     启动/打开/求解/导出 S 参数/建报告
-│   │   ├── async_solve.py              #     异步求解任务 + 孤儿进程清理
-│   │   └── project_registry.py         #     工程占用登记（求解与导出互斥）
-│   │
-│   ├── multimodal_vision/              #   图片 + 视觉 + 文档 (4 个工具)
-│   │   ├── __init__.py                 #     公共 API re-export
-│   │   ├── validators.py               #     共享校验：图片路径/扩展名/Pillow 内容验证
-│   │   ├── image_display.py            #     show_image + HTTP /images/{token} 路由
-│   │   ├── vision_analyzer.py          #     analyze_image (OpenAI Vision API, Semaphore(2))
-│   │   ├── document.py                 #     open_document（link/local）+ /documents/{token}
-│   │   └── token_registry.py           #     图片与文档的临时访问令牌
-│   │
-│   ├── microwave/                      #   微波无源电路计算 (7 个)
-│   │   ├── __init__.py                 #     公共 API re-export
-│   │   ├── tools.py                    #     封装 calculate_transline / design_wilkinson
-│   │   ├── transline.py                #     4 线型特性阻抗/线宽（微带/带状/GCPW/同轴）
-│   │   ├── wilkinson_designer.py       #     多级威尔金森功分器（微带尺寸委托 transline）
-│   │   └── filter_order/               #     阶数评估（高通/低通/带通/带阻滤波器 + 功分器/巴伦节数）
-│   │
-│   ├── rf_analysis/                    #   射频链路计算与 Touchstone 结果分析
-│   │   ├── __init__.py                 #     公共 API re-export
-│   │   ├── mixer_spur.py               #     analyze_mixer_spur（混频杂散枚举）
-│   │   ├── rf_dynamic_range.py         #     calculate_rf_dynamic_range（噪声底/灵敏度/动态范围）
-│   │   ├── cascade.py                  #     calculate_cascade（级联）
-│   │   ├── snp_compare.py              #     Touchstone 读取、对齐与重归一化
-│   │   ├── snp_compare_tool.py         #     compare_snp（对比与出图）
-│   │   └── snp_spec.py                 #     check_snp_spec（规格验收）
-│   │
-│   ├── simulation_tool/                #   独立仿真 exe 包装 (5 个)
-│   │   ├── __init__.py                 #     公共 API re-export
-│   │   ├── config.py                   #     固定目录 exe 路径 / 子进程执行器 / ADS 探测
-│   │   ├── report_export.py            #     export_simulation_report（报告 exe → PDF/DOCX/report.json）
-│   │   ├── tr_simulation.py            #     run_tr_simulation（TR exe：网表→路径分析→ADS→结果）
-│   │   ├── mixer_simulation.py         #     run_mixer_simulation（混频 exe：上下变频/多通道/任意级变频）
-│   │   └── xy_chart.py             #     draw_chart（XY 数据绘图：JSON 配置 → 曲线图 PNG/JPG）
-│   │
-│   └── chat/                           #   Chat 聊天模块
-│       ├── __init__.py                 #     包标识
-│       ├── service.py                  #     ChatService 单例：会话管理、LLM 调用、工具闭环
-│       │                               #     _auto_build_chat_tools() 从 MCP 元数据自动生成
-│       ├── routes.py                   #     Web 路由：/chat /upload /ui /health /tools/list
-│       └── index.html                  #     聊天前端页面
-│
-├── docs/                               # 项目文档
-│   ├── WIN7部署与启动手册.md           #   部署指南（打包产物、客户端配置）
-│   ├── TOOLS_API.md                    #   工具 API（123 个工具完整签名+返回值示例）
-│   ├── HTTP_API.md                     #   HTTP 接口（请求体、响应体、成功/失败情况）
-│   ├── IMPLEMENTATION.md               #   实现原理与机制（通信原理、公有方法、特殊机制、工具、Resource/Prompt）
-│
-├── tests/                              # 测试套件 (964 项)
-│   ├── test_simulation_components.py   #   88 项：参数目录/Schema/11步校验/wire转换/权限/别名冲突
-│   ├── test_cst.py                     #   55 项：共享函数/静态解析/查询返回/导出流程 mock
-│   ├── test_bugfixes.py                #   38 项：历史 bug 修复回归
-│   ├── test_cst_worker.py              #   34 项：CST 执行器 3.6 语法守卫/纯函数/作业协议
-│   ├── test_utils.py                   #   30 项：文件校验/错误响应/地址管理/链接生成
-│   ├── test_turbocharts_convert.py     #   30 项：RAW 转图/曲线查询校验与拆分
-│   ├── test_report_generator.py        #   28 项：输出路径/模型名/spec_table/charts/components/timeout
-│   ├── test_simulation_tool.py         #   23 项：独立仿真 exe 包装（纯函数+校验路径）
-│   ├── test_mcp_content.py             #   22 项：Resources/Prompts 直接调用+MCP协议冒烟
-│   ├── test_chat_service.py            #   22 项：会话隔离/白名单/重复保护/上下文更新
-│   ├── test_simulation.py              #   21 项：任务注册表/事件回调/生命周期
-│   ├── test_remote_access.py           #   14 项：Host 枚举/允许列表/产物链接 Host 推导
-│   ├── test_grpc_client.py             #   14 项：终端结果/日志累积/异常处理/协议不匹配
-│   ├── test_win7_frozen_env.py         #   13 项：Win7 冻结栈守护（GBK 控制台/utf8_mode）
-│   ├── test_task_runner.py             #   13 项：异步队列生命周期/队列满/清理
-│   ├── test_extended_ops.py            #   29 项：工作区/模型库/原理图扩展 payload/校验
-│   ├── test_compare_results.py         #   11 项：多 RAW 对比对齐/插值参考轴
-│   ├── test_settings.py                #   9 项：环境变量读取/范围限制/启动校验
-│   ├── test_process_guard.py           #   9 项：进程白名单 exe 路径/命令行反查
-│   ├── test_ansys.py                   #   9 项：HFSS 队列迁移后逻辑（mock COM/AEDT）
-│   ├── test_tool_registry.py           #   8 项：完整工具注册+Chat一致性双重验证
-│   ├── test_project_reader.py          #   5 项：S-expression 解析/元件提取
-│   ├── test_microwave_tools.py         #   5 项：传输线/功分器（锚点+跨工具一致性）
-│   ├── test_filter_order_tools.py      #   7 项：阶数评估（锚点+镜像自检+参数校验）
-│   ├── test_component_tools.py         #   4 项：list/过滤/分页/参数查询
-│   ├── test_engine_log.py              #   3 项：引擎原文落盘/原样转述守卫
-│   ├── test_turbocharts_runner.py      #   2 项：串行执行器超时范围
-│   ├── test_schematic_library.py       #   2 项：原理图库/导出工具 payload/校验
-│   ├── test_health.py                  #   2 项：TCP 检查
-│   └── test_tool_index.py              #   1 项：工具清单与注册表一致性
-│
-├── scripts/                            # 构建与启动脚本
-│   ├── build.ps1                       #   PyInstaller 打包脚本（体积检查+过滤敏感配置）
-│   ├── edi_mcp_server.spec             #   PyInstaller spec（hiddenimports+excludes）
-│   ├── start_local.bat                  #   本机模式启动脚本
-│   ├── start_remote.bat                 #   远程模式启动脚本
-│   └── Logo.ico                        #   应用图标
-│
-├── dist/                               # 打包产物（不提交 Git）
-│   └── edi-mcp/                        #   edi_mcp_server.exe + _internal/ + .env 模板
-│
-├── start_servers.py                    # 主入口：配置校验 → 所有模块导入 → MCP 启动
-├── pyproject.toml                      # uv 项目配置 + PyPI 元数据
-├── .mcp.json                           # Claude Code MCP 配置示例
-├── .env                                # 本地配置（不提交 Git）
-└── README.md                           # 本文件
-```
-
----
-
-## 测试
-
-| 测试文件 | 覆盖范围 | 项数 |
-|---|---|---|
-| `test_simulation_components.py` | 参数目录 / Schema 查询 / 11 步校验 / wire 转换 / 权限 / 别名冲突 | 88 |
-| `test_cst.py` | 共享函数 / 静态解析 / 查询返回结构 / 导出流程 mock | 55 |
-| `test_bugfixes.py` | 历史 bug 修复回归测试 | 38 |
-| `test_cst_worker.py` | CST 执行器 3.6 语法守卫 / 纯函数解析 / 作业协议 | 34 |
-| `test_utils.py` | 文件校验 / 错误响应 / 地址管理 / 链接生成 / require_position / require_uuid | 30 |
-| `test_turbocharts_convert.py` | RAW 转图 / 曲线查询校验与拆分 | 30 |
-| `test_report_generator.py` | 输出路径 / 模型名 / spec_table / charts / components / timeout | 28 |
-| `test_simulation_tool.py` | 独立仿真 exe 包装（纯函数 + 校验路径） | 23 |
-| `test_mcp_content.py` | Resources 结构 / Prompts 参数校验 / MCP 协议 list/read/get | 22 |
-| `test_chat_service.py` | 会话隔离 / 工具白名单 / 重复保护 / 上下文更新 / 消息裁剪 | 22 |
-| `test_simulation.py` | 任务注册表 / 事件回调 / TaskLifecycle / TASK_NOT_FOUND | 21 |
-| `test_remote_access.py` | Host 枚举 / 允许列表 / 产物链接按请求 Host 推导 | 14 |
-| `test_grpc_client.py` | 终端结果构建 / 日志累积 / 任务隔离 / 异常处理 / 协议不匹配 | 14 |
-| `test_win7_frozen_env.py` | Win7 冻结栈守护（GBK 控制台 / utf8_mode） | 13 |
-| `test_task_runner.py` | 异步队列生命周期 / 结果写回 / 队列满 / 清理 | 13 |
-| `test_extended_ops.py` | 工作区 / 模型库 / 原理图扩展工具 payload / 校验 | 29 |
-| `test_compare_results.py` | 多 RAW 对比对齐 / 插值参考轴校验 | 11 |
-| `test_settings.py` | 环境变量读取 / 范围限制 / 启动校验 | 9 |
-| `test_process_guard.py` | 进程白名单 exe 路径 / 命令行反查 | 9 |
-| `test_ansys.py` | HFSS 队列迁移后逻辑（mock COM / AEDT） | 9 |
-| `test_tool_registry.py` | 完整注册验证 / Chat 一致性 / 破坏性工具 / 工具数动态统计 | 8 |
-| `test_project_reader.py` | S-expression 解析 / 元件提取 | 5 |
-| `test_microwave_tools.py` | 传输线 / 功分器（锚点 + 跨工具一致性） | 5 |
-| `test_filter_order_tools.py` | 阶数评估（锚点 + 镜像自检 + 参数校验） | 7 |
-| `test_component_tools.py` | 元件列表 / 类型过滤 / 分页 / 参数查询 | 4 |
-| `test_engine_log.py` | 引擎原文落盘（log_path）/ 原样转述守卫 | 3 |
-| `test_turbocharts_runner.py` | 串行执行器超时范围 | 2 |
-| `test_schematic_library.py` | 原理图库 / 导出工具 payload / 校验 | 2 |
-| `test_health.py` | TCP 连接检查 | 2 |
-| `test_tool_index.py` | 工具清单与注册表一致性 | 1 |
+引擎机使用非环回地址启动，客户端将 MCP 地址中的主机部分替换为引擎机地址：
 
 ```powershell
-uv run pytest -q                 # 全量 1090 项
-uv run pytest tests/ -v          # 详细输出
-uv run pytest tests/test_simulation_components.py -v  # 单文件
-uv run python scripts/precommit_check.py  # 提交前体检：索引漂移 + 工具数口径 + ruff F821（≈5 s）
+uv run python start_servers.py --host 0.0.0.0
 ```
 
----
+打包交付可使用 `start_local.bat` / `start_remote.bat`。端口默认 50026，也可通过 `--port` 或配置调整。
 
-## 打包
+- **执行位置**：引擎及许可证位于服务机，客户端提交的工程路径必须在服务机可访问。
+- **接入控制**：本机 `/mcp` 使用进程白名单；非环回模式忽略该白名单。当前沿用可信本机／内网直接访问的约定，没有账号或 Bearer token 鉴权体系。
+- **地址与产物**：常规产物链接按请求 Host 推导。反代域名可能需要配置 `MCP_EXTRA_ALLOWED_HOSTS`；异步任务产物的地址限制和取回方式见 HTTP 文档。
+- **调用范围**：过滤模式决定实例可见的工具；Chat 的确认流程与 MCP 直连调用具有各自的行为边界。
+
+详细的[安全边界](docs/HTTP_API.md#security-boundaries)、[远程排障](docs/HTTP_API.md)和[实现机制](docs/IMPLEMENTATION.md#remote-access)集中维护在对应文档中。
+
+## 开发与验证
+
+### 模块分工
+
+```text
+servers/
+├── common/             配置、响应、路径、指标与 HTTP 状态
+├── protocol/           MCP 参数校验、协议兼容与进程访问控制
+├── tooling/            工具注册、目录、分类、发现与运行条件
+├── tasks/              通用异步任务与跨引擎历史
+├── eda/                EDI 工程、原理图、模型与 gRPC 接入
+├── ansys/ · cst/ · laspcem/   电磁仿真引擎适配
+├── simulation_tool/    TR、Mixer、报告、寻路与绘图程序包装
+├── microwave/ · rf_analysis/ 微波计算、射频链路与 Touchstone 分析
+├── turbocharts/        ADS RAW 曲线与结果对比
+├── multimodal_vision/  图片、视觉、文档与产物访问
+└── chat/ · resources_prompts/ 交互入口、引用资料与工作流模板
+```
+
+各包 `__init__.py` 说明职责和使用边界。扩展工具按[开发约束](docs/IMPLEMENTATION.md#development-guide)同步注册元数据、参数模型、业务说明、示例和测试。
+
+### 回归与文档维护
 
 ```powershell
-uv build && uv publish           # PyPI
-powershell -File scripts/build.ps1  # PyInstaller
-# → dist/edi-mcp/（edi_mcp_server.exe + _internal/ + .env）
-#   打包完成后自动冒烟测试（启动 exe → 健康检查 → 工具注册）
+uv run pytest -q
+uv run python scripts/precommit_check.py
 ```
 
----
+提交检查覆盖文档目录、工具索引、注册表、工具数口径与未定义名称。测试数量以本次执行结果为准；涉及引擎的改动还需验证真实执行和产物。
+
+修改工具或文档标题后，按需重新生成：
+
+```powershell
+uv run python scripts/gen_tool_index.py
+uv run python scripts/gen_http_tool_params.py
+uv run python scripts/doc_navigation.py
+```
+
+### 构建与交付
+
+```powershell
+uv build
+powershell -File scripts/build.ps1
+```
+
+源码发布在核对构建产物和本机发布凭据后执行 `uv publish`。PyInstaller 输出目录型产物 `dist/edi-mcp/`，包含服务 EXE、`_internal`、启动脚本与配置模板，必须整体交付。构建脚本执行敏感配置过滤、体积检查和 EXE 冒烟；Win7 的依赖、补丁和交付检查以[部署手册](docs/WIN7部署与启动手册.md)为准。
 
 ## 文档
 
-| 文档 | 说明 |
-|---|---|
-| [部署指南](./docs/WIN7部署与启动手册.md) | 打包产物使用、客户端配置 |
-| [工具 API](./docs/TOOLS_API.md) | 全部 123 个工具参数、返回值、示例 |
-| [HTTP 接口](./docs/HTTP_API.md) | 全部 HTTP 路由的请求体、响应体、成功/失败情况 |
-| [实现原理与机制](./docs/IMPLEMENTATION.md) | 通信原理、公有方法、特殊机制、工具、13 Resource + 8 Prompt |
-| [当前问题与改进](./docs/审查报告.md) | 当前缺陷、安全待办和功能改进 |
-| [gRPC 协议](./proto/grpc接口调用.md) | ExternalCall 接口调用说明 |
+按问题进入对应文档，各 Markdown 正文前均提供章节目录。
 
----
+| 你要做什么 | 文档入口 |
+|---|---|
+| 查工具、定位参数和实现章节 | [工具清单](docs/TOOL_INDEX.md) · [分模式索引](docs/TOOL_INDEX_FILTERED.md) |
+| 填参数、看请求和返回示例 | [工具 API](docs/TOOLS_API.md) |
+| 调 HTTP、配置 Postman、排查接入 | [HTTP 文档](docs/HTTP_API.md) · [Postman 请求集合](docs/EDI_MCP.postman_collection.json) |
+| 理解通信与任务机制、开发新工具 | [实现原理与开发约束](docs/IMPLEMENTATION.md) |
+| 部署 Win7、打包或现场排障 | [Win7 部署与启动](docs/WIN7部署与启动手册.md) |
+| 查询当前缺陷与待办 | [审查报告](docs/审查报告.md) |
+| 查看底层 EDI 协议 | [gRPC 协议](proto/grpc接口调用.md) |
+| 查看独立程序的详细契约 | [Mixer](servers/simulation_tool/Mixer_Simulator使用说明.md) · [TR](servers/simulation_tool/TR_Simulator使用说明.md) · [报告](servers/simulation_tool/Report_Exporter使用说明.md) |
+| 评估后续可观测性建设 | [Langfuse 方案](docs/Langfuse集成方案.md)（未实施） |
 
 ## 常见问题
 
-### 端口占用
+| 现象 | 下一步 |
+|---|---|
+| 服务已启动，依赖 EDI 的工具仍不可用 | 检查 EDI 是否运行、`EDA_GRPC_SERVER` 是否正确，再查对应工具的运行条件 |
+| 能列出工具，执行时报参数错误 | 用 `describe_tool` 查完整字段，按错误中的 `missing`、`next_actions` 修正 |
+| 异步调用后不知道结果在哪里 | 保存 `task_id` 并查询终态，检查实际输出路径及 `artifacts` |
+| 客户端超时，服务端可能仍在计算 | 先查询任务、日志与产物，确认执行状态后再重试 |
+| 远程请求返回 403 或 421 | 根据错误码、request_id 和 Host 配置查 [HTTP 排障说明](docs/HTTP_API.md) |
+| 下载链接打不开 | 确认服务机文件仍在原路径，用 `fetch_artifact` 重新获取访问入口 |
+| 端口被占用 | 查看启动日志和占用进程，确认可关闭旧服务后再处理；也可指定其他端口 |
 
-启动时会自动检测端口是否被占用：若被占用，自动结束占用进程（如残留的 `edi_mcp_server.exe`）并继续启动，无需手动处理。
+---
 
-仅当自动清理失败（如权限不足）时才需手动结束：
-
-```powershell
-netstat -ano | findstr 50026              # 查找占用端口的 PID
-taskkill -f -pid <PID>                     # 强制结束该 PID
-taskkill -f -im edi_mcp_server.exe        # 或按进程名结束
-```
-
-### gRPC 状态
-
-```powershell
-netstat -ano | findstr 50055         # LISTENING = EDI 运行中
-curl http://127.0.0.1:50026/health   # 健康检查
-curl http://127.0.0.1:50026/ready    # 就绪检查
-```
-
-### 图片
-
-- `show_image` 始终可用，未配置工作区时提示用资源管理器打开
-- `analyze_image` 仅用户明确要求时调用，会上传到第三方
-
-### 服务重启
-
-- 重启后旧 MCP session 失效，客户端重新 initialize
-- 仿真任务在内存中，重启后查询返回 TASK_NOT_FOUND
-- 不自动重放工具调用
-
-
+[MIT License](LICENSE) · 工程接口、运行条件与已知边界以当前文档和目标服务实际返回为准。
