@@ -2,6 +2,17 @@
 
 > 自动生成，勿手改。权威数量见 /ready 的 tool_count。
 
+<!-- BEGIN DOCUMENT TOC -->
+## 目录
+
+- [mode=0（全量暴露，默认）](#mode0全量暴露默认)
+- [mode=1（下架内部工具 _INTERNAL_TOOLS）](#mode1下架内部工具-_internal_tools)
+- [mode=2（内部工具、无依赖计算和通用查询）](#mode2内部工具无依赖计算和通用查询)
+- [mode=3（下架软 IP + LASPCEM）](#mode3下架软-ip--laspcem)
+- [exe 打包版（frozen 无条件下架）](#exe-打包版frozen-无条件下架)
+
+<!-- END DOCUMENT TOC -->
+
 ## mode=0（全量暴露，默认）
 
 > 所有已注册工具；exe 打包版（frozen）会在此基础上无条件去掉 analyze_image。

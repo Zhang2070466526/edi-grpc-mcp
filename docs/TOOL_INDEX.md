@@ -2,6 +2,15 @@
 
 > 自动生成，勿手改。权威数量见 /ready 的 tool_count。
 
+<!-- BEGIN DOCUMENT TOC -->
+## 目录
+
+- [工具清单](#工具清单)
+
+<!-- END DOCUMENT TOC -->
+
+## 工具清单
+
 共 123 个工具：
 
 1. [`add_ideal_component`](TOOLS_API.md#add_ideal_component) — 按指定坐标新增内置器件（如 R/C/L），只放置不设属性；器件类型名用 list_ideal_components 查。 · [实现原理](IMPLEMENTATION.md#workspace-and-schematic)

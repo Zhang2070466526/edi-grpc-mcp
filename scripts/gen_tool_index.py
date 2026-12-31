@@ -12,6 +12,8 @@ import sys
 from html import escape
 from pathlib import Path
 
+from doc_navigation import with_document_toc
+
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 # 强制跑在「全量」态再生成：否则 .env 里若开了 MCP_HIDE_INTERNAL_TOOLS=1，
@@ -91,10 +93,11 @@ def render_tool_index(tools: list[tuple[str, str, str]],
     lines = [f"# {title}", ""]
     lines.append(f"> 自动生成，勿手改。{note}。")
     lines.append("")
+    lines.extend(["## 工具清单", ""])
     lines.append(f"共 {len(tools)} 个工具：")
     lines.append("")
     lines.extend(f"{number}. {_tool_line(*tool)}" for number, tool in enumerate(tools, 1))
-    return "\n".join(lines) + "\n"
+    return with_document_toc("\n".join(lines) + "\n", max_depth=2)
 
 
 def _mode_tools(tools, predicate) -> list[tuple[str, str, str]]:
@@ -134,7 +137,7 @@ def render_mode_index(tools: list[tuple[str, str, str]]) -> str:
         lines.append("")
         lines.extend(f"{number}. {_tool_line(*tool)}" for number, tool in enumerate(group, 1))
         lines.append("")
-    return "\n".join(lines) + "\n"
+    return with_document_toc("\n".join(lines) + "\n", max_depth=2)
 
 
 def main() -> None:

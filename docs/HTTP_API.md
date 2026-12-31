@@ -14,6 +14,37 @@
 
 ---
 
+<!-- BEGIN DOCUMENT TOC -->
+## 目录
+
+- [路由总览](#路由总览)
+- [访问控制与远程部署(先读)](#访问控制与远程部署先读)
+  - [当前安全边界](#当前安全边界)
+- [远程排障速查(现象 → 原因 → 处置)](#远程排障速查现象--原因--处置)
+- [1. GET /health — 健康检查](#1-get-health--健康检查)
+- [2. GET /ready — 就绪检查](#2-get-ready--就绪检查)
+- [3. GET /ui(及 /)— 聊天界面](#3-get-ui及--聊天界面)
+- [4. GET /tools/list — 工具列表](#4-get-toolslist--工具列表)
+- [4.1 GET /tools — 工具浏览器页面](#41-get-tools--工具浏览器页面)
+- [4.2 GET /tools/grouped — 分组工具 JSON](#42-get-toolsgrouped--分组工具-json)
+- [4.3 GET /tools/detail — 单工具说明](#43-get-toolsdetail--单工具说明)
+- [5. POST /chat — 聊天](#5-post-chat--聊天)
+  - [请求校验失败(HTTP 400)](#请求校验失败http-400)
+  - [正常响应(HTTP 200)](#正常响应http-200)
+  - [业务失败情况(HTTP 200,`success: false`)](#业务失败情况http-200success-false)
+  - [破坏性操作确认(HTTP 200,`success: true`)](#破坏性操作确认http-200success-true)
+- [6. POST /upload — 文件上传](#6-post-upload--文件上传)
+- [7. GET /images/{token} — 图片访问](#7-get-imagestoken--图片访问)
+- [8. GET /documents/{token} — 文档/产物访问](#8-get-documentstoken--文档产物访问)
+- [9. POST /mcp — MCP 协议端点](#9-post-mcp--mcp-协议端点)
+  - [Postman and MCP](#postman-and-mcp)
+  - [9.2 常用方法与参数位置](#92-常用方法与参数位置)
+  - [9.3 如何判断请求是否成功](#93-如何判断请求是否成功)
+- [10. GET /metrics — 运行时指标](#10-get-metrics--运行时指标)
+- [附:统一返回字段说明(gRPC 工具)](#附统一返回字段说明grpc-工具)
+
+<!-- END DOCUMENT TOC -->
+
 ## 路由总览
 
 | 方法 | 路径 | 说明 |

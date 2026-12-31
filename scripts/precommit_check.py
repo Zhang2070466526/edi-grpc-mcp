@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """提交前体检（OPT-6）：三件最小门禁，≈5 秒，不起服务、不碰 EDI/CST/AEDT。
 
-1) `pytest tests/test_tool_index.py tests/test_tool_registry.py` —— 拦「工具清单/注册表漂移」
+1) 文档目录、工具清单与注册表一致性测试 —— 拦「目录链接/工具清单/注册表漂移」
    （改了 docstring 首行或加删工具后忘记重跑 `scripts/gen_tool_index.py` 就在这里变红）
 2) 注册表工具数 vs `docs/TOOL_INDEX.md` / `README.md` 里声明的数字 —— 拦「文档写了 101 实际 112」
 3) `ruff check --select F821`（未定义名，真 bug 类）—— 优先 `python -m ruff`，其次 `uvx ruff`，
@@ -39,8 +39,8 @@ def _run(cmd: list[str]) -> tuple[int, str]:
 
 
 def check_pytest() -> None:
-    print("[1/3] pytest 索引 + 注册表一致性 …", end=" ", flush=True)
-    rc, out = _run([sys.executable, "-m", "pytest", "tests/test_tool_index.py",
+    print("[1/3] pytest 文档目录 + 索引 + 注册表一致性 …", end=" ", flush=True)
+    rc, out = _run([sys.executable, "-m", "pytest", "tests/test_doc_navigation.py", "tests/test_tool_index.py",
                     "tests/test_tool_registry.py", "-q"])
     tail = [ln for ln in out.strip().splitlines() if ln.strip()][-1:] or [""]
     if rc == 0:
@@ -50,6 +50,7 @@ def check_pytest() -> None:
         print("      " + "\n      ".join(out.strip().splitlines()[-12:]))
         print("      工具清单变更时运行 `uv run python scripts/gen_tool_index.py`")
         print("      HTTP 工具参数变更时运行 `uv run python scripts/gen_http_tool_params.py`")
+        print("      文档标题或章节变更时运行 `uv run python scripts/doc_navigation.py`")
         FAILS.append("pytest 索引/注册表")
 
 

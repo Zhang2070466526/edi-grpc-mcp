@@ -7,79 +7,69 @@
 
 ---
 
+<!-- BEGIN DOCUMENT TOC -->
 ## 目录
 
-**按「想干什么」快速定位**：
+- [一、底层通信原理](#一底层通信原理)
+  - [1.1 通信类型总览](#11-通信类型总览)
+  - [1.2 gRPC 异步调用模型](#12-grpc-异步调用模型)
+  - [1.3 异步任务模型与队列](#13-异步任务模型与队列)
+  - [1.4 本地文件读取](#14-本地文件读取)
+  - [1.5 subprocess 命令行](#15-subprocess-命令行)
+  - [1.6 COM 与 CST 接口](#16-com-与-cst-接口)
+- [二、公有设置与公有方法](#二公有设置与公有方法)
+  - [2.1 配置统一（Settings）](#21-配置统一settings)
+  - [2.2 公有方法（utils.py）](#22-公有方法utilspy)
+  - [2.3 错误码体系](#23-错误码体系)
+  - [2.4 返回字段语义 — outcome_known / task_success](#24-返回字段语义--outcome_known--task_success)
+  - [2.5 产物统一格式（artifacts）](#25-产物统一格式artifacts)
+  - [2.6 参数校验分层与参数目录](#26-参数校验分层与参数目录)
+- [三、特殊机制](#三特殊机制)
+  - [3.1 远程访问](#31-远程访问)
+  - [3.2 进程白名单](#32-进程白名单)
+  - [3.3 产物传输](#33-产物传输)
+  - [3.4 并发与排队](#34-并发与排队)
+  - [3.5 重启恢复与生命周期](#35-重启恢复与生命周期)
+  - [3.6 日志系统](#36-日志系统)
+  - [3.7 Chat 会话与破坏性确认](#37-chat-会话与破坏性确认)
+  - [3.8 内部工具过滤（MCP_HIDE_INTERNAL_TOOLS）](#38-内部工具过滤mcp_hide_internal_tools)
+- [四、工具实现（按通信类型分组）](#四工具实现按通信类型分组)
+  - [4.1 工程管理](#41-工程管理)
+  - [4.2 仿真器件（协议 v3）](#42-仿真器件协议-v3)
+  - [4.3 仿真](#43-仿真)
+  - [4.4 导出与模型 / 软 IP](#44-导出与模型--软-ip)
+  - [4.5 工作区 / 原理图扩展](#45-工作区--原理图扩展)
+  - [4.6 图表](#46-图表)
+  - [4.7 ANSYS HFSS / CST / LASPCEM](#47-ansys-hfss--cst--laspcem)
+  - [4.8 启动 / 诊断](#48-启动--诊断)
+  - [4.9 图片 / 文档](#49-图片--文档)
+  - [4.10 独立仿真工具（固定目录 exe）](#410-独立仿真工具固定目录-exe)
+  - [4.11 微波计算（本地纯计算，不走 gRPC/COM）](#411-微波计算本地纯计算不走-grpccom)
+  - [4.12 建模（MODELING=70）](#412-建模modeling70)
+  - [4.13 工具设计动机与数据依赖](#413-工具设计动机与数据依赖)
+- [五、Resources（13 个）](#五resources13-个)
+  - [1. `edi://service/overview` — 服务概览](#1-ediserviceoverview--服务概览)
+  - [2. `edi://service/status` — 实时运行时状态](#2-ediservicestatus--实时运行时状态)
+  - [3. `edi://projects` — 工作区工程目录](#3-ediprojects--工作区工程目录)
+  - [4. `edi://reference/simulation-components` — 仿真器件参数参考](#4-edireferencesimulation-components--仿真器件参数参考)
+  - [5. `edi://reference/operation-guide` — 操作安全约束](#5-edireferenceoperation-guide--操作安全约束)
+  - [6. `edi://reference/error-codes` — 错误码词典](#6-edireferenceerror-codes--错误码词典)
+  - [7. `edi://reference/tr-simulation-guide` — TR 仿真指标与链路字段](#7-edireferencetr-simulation-guide--tr-仿真指标与链路字段)
+  - [8. `edi://reference/turbocharts-guide` — RAW 转图说明](#8-edireferenceturbocharts-guide--raw-转图说明)
+  - [9. `edi://reference/{mixer,tr,netlist,report,xy}-guide` — exe 说明文档原文](#9-edireferencemixertrnetlistreportxy-guide--exe-说明文档原文)
+- [六、Prompts（8 个）](#六prompts8-个)
+  - [1. `inspect_edi_project` — 工程只读检查](#1-inspect_edi_project--工程只读检查)
+  - [2. `run_and_review_simulation` — 仿真执行 + 日志分析](#2-run_and_review_simulation--仿真执行--日志分析)
+  - [3. `configure_simulation_component` — 配置仿真器件](#3-configure_simulation_component--配置仿真器件)
+  - [4. `create_simulation_report` — 生成仿真报告](#4-create_simulation_report--生成仿真报告)
+  - [5. `troubleshoot_edi_error` — 诊断调用错误](#5-troubleshoot_edi_error--诊断调用错误)
+  - [6. `select_component` — 器件选型（含替换闭环）](#6-select_component--器件选型含替换闭环)
+  - [7. `analyze_signal_chain` — 信号链分析](#7-analyze_signal_chain--信号链分析)
+  - [8. `run_aedt_laspcem_compare` — AEDT/LASPCEM 同模型求解对比](#8-run_aedt_laspcem_compare--aedtlaspcem-同模型求解对比)
+- [七、工具注册与开发约束](#七工具注册与开发约束)
+  - [Development guide](#development-guide)
 
-| 想做什么 | 看这里 |
-|---|---|
-| 理解某个工具走什么协议、怎么实现 | [四、工具实现](#四工具实现按通信类型分组) + [一、底层通信原理](#一底层通信原理) |
-| 排查远程连不上 / 421 / 产物打不开 | [三、特殊机制](#三特殊机制)（远程 / 白名单 / 产物传输） |
-| 查配置项 / 错误码 / 返回字段 / 校验管线 | [二、公有设置与公有方法](#二公有设置与公有方法) |
-| 查 Resource / Prompt | [五、Resources](#五resources13-个) / [六、Prompts](#六prompts8-个) |
-
-**章节明细**：
-
-- **[一、底层通信原理](#一底层通信原理)** —— 九种实现类型和各后端通信机制
-  - `1.1` 通信类型总览
-  - `1.2` gRPC 异步调用模型
-  - `1.3` 异步任务模型与队列
-  - `1.4` 本地文件读取
-  - `1.5` subprocess 命令行
-  - `1.6` COM 与 CST 接口
-
-- **[二、公有设置与公有方法](#二公有设置与公有方法)** —— Settings 配置、utils 公有方法、错误码、返回语义、参数校验
-  - `2.1` Settings 配置
-  - `2.2` utils 公有方法
-  - `2.3` 错误码体系
-  - `2.4` 返回字段语义
-  - `2.5` 产物统一格式
-  - `2.6` 参数校验分层与参数目录
-
-- **[三、特殊机制](#三特殊机制)** —— 远程访问、进程白名单、产物传输、并发、重启、日志、Chat 确认
-  - `3.1` 远程访问
-  - `3.2` 进程白名单
-  - `3.3` 产物传输
-  - `3.4` 并发与排队
-  - `3.5` 重启恢复与生命周期
-  - `3.6` 日志系统
-  - `3.7` Chat 会话与破坏性确认
-  - `3.8` 内部工具过滤
-
-- **[四、工具实现](#四工具实现按通信类型分组)** —— 按通信类型分组，说明各类工具的实现和数据依赖
-  - `4.1` 工程管理
-  - `4.2` 仿真器件
-  - `4.3` 仿真
-  - `4.4` 导出与模型 / 软IP
-  - `4.5` 工作区 / 原理图扩展
-  - `4.6` 图表
-  - `4.7` ANSYS HFSS / CST / LASPCEM
-  - `4.8` 启动 / 诊断
-  - `4.9` 图片 / 文档
-  - `4.10` 独立仿真工具（固定目录 exe）
-  - `4.11` 微波计算（本地纯计算）
-  - `4.12` 建模（MODELING=70）
-  - `4.13` 工具设计动机与数据依赖
-
-- **[五、Resources（13 个）](#五resources13-个)** —— 只读上下文/参考资料逐条详解
-  - `edi://service/overview` — 服务概览
-  - `edi://service/status` — 实时运行状态
-  - `edi://projects` — 工作区工程目录
-  - `edi://reference/simulation-components` — 仿真器件参数参考
-  - `edi://reference/operation-guide` — 操作安全约束
-  - `edi://reference/error-codes` — 错误码词典
-  - `edi://reference/turbocharts-guide` — RAW 转图说明
-
-- **[六、Prompts（8 个）](#六prompts8-个)** —— 可复用工作流模板逐条详解
-  - `inspect_edi_project` — 工程只读检查
-  - `run_and_review_simulation` — 仿真执行 + 日志分析
-  - `configure_simulation_component` — 配置仿真器件
-  - `create_simulation_report` — 生成仿真报告
-  - `troubleshoot_edi_error` — 诊断调用错误
-  - `select_component` — 器件选型
-  - `analyze_signal_chain` — 信号链分析
-
----
+<!-- END DOCUMENT TOC -->
 
 ## 一、底层通信原理
 

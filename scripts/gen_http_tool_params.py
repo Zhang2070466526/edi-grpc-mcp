@@ -6,6 +6,7 @@ from inspect import cleandoc
 from copy import deepcopy
 from pathlib import Path
 
+from doc_navigation import with_document_toc
 from gen_tool_index import mcp, registered_tools
 from http_tool_examples import ARGUMENT_EXAMPLES, EXAMPLE_NOTES
 from http_tool_notes import PARAMETER_NOTES
@@ -180,7 +181,7 @@ def render_document(document, tools):
         tool = tools_by_name.get(match[1])
         return match[0] + "\n\n" + render_tool_params(tool) if tool else match[0]
 
-    return HEADING.sub(insert, document)
+    return with_document_toc(HEADING.sub(insert, document), max_depth=2)
 
 
 def render_postman_collection(collection, tools):
