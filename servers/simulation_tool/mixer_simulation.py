@@ -796,7 +796,8 @@ def run_mixer_simulation(
 
 
     【2. project 中的业务 JSON 结构】
-    按实际工程生成 UTF-8 JSON 文件，将绝对路径传给 project（文件内不写 project、out_dir、workers）。
+    MCP 调用时将下述 JSON 对象直接传给 project，不传 JSON 文件路径。
+    out_dir、workers 和 timeout_seconds 放在 arguments 顶层，与 project 同级。
     从 14 个指标中按需选取并补齐依赖（去掉括号说明，只用所列字段。各层 *_controls 数组可省略或写 []，其余字段除特别注明外必填。数值须有限且不带单位，频率和带宽用 GHz，功率用 dBm）。
 
     {

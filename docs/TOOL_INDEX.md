@@ -111,7 +111,7 @@
 - [`replace_schematic_components_from_csv`](TOOLS_API.md#replace_schematic_components_from_csv) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 按 CSV 批量替换工程原理图下的器件。先用 export_schematic_components_to_csv 导出、改好后传回。
 - [`run_laspcem_solve_async`](TOOLS_API.md#run_laspcem_solve_async) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 提交 LASPCEM 求解任务（异步，立即返回 task_id）。
 - [`run_laspcem_solve_batch_async`](TOOLS_API.md#run_laspcem_solve_batch_async) · [实现原理](IMPLEMENTATION.md#laspcem-scripts-and-tasks) — 批量求解 + 导出：一次提交多个 .sem（如 import_aedt_as_sem 返回的 sem_paths），串行跑完逐个出 sNp。
-- [`run_mixer_simulation`](TOOLS_API.md#run_mixer_simulation) · [实现原理](IMPLEMENTATION.md#standalone-simulation-programs) — 执行混频链路仿真（上下变频、多通道、独立扫 LO，14 个指标）。纯射频链路使用 run_tr_simulation。
+- [`run_mixer_simulation`](TOOLS_API.md#run_mixer_simulation) · [实现原理](IMPLEMENTATION.md#standalone-simulation-programs) — 批量仿真 EDI 混频链路，支持上变频、下变频、多级、多通道和独立扫 LO。纯射频用 run_tr_simulation。
 - [`run_schematic_layout`](TOOLS_API.md#run_schematic_layout) · [实现原理](IMPLEMENTATION.md#workspace-and-schematic) — 按指定端点执行原理图优化布局（器件重排布 + 网络重布线 + 保存工程）。
 - [`run_tr_simulation`](TOOLS_API.md#run_tr_simulation) · [实现原理](IMPLEMENTATION.md#standalone-simulation-programs) — 跑 TR 收发链路仿真（纯链路：增益/噪声/P−1dB，不含混频器与变频）。有混频/本振/镜像指标请用 run_mixer_simulation。
 - [`search_personal_models`](TOOLS_API.md#search_personal_models) · [实现原理](IMPLEMENTATION.md#model-and-schematic-libraries) — 个人模型库检索（自己导入的件）：按子类列出型号与参数。官方件在公共库，用 search_public_models。
