@@ -413,7 +413,7 @@ CST 工具不走 ANSYS COM，用 CST 官方接口（`servers/cst/cst_api.py`，�
 
 启动时 `start_servers.py` 调用 `settings.validate()` 做业务级格式校验（不阻断启动，仅打印警告）：gRPC 地址 host:port 格式、端口范围、传输方式合法性、监听地址格式。
 
-**完整字段清单**：
+**常用字段清单**（完整字段及默认值以 `servers/common/settings.py` 为准）：
 
 | 字段 | 默认 | 作用 |
 |---|---|---|
@@ -429,6 +429,7 @@ CST 工具不走 ANSYS COM，用 CST 官方接口（`servers/cst/cst_api.py`，�
 | `edi_path` / `turbocharts_path` / `aedt_path` | 空 | 空 = 自动检测 |
 | `edi_log_dir` | 空 | EDI 日志目录（空 = 自动检测，EDI 根下 logs） |
 | `mcp_result_dir` | 空 | 默认产物目录（空 = 系统临时目录 `%TEMP%/mcp_result`） |
+| `mcp_task_history_path` | 空 | 跨引擎任务历史 SQLite 路径，空时使用默认用户数据目录 |
 | `llm_api_key` / `llm_base_url` / `llm_model` | 空 | Chat 的 LLM 配置 |
 | `vision_*` | 空 | 视觉分析（独立于 Chat） |
 
@@ -650,7 +651,7 @@ MCP 服务默认只监听本机，通过进程白名单实现「只放行指定 
 
 **路径豁免** `_PROTECTED_PREFIXES = ("/mcp",)`：只对 `/mcp`（agent 直连的 MCP 端点）做白名单校验；`/ui` `/chat` `/tools/list` `/upload`（浏览器访问）和 `/health` `/ready` `/metrics`（诊断）放行。
 
-**为什么不用 token / clientInfo**：同机同用户下，配置里的 token 和客户端自报的 `clientInfo.name` 都能被其它进程读到/伪造；只有 OS 记录的「连接来源 PID」无法伪造。局限：进程名/路径理论上可被「改名 + 放同路径」绕过，100% 隔离需 OS 用户隔离。
+**安全边界**：连接来源 PID 由 OS 查询，但进程名和命令行匹配只用于约束接入、减少误连接，不是用户身份认证，也不提供同机同账户进程之间的强隔离。白名单置空或非环回部署时不提供这层拦截；Host 校验、来源探针和工具过滤也各自只有文档所述作用，不能合并解释为账号权限系统。调用方及文件访问边界见 [HTTP 文档](HTTP_API.md#security-boundaries)。
 
 ### 3.3 产物传输
 
@@ -1273,3 +1274,54 @@ create/update 两条分支：先查 Schema → 映射需求为合法参数 → �
 
 
 
+
+
+## 七、工具注册与开发约束
+
+### Development guide
+
+开发环境、启动、测试和打包命令统一见 [README](../README.md)。本节说明扩展服务时必须同步的契约与机制；按业务包 `__init__.py` 的职责说明选择模块，避免把业务代码放入公共目录。
+
+#### 新增或修改工具
+
+1. 在对应业务模块定义 `@mcp.tool()` 工具，docstring 首行写清能力和重要边界，`Args` 补齐每个参数说明。结构化输入优先使用公开参数模型；涉及开放字典时仍需说明嵌套字段、条件必填和可照抄的示例。
+2. 在 `servers/tooling/registry_server.py` 导入模块触发注册；需要包级公共入口时更新业务包的导出。新增共享元数据在 `servers/tooling/tool_catalog.py` 登记，包括可见性、中文名、读写与确认标记、运行条件和任务历史归属；分组由 `tool_classify.py` 维护。Chat 工具映射来自注册表，不另写一份工具字典。
+3. 工具的状态和返回值沿用[字段语义](#24-返回字段语义--outcome_known--task_success)与[产物约定](#25-产物统一格式artifacts)。失败保留诊断原因、重试条件与下一步动作；任务受理不等于完成，超时不等于引擎明确失败。重启后的查询按[持久化任务历史](#task-recovery)处理，不能写成“一律 TASK_NOT_FOUND”。
+4. 同步工具发现示例与 HTTP 请求示例：`servers/tooling/describe_tool.py`、`scripts/http_tool_examples.py`。字段业务补充维护在 `scripts/http_tool_notes.py`，类型、默认值和必填标记仍来自 schema。需要跨字段规则和返回说明时，在 `TOOLS_API.md` 对应章节补充，保持工具名标题锚点稳定。
+5. 更新 `tests/test_tool_registry.py` 的预期工具面及相应业务回归测试。按实际业务确认工具可用模式、MCP-only/Chat 可见性、破坏性确认和参数校验，不通过放宽断言掩盖契约变化。
+6. 新增工具标题或修改工具元数据后重新生成文档，再运行全量回归与提交检查：
+
+```powershell
+uv run python scripts/gen_tool_index.py
+uv run python scripts/gen_http_tool_params.py
+uv run pytest -q
+uv run python scripts/precommit_check.py
+```
+
+生成器覆盖工具索引、参数表和 Postman 请求集合。新增参数、重命名或删工具时，维护对应示例与业务补充，不能只修改生成文档。Resources、Prompts 与工具可见性有各自的登记位置，修改工具时一并核对关联入口。
+
+#### 更新 gRPC 协议
+
+在仓库根目录更新 `proto/ecserver.proto` 后重新生成：
+
+```powershell
+uv run python -m grpc_tools.protoc -I proto --python_out=proto --grpc_python_out=proto proto/ecserver.proto
+```
+
+检查生成的 `ecserver_pb2_grpc.py` 使用包内导入 `from proto import ecserver_pb2`，并验证源码启动与冻结包导入。协议枚举、工具参数模型和 EDI 客户端版本必须配套；调用顺序、事件回显校验及日志追加规则沿用[统一 gRPC 通信层](#12-grpc-异步调用模型)。
+
+#### 运行与兼容性约束
+
+- 主服务依赖按 `pyproject.toml` 和锁文件管理；CST worker 使用宿主自带解释器，语法和依赖必须兼容宿主版本，不能按主服务的 Python 版本直接复制代码。Win7 维护独立冻结环境，依赖和补丁统一以[部署手册](WIN7部署与启动手册.md)为准。
+- gRPC 串行锁、异步队列、TurboCharts 信号量与同步工具 offload 沿用[并发与排队](#34-并发与排队)。新增耗时同步入口必须核对事件循环是否会被阻塞。CST/HFSS/LASPCEM 复用任务框架，EDI 异步队列保留自身事件和增量日志语义。
+- COM 操作保持初始化、锁文件和权限规则；存活 PID 的工程锁不能当残留文件删除。涉及保存确认或用户修改的对话框不得自动关闭。CST 求解与导出遵守既有串行队列及会话生命周期。
+- stdio 模式不能把日志写到 stdout；模块统一使用 `logging.getLogger(__name__)`。工具与子进程异常保留原始诊断，日志不输出密钥；生命周期及请求追踪沿用[日志系统](#service-logs)。
+- 图片、报告和 RAW 等文件路径均属于服务所在机器。返回 `artifacts` 与下载入口，由客户端决定展示；视觉分析会向第三方发送图片，只在明确请求该能力时执行。
+
+#### 构建与验收约束
+
+冻结入口 `edi_entry.py` 同时服务主进程及 `--com-child`，增加启动逻辑时验证 HFSS 子进程路径。目录型产物必须保留 `_internal`，不单独分发 EXE；原生 DLL 不随意启用 UPX。Matplotlib 的 Agg 后端要在导入 pyplot 前设置；精简依赖时需实际验证间接导入，不能误排除 `unittest` 等运行依赖。
+
+运行构建脚本中的敏感配置过滤、体积检查和 EXE 冒烟，不用旧包体积或工具数量替代本次结果。发布时检查目标模式 `/ready` 的工具数、指纹及初始化状态。源码包、普通冻结包和 Win7 冻结包分别验证；仅有 mock 单测通过不等于引擎联调通过。
+
+引擎相关改动需在实际引擎上确认执行结果及产物：模型信息与导出结果一致，图表与源数据一致，任务取消如实区分“已发请求”和“确认停止”，失败应返回可诊断原因。当前待实施能力与安全待办统一见[审查报告](审查报告.md#十二功能改进与安全待办)。

@@ -192,7 +192,7 @@ r = start_simulation_async("C:/Projects/test/test.epp")
 ---
 ## 配置
 
-`.env` 配置项**完整清单** → [`docs/HANDOVER.md`](docs/HANDOVER.md)「配置说明」；Win7 现场必改项 → [`docs/WIN7部署与启动手册.md`](docs/WIN7部署与启动手册.md)。
+常用配置与完整字段见[实现文档](docs/IMPLEMENTATION.md#21-配置统一settings)，开发扩展见[开发约束](docs/IMPLEMENTATION.md#development-guide)。Win7 部署统一见[部署手册](docs/WIN7部署与启动手册.md)。
 
 ---
 ## 项目结构
@@ -331,8 +331,6 @@ edi-grpc-mcp/
 │   ├── TOOLS_API.md                    #   工具 API（123 个工具完整签名+返回值示例）
 │   ├── HTTP_API.md                     #   HTTP 接口（请求体、响应体、成功/失败情况）
 │   ├── IMPLEMENTATION.md               #   实现原理与机制（通信原理、公有方法、特殊机制、工具、Resource/Prompt）
-│   ├── HANDOVER.md                     #   交接文档（架构设计、技术栈、47 条注意事项）
-│   └── EDI系统接口与外部调用汇总.md    #   EDI 系统全量对外接口
 │
 ├── tests/                              # 测试套件 (964 项)
 │   ├── test_simulation_components.py   #   88 项：参数目录/Schema/11步校验/wire转换/权限/别名冲突
@@ -448,9 +446,8 @@ powershell -File scripts/build.ps1  # PyInstaller
 | [工具 API](./docs/TOOLS_API.md) | 全部 123 个工具参数、返回值、示例 |
 | [HTTP 接口](./docs/HTTP_API.md) | 全部 HTTP 路由的请求体、响应体、成功/失败情况 |
 | [实现原理与机制](./docs/IMPLEMENTATION.md) | 通信原理、公有方法、特殊机制、工具、13 Resource + 8 Prompt |
-| [交接文档](./docs/HANDOVER.md) | 架构设计、技术栈、扩展开发、47 条注意事项 |
+| [当前问题与改进](./docs/审查报告.md) | 当前缺陷、安全待办和功能改进 |
 | [gRPC 协议](./proto/grpc接口调用.md) | ExternalCall 接口调用说明 |
-| [EDI 系统接口汇总](./docs/EDI系统接口与外部调用汇总.md) | EDI 全量对外接口 |
 
 ---
 

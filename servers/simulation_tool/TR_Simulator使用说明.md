@@ -126,4 +126,4 @@ cd D:/SimulationReportGenerator/TR_Simulator
 ../.venv/Scripts/python.exe -m PyInstaller --clean --noconfirm TR_Simulator.spec
 ```
 
-单文件控制台 EXE 位于 dist/TR_Simulator.exe，无需 Python，不请求管理员权限，打包排除 AI 和报告库。报告工具见 [Report_Exporter](../Report_Exporter/README.md)。
+单文件控制台 EXE 位于 dist/TR_Simulator.exe，无需 Python，不请求管理员权限，打包排除 AI 和报告库。报告工具见 [Report_Exporter](Report_Exporter使用说明.md)。
