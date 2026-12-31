@@ -1,4 +1,5 @@
 """S3: 工具清单必须与注册表一致（漂移则 FAIL，提示重跑 scripts/gen_tool_index.py）。"""
+import json
 import re
 import sys
 from pathlib import Path
@@ -66,6 +67,38 @@ def test_tool_index_links_have_targets():
         assert headings.count(section) == 1, (name, section)
         assert links[name] == gen_tool_index._implementation_anchor(section)
         assert re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", links[name]), (name, links[name])
+
+
+def test_postman_examples_match_documented_requests():
+    collection = json.loads(gen_http_tool_params.COLLECTION.read_text(encoding="utf-8"))
+    tools = registered_tools(mcp)
+    assert collection == gen_http_tool_params.render_postman_collection(collection, tools)
+    groups = {folder["name"]: folder for folder in collection["item"][2:-1]}
+    assert "其他" not in groups
+    assert "建模" in {domain["name"] for domain in groups["EDI · gRPC"]["item"]}
+
+    def requests(items):
+        for item in items:
+            if "item" in item:
+                yield from requests(item["item"])
+            else:
+                yield item
+
+    examples = {}
+    for item in requests(collection["item"][2:-1]):
+        request = item["request"]
+        assert request["method"] == "POST" and request["url"] == "{{baseUrl}}/mcp"
+        body = json.loads(request["body"]["raw"])
+        name = body["params"]["name"]
+        assert body["method"] == "tools/call" and name not in examples
+        examples[name] = body
+    document = gen_http_tool_params.OUTPUT.read_text(encoding="utf-8")
+    blocks = re.findall(re.escape(gen_http_tool_params.START) + r"(.*?)"
+                        + re.escape(gen_http_tool_params.END), document, re.DOTALL)
+    documented = [json.loads(re.search(r"```json\n(.*?)\n```", block, re.DOTALL)[1])
+                  for block in blocks]
+    assert examples == {body["params"]["name"]: body for body in documented}
+    assert len(examples) == len(tools)
 
 
 def test_tool_index_descriptions_escape_markdown_and_html():

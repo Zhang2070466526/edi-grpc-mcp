@@ -2,14 +2,17 @@
 
 import json
 import re
+from copy import deepcopy
 from pathlib import Path
 
 from gen_tool_index import mcp, registered_tools
 from http_tool_examples import ARGUMENT_EXAMPLES, EXAMPLE_NOTES
 from servers.tooling.describe_tool import _EXAMPLES as DESCRIBE_EXAMPLES
+from servers.tooling.tool_classify import GROUP_ORDER, classify_tool
 
 
 OUTPUT = Path(__file__).resolve().parents[1] / "docs" / "TOOLS_API.md"
+COLLECTION = OUTPUT.with_name("EDI_MCP.postman_collection.json")
 EXAMPLES = DESCRIBE_EXAMPLES | ARGUMENT_EXAMPLES
 HEADING = re.compile(r"^### `([a-z][a-z_0-9]*)`[ \t]*$", re.MULTILINE)
 START = "<!-- BEGIN GENERATED HTTP PARAMETERS -->"
@@ -139,8 +142,91 @@ def render_document(document, tools):
     return HEADING.sub(insert, document)
 
 
+def render_postman_collection(collection, tools):
+    """Build functional folders from the same curated arguments as TOOLS_API.md."""
+    collection = deepcopy(collection)
+    collection["info"]["description"] = (
+        f"包含全部 {len(tools)} 个 MCP 工具及与 TOOLS_API.md 一致的请求示例。"
+        "先设置 baseUrl，执行初始化与初始化通知，再按功能选择请求。"
+        "路径、实例名、UUID 和 task_id 应替换为服务机上的实际值。"
+        "包含修改工程、启动求解及终止任务的工具，请在测试环境逐条执行。"
+        "更新命令为 uv run python scripts/gen_http_tool_params.py。"
+    )
+    folders = {}
+    for tool in sorted(tools, key=lambda item: item.name):
+        group, domain = classify_tool(tool.fn.__module__)
+        if tool.fn.__module__ == "servers.eda.modeling":
+            group, domain = "EDI · gRPC", "建模"
+        description = [
+            tool.description.strip(),
+            "参数与 TOOLS_API.md 同名工具章节一致。路径和实例名需按实际工程填写。",
+        ]
+        if getattr(tool.annotations, "destructiveHint", False):
+            description.append("此工具可能修改或关闭工程、终止任务或清理进程，请先核对目标。")
+        if "task_id" in EXAMPLES[tool.name]:
+            description.append("task_id 使用对应异步工具返回的任务 ID。")
+        if tool.name in EXAMPLE_NOTES:
+            description.append(EXAMPLE_NOTES[tool.name])
+        body = {
+            "jsonrpc": "2.0", "id": 10, "method": "tools/call",
+            "params": {"name": tool.name, "arguments": EXAMPLES[tool.name]},
+        }
+        item = {
+            "name": tool.name,
+            "request": {
+                "method": "POST", "url": "{{baseUrl}}/mcp",
+                "header": [
+                    {"key": "Content-Type", "value": "application/json"},
+                    {"key": "Accept", "value": "application/json, text/event-stream"},
+                ],
+                "description": "\n\n".join(description),
+                "body": {
+                    "mode": "raw", "raw": json.dumps(body, ensure_ascii=False, indent=2),
+                    "options": {"raw": {"language": "json"}},
+                },
+            },
+        }
+        folders.setdefault(group, {}).setdefault(domain, []).append(item)
+    # Keep service checks and protocol handshake, replacing the old tool samples.
+    collection["item"] = collection["item"][:2]
+    for group in [*GROUP_ORDER, "其他"]:
+        if group in folders:
+            collection["item"].append({
+                "name": group,
+                "item": [{"name": domain, "item": items}
+                         for domain, items in folders[group].items()],
+            })
+    negative_body = {
+        "jsonrpc": "2.0", "id": 11, "method": "tools/call",
+        "params": {"name": "check_tool_readiness", "arguments": {}},
+    }
+    collection["item"].append({
+        "name": "参数错误验证",
+        "item": [{
+            "name": "负例：缺少 tool_name",
+            "request": {
+                "method": "POST", "url": "{{baseUrl}}/mcp",
+                "header": [
+                    {"key": "Content-Type", "value": "application/json"},
+                    {"key": "Accept", "value": "application/json, text/event-stream"},
+                ],
+                "body": {
+                    "mode": "raw", "raw": json.dumps(negative_body, ensure_ascii=False, indent=2),
+                    "options": {"raw": {"language": "json"}},
+                },
+            },
+        }],
+    })
+    return collection
+
+
 if __name__ == "__main__":
+    tools = registered_tools(mcp)
     newline = "\r\n" if b"\r\n" in OUTPUT.read_bytes() else "\n"
-    document = render_document(OUTPUT.read_text(encoding="utf-8"), registered_tools(mcp))
+    document = render_document(OUTPUT.read_text(encoding="utf-8"), tools)
     OUTPUT.write_text(document, encoding="utf-8", newline=newline)
     print(f"wrote {OUTPUT}")
+    collection = json.loads(COLLECTION.read_text(encoding="utf-8"))
+    collection = render_postman_collection(collection, tools)
+    COLLECTION.write_text(json.dumps(collection, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"wrote {COLLECTION} ({len(tools)} tools)")

@@ -13,7 +13,8 @@
 必填、默认值与 JSON 类型来自公开的 `inputSchema`。嵌套字段的必填标记适用于所在对象。
 跨字段条件、动态参数和业务校验见表内说明及下方工具契约。部署模式会影响工具可见性，
 联调时以目标服务 `tools/list` 返回的工具和 `inputSchema` 为准。
-维护时运行 `uv run python scripts/gen_http_tool_params.py` 更新自动生成的表。
+维护时运行 `uv run python scripts/gen_http_tool_params.py` 同步更新参数表与
+[Postman 集合](./EDI_MCP.postman_collection.json)，两者复用同一份请求示例。
 
 维护或排障时可直接查[参数校验分层](IMPLEMENTATION.md#parameter-validation)、
 [异步任务模型](IMPLEMENTATION.md#async-task-queues)及
