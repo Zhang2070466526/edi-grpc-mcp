@@ -81,7 +81,7 @@ def index_tools():
 def _tool_line(name: str, description: str, module: str) -> str:
     desc = escape(description.split("\n")[0].strip(), quote=False).replace("~", "&#126;")
     anchor = _implementation_anchor(implementation_section(name, module))
-    return f"- [`{name}`](TOOLS_API.md#{name}) · [实现原理](IMPLEMENTATION.md#{anchor}) — {desc}"
+    return f"[`{name}`](TOOLS_API.md#{name}) — {desc} · [实现原理](IMPLEMENTATION.md#{anchor})"
 
 
 def render_tool_index(tools: list[tuple[str, str, str]],
@@ -93,7 +93,7 @@ def render_tool_index(tools: list[tuple[str, str, str]],
     lines.append("")
     lines.append(f"共 {len(tools)} 个工具：")
     lines.append("")
-    lines.extend(_tool_line(*tool) for tool in tools)
+    lines.extend(f"{number}. {_tool_line(*tool)}" for number, tool in enumerate(tools, 1))
     return "\n".join(lines) + "\n"
 
 
@@ -132,7 +132,7 @@ def render_mode_index(tools: list[tuple[str, str, str]]) -> str:
         lines.append("")
         lines.append(f"共 {len(group)} 个工具：")
         lines.append("")
-        lines.extend(_tool_line(*tool) for tool in group)
+        lines.extend(f"{number}. {_tool_line(*tool)}" for number, tool in enumerate(group, 1))
         lines.append("")
     return "\n".join(lines) + "\n"
 

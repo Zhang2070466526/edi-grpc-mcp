@@ -53,11 +53,12 @@ def test_tool_index_links_have_targets():
     )
     index = (docs / "TOOL_INDEX.md").read_text(encoding="utf-8")
     links = dict(re.findall(
-        r"^- \[`([a-z_0-9]+)`\]\(TOOLS_API\.md#\1\) · "
+        r"^\d+\. \[`([a-z_0-9]+)`\]\(TOOLS_API\.md#\1\).*"
         r"\[实现原理\]\(IMPLEMENTATION\.md#([^)]*)\)",
         index, re.MULTILINE,
     ))
     tools = gen_tool_index.index_tools()
+    assert [int(value) for value in re.findall(r"^(\d+)\. ", index, re.MULTILINE)] == list(range(1, len(tools) + 1))
     assert links.keys() == {name for name, _, _ in tools}
     for name, _, module in tools:
         assert parameter_headings.count(name) == 1, name
