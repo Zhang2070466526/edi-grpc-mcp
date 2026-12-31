@@ -786,50 +786,97 @@ def run_mixer_simulation(
         workers: int = 10,
         timeout_seconds: int = 1800,
 ) -> dict[str, Any]:
-    """执行混频链路仿真（上下变频、多通道、独立扫 LO，14 个指标）。纯射频链路使用 run_tr_simulation。
+    """批量仿真 EDI 混频链路，支持上变频、下变频、多级、多通道和独立扫 LO。纯射频用 run_tr_simulation。
 
-    用法："仿真这个混频工程的下变频链路，提取变频增益、镜像抑制、本振泄漏、噪声"
+    【1. 调用条件】
+    程序读取 .epp 同目录下已有的 netlist.log，为每个工况生成独立网表，提交给 Windows 上运行的 EDI
+    （默认 127.0.0.1:50055）仿真，并从 RAW 数据计算指标。程序不从原理图导出网表，也不回写原工程。
 
-    运行前确认 Windows 上的 EDI gRPC 可用，且 .epp 同目录已有 netlist.log。
-    component.json 可选，用于完善控制器件的报错提示。
+    在调用之前需要检查原工程的原网表里面的HB，XDB，Var，Sweep之类的控制器是否设置好了，是否正确，程序只会找到对应的字段然后改值，不会增加或者删除器件，如果初始网表不正确，会导致程序无法仿真。
 
-    project 是混频工程参数表（{name, epp, links}）：
-      links[i] = {
-        in_port,
-        out_port,
-        input_freq_ghz:[start,stop,step],
-        input_power_dbm,
-        orders,
-        lo:[{instance, freq_ghz:[min,max], power_dbm, direction, mode, sweep_mode,
-             step_freq_ghz?, output_bw_ghz?, switch_controls?}],
-        switch_controls?,
-        attenuator_controls?,
-        phase_shifter_controls?,
-        indicators
-      }。
-      上面字段名后的 ? 标记可省略或按条件填写。JSON 键名直接写 step_freq_ghz 等字段名。
-      控制项为 {instance, control}，control 是非负十进制整数。
-      orders 是**链路级** HB 阶数（全部 HB 指标共用）：单级 {"FREQ":5,"LO":5}、多级 {"FREQ":5,"LO1":5,"LO2":5}
-      （级数按该链路 `lo[]` 长度算，不按网表混频器总数 —— 多通道工程网表可能有多个混频器，但每条路径仍只 1 级，这时仍写 {"FREQ":5,"LO":5}）；
-      FREQ2 已随「交调抑制」指标废弃；direction=up/down；mode 下变频 low/high、上变频 sum/difference；
-      sweep_mode=fixed（LO 必须点频 min==max）、tracking（跟踪）或 sweep（独立扫 LO）。
-      每条链路最多一个 sweep LO，必须填写有限正数 step_freq_ghz，输入频率保持 [F,F,step]。
-      镜像抑制、输入P1dB、输出P1dB 和 Psat 使用多个固定 LO 工况。噪声扫 noisefreq。
 
-    14 个合法指标名（与 exe 内部常量逐字一致，P1dB 不带空格）：变频增益, 增益平坦度, 镜像抑制, 本振泄漏,
-    输入P1dB, 输出P1dB, Psat, 噪声, 带内杂散, 带内杂散抑制, 带外杂散, 带外杂散抑制, 通道间隔离度,
-    单通道线性动态范围。指标名做归一化（去空白 + 忽略大小写），`输入 P1dB` / `PSAT` 会自动纠正成标准名并写回参数表；同一链路的指标名不能重复。
-    必填字段：输入P1dB / 输出P1dB / Psat **各自写两项**
-      input_freq_ghz（标量 GHz，须在链路输入频率范围内）+ input_power_sweep_dbm（{start,stop,step} dBm）；
-    带内杂散 / 带外杂散需 output_freq_ghz（最终输出频带 [min,max] GHz）；
-    通道间隔离度需 victim（{in_port, out_port, lo, switch_controls?, attenuator_controls?}）。
-    受害链路 lo 各项只填 instance 和需要的 switch_controls，与源链路逐级对应。
-    单通道线性动态范围需 snr_min_db（并依赖同链路 输入P1dB + 噪声 + 末级 lo[-1].output_bw_ghz>0）。
-    指标对象里不要写 orders / frequency_sweep_ghz / tone_frequencies_ghz / peer_link（exe 报「未定义字段」）；
-    指标级字段是**逐指标校验**的。参数表在调用 exe 前就会校验（结构/必填字段/指标名/频率正负与范围/
-    控制项冲突/victim 形状），顶层 error_code/message 取第一条，另带 error_count 与 all_errors[]
-    （含 location / missing_field）。
-    结果直接读返回的 indicators / artifacts，**新版不生成 PDF/DOCX 报告**，别再去翻报告。
+    【2. project 中的业务 JSON 结构】
+    按实际工程生成 UTF-8 JSON 文件，将绝对路径传给 project（文件内不写 project、out_dir、workers）。
+    从 14 个指标中按需选取并补齐依赖（去掉括号说明，只用所列字段。各层 *_controls 数组可省略或写 []，其余字段除特别注明外必填。数值须有限且不带单位，频率和带宽用 GHz，功率用 dBm）。
+
+    {
+    "name": "接收通道"（非空工程名）,
+    "epp": "D:/demo/rx.epp"（工程文件绝对路径，同目录须有 netlist.log）,
+    "links": [（非空。配置相同可合并指标。通道、挡位、扫频方式或同名指标参数不同时追加链路，端口对可重复）
+    {
+      "in_port": 1（输入和输出填网表 Port 的 Num，须为不同正整数）,
+      "out_port": 13,
+      "input_freq_ghz": [1.4, 1.7, 0.02]（[起点, 终点, 步长]，0 < 起点 ≤ 终点，步长 > 0。点频写 [F, F, 正步长]。独立扫 LO 时输入须为点频，多输入点按点拆链路）,
+      "input_power_dbm": -60（默认输入功率。扫功率时仍必填，实际用指标的扫描计划）,
+      "orders": {"FREQ": 5, "LO1": 5, "LO2": 5}（HB 阶数均为正整数。单级用 FREQ 和 LO，多级按 lo 顺序用 FREQ、LO1、LO2 等。只填在链路层）,
+      "switch_controls": [{"instance": "SW1", "control": 1}]（信号侧开关，多掷从 1 起选。各控制项填网表实例名和非负整数挡位，数组内实例不重复。仅改已有 Control= 的器件）,
+      "attenuator_controls": [{"instance": "ATT1", "control": 0}]（衰减器和移相器只改挡位，不参与寻路，不与信号侧开关重名）,
+      "phase_shifter_controls": [{"instance": "PS1", "control": 0}]（移相器）,
+      "lo": [（非空。按信号路径上的混频器顺序填写，每级须连接外部 LO 端口）
+        {
+          "instance": "MIX1"（本级混频器实例名）,
+          "freq_ghz": [1.0, 1.0]（只填 [下限, 上限]，0 < 下限 ≤ 上限。fixed 固定为 [L, L]，tracking 覆盖跟踪范围，sweep 填扫频区间）,
+          "power_dbm": 7（本级 LO 功率）,
+          "direction": "down"（down 下变频，up 上变频）,
+          "mode": "low"（本级输入 f，本振 L。down 配 low 算 f-L、high 算 L-f，up 配 sum 算 f+L、difference 算 L-f。各级输出须始终为正）,
+          "sweep_mode": "fixed"（每条链路最多一级独立扫 LO。sweep 必填正步长，如 "step_freq_ghz": 0.1。fixed 和 tracking 禁填步长）,
+          "switch_controls": [{"instance": "LO_SW1", "control": 1}]（仅本级 LO 开关，不与信号侧重复，多级共用时挡位一致）
+        },
+        {
+          "instance": "MIX2", "freq_ghz": [0.47, 0.77],
+          "power_dbm": 7, "direction": "down", "mode": "high",
+          "sweep_mode": "tracking"（LO 跟随本级输入，保持输出固定。本例输出 0.07 GHz）,
+          "output_bw_ghz": 0.02（可选，非负数。计算单通道线性动态范围时末级必填且须大于 0）
+        }
+      ],
+      "indicators": [（非空。名称照写且不重复，依赖放在同一数组。有 sweep 时禁用镜像抑制、输入P1dB、输出P1dB、Psat，按指定频对另建 fixed 链路）
+        {"name": "变频增益"},
+        {"name": "增益平坦度"}（须加变频增益，至少两点。sweep 沿 LO 频率计算，否则沿输入频率计算）,
+        {"name": "镜像抑制"}（至少一级 down）,
+        {"name": "本振泄漏"},
+        {
+          "name": "输入P1dB", "input_freq_ghz": 1.55（链路范围内的单个输入频率）,
+          "input_power_sweep_dbm": {"start": -80, "stop": -30, "step": 1}（start ≤ stop，step > 0。扫描范围应跨过 1 dB 压缩点）
+        },
+        {
+          "name": "输出P1dB"（参数规则同输入P1dB，可单独请求）, "input_freq_ghz": 1.55,
+          "input_power_sweep_dbm": {"start": -80, "stop": -30, "step": 1}
+        },
+        {
+          "name": "Psat"（参数格式同输入P1dB，须扫到饱和平台）, "input_freq_ghz": 1.55,
+          "input_power_sweep_dbm": {"start": -40, "stop": 5, "step": 1}
+        },
+        {"name": "噪声"}（只扫 noisefreq。需逐 LO 测噪声时按 LO 点拆成 fixed 链路）,
+        {"name": "带内杂散", "output_freq_ghz": [0.06, 0.08]}（最终输出通带须覆盖全部主信号输出点，0 < 下限 ≤ 上限）,
+        {"name": "带内杂散抑制"}（须加带内杂散）,
+        {"name": "带外杂散", "output_freq_ghz": [0.06, 0.08]}（仍填上述通带，程序统计通带外产物）,
+        {"name": "带外杂散抑制"}（须加带外杂散）,
+        {
+          "name": "通道间隔离度",
+          "victim": {（受害链路仅用下列字段，无须另列入 links。端口及控制规则同上，共用器件挡位一致）
+            "in_port": 2, "out_port": 14,
+            "switch_controls": [{"instance": "SW2", "control": 2}],
+            "attenuator_controls": [{"instance": "ATT2", "control": 0}],
+            "phase_shifter_controls": [{"instance": "PS2", "control": 0}],
+            "lo": [（与源链路同级数，逐级共用外部 LO 端口。只填受害侧混频器实例名和可选的 LO 开关）
+              {"instance": "MIX3", "switch_controls": [{"instance": "LO_SW2", "control": 1}]},
+              {"instance": "MIX4"}
+            ]
+          }
+        },
+        {"name": "单通道线性动态范围", "snr_min_db": 20}（最低信噪比，dB。须加输入P1dB和噪声，末级 output_bw_ghz > 0。不支持 sweep，逐 LO 测量时三项一起拆到 fixed 链路）
+      ]
+    }
+    ]
+    }
+
+    【3. 返回结果】
+    按 link_index（从 0 开始）和指标匹配。condition_count 只计工况，不能用来判断扫频点数。
+    - 变频增益读 gain_points[].gain_db，扫 LO 用 sweep_freq_ghz 作横轴，其余用 input_freq_ghz。
+    - 其他指标读 indicators 中 status=ok 的 value 和 unit，本振泄漏读 value_dbc。
+    - success=true 且 status=failed 时仍保留有效结果。异常指标看 non_ok_indicators[].detail 和 warnings，
+    失败工况看 failures，参数错误看 all_errors 中的 location 和 missing_field。
+
 
     Args:
         project: 参数表的结构见 tools/list 中 `MixerProject` 的 JSON Schema。
